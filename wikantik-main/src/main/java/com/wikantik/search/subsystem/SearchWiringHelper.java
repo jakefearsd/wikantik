@@ -173,7 +173,7 @@ public final class SearchWiringHelper {
         // HybridSearchService/bundle sources, and DefaultContextRetrievalService's
         // ContributingChunkAssembler downstream of
         // SearchSubsystem.Services.chunkVectorIndex()) reading the same object.
-        // A typed field rather than the manager registry (getChunkVectorIndex/
+        // A typed accessor rather than getManager (getChunkVectorIndex/
         // setChunkVectorIndex on WikiEngine) so SearchSubsystemFactory's read of it
         // doesn't add a new engine.getManager() call site (see DecompositionArchTest).
         engine.setChunkVectorIndex( vectorIndex );

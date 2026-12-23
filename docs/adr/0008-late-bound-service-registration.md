@@ -1,6 +1,6 @@
 # ADR-0008: Late-bound service registration via EngineServiceRegistry
 
-**Status:** accepted (2026-07-02). [ADR-0012](0012-spring-boot-runtime.md) replaces the "no DI framework" sentence; the rest holds until a later migration stage changes how services are created.
+**Status:** accepted (2026-07-02). amended 2026-12-23. [ADR-0013](0013-services-are-spring-beans.md) replaces the storage decision and the "no DI framework" sentence: the registry keeps its name and its `get`/`put`, and the services are Spring beans. How to add a service, the ban on fields and setters in `WikiEngine`, and the snapshot rebuild rules still hold.
 
 ## Context
 The wikantik-main decomposition (Phases 0–12, concluded 2026-05-14) left

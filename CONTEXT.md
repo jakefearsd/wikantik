@@ -166,6 +166,7 @@ _Avoid_: "broken link", "dead reference", "drift" (that's the ontology term).
 
 ## Adding a late-bound service
 Register via `engine.setManager(Type.class, impl)` from the owning *WiringHelper.
-Never add a `mgr_*` field or `register*` setter to WikiEngine — ArchUnit R-5
-enforces this. Storage lives in EngineServiceRegistry; the per-class hot-swap
-rebuild policy is WikiEngine.SNAPSHOT_REBUILDERS. See docs/adr/0008-late-bound-service-registration.md.
+Never add a service field or `register*` setter to WikiEngine — ArchUnit R-5
+enforces this. EngineServiceRegistry keeps each service as a Spring bean; the per-class
+hot-swap rebuild policy is EngineSubsystems.SNAPSHOT_REBUILDERS. See
+docs/adr/0008-late-bound-service-registration.md and docs/adr/0013-services-are-spring-beans.md.

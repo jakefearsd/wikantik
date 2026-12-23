@@ -86,8 +86,12 @@ public class WikiEngine implements Engine {
     /** Property-derived settings and the servlet binding. Declared first: the constructor binds into it. */
     private final EngineSettings settings = new EngineSettings();
 
-    /** The late-bound service registry behind {@link #getManager} and {@link #setManager}. New services register here, never as a WikiEngine field. */
-    private final com.wikantik.core.registry.EngineServiceRegistry serviceRegistry = EngineSubsystems.newServiceRegistry();
+    /**
+     * This engine's services, as Spring beans, behind {@link #getManager} and {@link #setManager}. New services register
+     * here, never as a WikiEngine field. Assigned first in each constructor: which bean factory holds them depends on
+     * the servlet context.
+     */
+    private final com.wikantik.core.registry.EngineServiceRegistry serviceRegistry;
 
     /** The typed subsystem snapshots and their rebuild-on-swap rules. */
     private final EngineSubsystems subsystems = new EngineSubsystems( this );
@@ -98,7 +102,7 @@ public class WikiEngine implements Engine {
     /** The startup phases and the HA runtime. */
     private final EngineBootstrap bootstrap = new EngineBootstrap( this, settings, subsystems, lifecycle );
 
-    /** The datasource-backed boot steps; holds the strong refs that keep their event listeners alive. */
+    /** The datasource-backed boot steps. */
     private final DataSourceSubsystemsBoot dataSourceBoot = new DataSourceSubsystemsBoot( this, subsystems );
 
     /** The post-boot ContextRetrievalService seam. */
@@ -110,37 +114,6 @@ public class WikiEngine implements Engine {
     /** Stores wikiengine attributes. */
     private final Map< String, Object > attributes = new ConcurrentHashMap<>();
 
-    /** Audit wired holder (service, writer, read policy, listeners); null when no datasource. Retains strong listener refs. */
-    private volatile com.wikantik.audit.AuditWiringHelper.Wired auditWired;
-
-    /** Per-mode context-bundle candidate sources; set at search wiring, read at the retrieval-patch seam.
-     *  Null when the dense index is unavailable (bundle then falls back to the page-gated path).
-     *  A plain field — not a manager — so it carries no snapshot machinery. */
-    private volatile Map< com.wikantik.api.bundle.RetrievalMode,
-                          com.wikantik.knowledge.bundle.SectionCandidateSource > bundleSectionSources;
-
-    /** The single canonical dense index, wired by {@code SearchWiringHelper} and read by
-     *  {@code SearchSubsystemFactory}. A typed field instead of the manager registry to
-     *  satisfy the no-new-getManager-callers architecture rule. */
-    private volatile com.wikantik.search.hybrid.ChunkVectorIndex chunkVectorIndex;
-
-    /** Retrieval-query log; set at startup, read by the retrieval endpoints. Null when disabled
-     *  or not yet wired (callers no-op). A plain field — carries no snapshot machinery. */
-    private volatile com.wikantik.api.querylog.QueryLogService queryLogService;
-
-    private volatile com.wikantik.api.querylog.QueryLogReader queryLogReader;
-
-    /** Content-opportunity engine facade (content-intelligence design §7.5.1); set at startup,
-     *  read by the MCP tools and the admin page. Null when disabled or
-     *  not yet wired (callers no-op). A plain field — carries no snapshot machinery, matching
-     *  {@code queryLogReader}'s pattern (DecompositionArchTest R-2: not a manager). */
-    private volatile com.wikantik.insights.runtime.ContentOpportunityService contentOpportunityService;
-
-    /** Briefing-request log; set at startup, read by the briefing REST resource and the knowledge MCP. Null
-     *  when disabled or not yet wired (callers no-op). A plain field — carries no snapshot
-     *  machinery. */
-    private volatile com.wikantik.api.briefing.BriefingLogService briefingLogService;
-
     /** What earlier datasource boot steps build and later ones consume; one instance per boot. */
     static final class DataSourceBootProducts {
         com.wikantik.knowledge.subsystem.KnowledgeSubsystem.Services knowledge;
@@ -149,7 +122,7 @@ public class WikiEngine implements Engine {
         com.wikantik.ontology.runtime.OntologyRebuildCoordinator ontologyCoordinator;
     }
 
-    /** The late-bound service registry. New services register here via setManager — never as a WikiEngine field. */
+    /** This engine's services. New services register here via setManager — never as a WikiEngine field. */
     public com.wikantik.core.registry.EngineServiceRegistry serviceRegistry() { return serviceRegistry; }
 
     /** Returns the hybrid-retrieval async embedding listener (for composing the entity-extraction chain). */
@@ -204,6 +177,7 @@ public class WikiEngine implements Engine {
      *  @throws WikiException If the initialization fails.
      */
     public WikiEngine( final Properties properties ) throws WikiException {
+        serviceRegistry = EngineSubsystems.newServiceRegistry( this, null );
         start( properties );
     }
 
@@ -216,6 +190,7 @@ public class WikiEngine implements Engine {
      *  @throws WikiException If the WikiEngine construction fails.
      */
     protected WikiEngine( final ServletContext context, final String appid ) throws WikiException {
+        serviceRegistry = EngineSubsystems.newServiceRegistry( this, context );
         // Stash the WikiEngine in the servlet context
         settings.bindServletContext( context, this );
     }
@@ -272,7 +247,7 @@ public class WikiEngine implements Engine {
             subsystems.knowledge( rebuildKnowledgeSubsystemWithPostConstructionServices( subsystems.knowledge() ) );
 
             subsystems.buildPageGraph();
-            subsystems.stashOn( settings.servletContext() );
+            subsystems.publishBundle( settings.servletContext() );
 
             if ( bootstrap.leaseMode() ) {
                 // A warm standby follows the active container's writes so promotion is quick.
@@ -316,12 +291,12 @@ public class WikiEngine implements Engine {
 
     /** The async audit service; {@code null} when no datasource is configured. */
     public com.wikantik.audit.AuditService getAuditService() {
-        return EngineAudit.service( auditWired );
+        return serviceRegistry.get( com.wikantik.audit.AuditService.class );
     }
 
     /** The read-audit policy; {@code null} when no datasource is configured. */
     public com.wikantik.audit.AuditReadPolicy getAuditReadPolicy() {
-        return EngineAudit.readPolicy( auditWired );
+        return serviceRegistry.get( com.wikantik.audit.AuditReadPolicy.class );
     }
 
     /** {@inheritDoc} */
@@ -384,7 +359,7 @@ public class WikiEngine implements Engine {
      */
     private void initAuditSubsystem( final Properties props ) {
         try {
-            this.auditWired = com.wikantik.audit.AuditWiringHelper.wireAudit( props, EngineAudit.dataSource( props ),
+            EngineAudit.register( serviceRegistry, com.wikantik.audit.AuditWiringHelper.wireAudit( props, EngineAudit.dataSource( props ),
                 new com.wikantik.audit.AuditWiringHelper.Managers(
                     getManager( PageManager.class ),
                     getManager( com.wikantik.api.pagegraph.StructuralIndexService.class ),
@@ -393,7 +368,7 @@ public class WikiEngine implements Engine {
                     getManager( UserManager.class ),
                     getManager( GroupManager.class ),
                     getManager( com.wikantik.content.PageRenamer.class ),
-                    com.wikantik.render.subsystem.RenderingSubsystemBridge.fromLegacyEngine( this ).filterManager() ) );
+                    com.wikantik.render.subsystem.RenderingSubsystemBridge.fromLegacyEngine( this ).filterManager() ) ) );
         } catch ( final RuntimeException e ) {
             // Never break engine startup because of auditing; never swallow silently.
             LOG.warn( "Audit subsystem initialization failed; continuing without audit.", e );
@@ -402,7 +377,7 @@ public class WikiEngine implements Engine {
 
     /** Stops the audit writer once its queue is written (bounded at 10 s); a second call finds nothing left to do. */
     void drainAuditQueue() {
-        EngineAudit.drain( auditWired );
+        EngineAudit.drain( serviceRegistry.get( com.wikantik.audit.AuditWiringHelper.Wired.class ) );
     }
 
     /** {@inheritDoc} */
@@ -424,69 +399,72 @@ public class WikiEngine implements Engine {
     /** Called by {@code SearchWiringHelper} once the dense index + query embedder are built. */
     public void setBundleSectionSources( final Map< com.wikantik.api.bundle.RetrievalMode,
                                                     com.wikantik.knowledge.bundle.SectionCandidateSource > sources ) {
-        this.bundleSectionSources = sources;
+        serviceRegistry.put( com.wikantik.knowledge.bundle.BundleSectionSources.class,
+            sources == null ? null : new com.wikantik.knowledge.bundle.BundleSectionSources( sources ) );
     }
 
     /** The per-mode dense-chunk candidate sources, or {@code null} if the dense index was not wired. */
     public Map< com.wikantik.api.bundle.RetrievalMode,
                 com.wikantik.knowledge.bundle.SectionCandidateSource > bundleSectionSources() {
-        return bundleSectionSources;
+        final com.wikantik.knowledge.bundle.BundleSectionSources sources =
+            serviceRegistry.get( com.wikantik.knowledge.bundle.BundleSectionSources.class );
+        return sources == null ? null : sources.byMode();
     }
 
     /** Called by {@code SearchWiringHelper} once the dense index backend has been constructed. */
     public void setChunkVectorIndex( final com.wikantik.search.hybrid.ChunkVectorIndex index ) {
-        this.chunkVectorIndex = index;
+        serviceRegistry.put( com.wikantik.search.hybrid.ChunkVectorIndex.class, index );
     }
 
     /** The wired dense index, or {@code null} if it has not been wired yet. */
     public com.wikantik.search.hybrid.ChunkVectorIndex getChunkVectorIndex() {
-        return chunkVectorIndex;
+        return serviceRegistry.get( com.wikantik.search.hybrid.ChunkVectorIndex.class );
     }
 
     /** Called at startup once the persistence DataSource is available. */
     public void setQueryLogService( final com.wikantik.api.querylog.QueryLogService service ) {
-        this.queryLogService = service;
+        serviceRegistry.put( com.wikantik.api.querylog.QueryLogService.class, service );
     }
 
     /** The retrieval-query log service, or {@code null} if logging was not wired. */
     public com.wikantik.api.querylog.QueryLogService queryLogService() {
-        return queryLogService;
+        return serviceRegistry.get( com.wikantik.api.querylog.QueryLogService.class );
     }
 
     /** Called at startup once the persistence DataSource is available. */
     public void setQueryLogReader( final com.wikantik.api.querylog.QueryLogReader reader ) {
-        this.queryLogReader = reader;
+        serviceRegistry.put( com.wikantik.api.querylog.QueryLogReader.class, reader );
     }
 
     /** The query-log read side; {@code null} when no datasource is configured. */
     public com.wikantik.api.querylog.QueryLogReader queryLogReader() {
-        return queryLogReader;
+        return serviceRegistry.get( com.wikantik.api.querylog.QueryLogReader.class );
     }
 
     /** Called at startup once the persistence DataSource is available. */
     public void setContentOpportunityService(
             final com.wikantik.insights.runtime.ContentOpportunityService service ) {
-        this.contentOpportunityService = service;
+        serviceRegistry.put( com.wikantik.insights.runtime.ContentOpportunityService.class, service );
     }
 
     /** The content-opportunity engine facade, or {@code null} if it was not wired. */
     public com.wikantik.insights.runtime.ContentOpportunityService contentOpportunityService() {
-        return contentOpportunityService;
+        return serviceRegistry.get( com.wikantik.insights.runtime.ContentOpportunityService.class );
     }
 
     /** The agent field-report service, or {@code null} if it was not wired. */
     public com.wikantik.agentreports.AgentReportService agentReportService() {
-        return dataSourceBoot.agentReportService();
+        return serviceRegistry.get( com.wikantik.agentreports.AgentReportService.class );
     }
 
     /** Called at startup once the persistence DataSource is available. */
     public void setBriefingLogService( final com.wikantik.api.briefing.BriefingLogService service ) {
-        this.briefingLogService = service;
+        serviceRegistry.put( com.wikantik.api.briefing.BriefingLogService.class, service );
     }
 
     /** The briefing-log service, or {@code null} if logging was not wired. */
     public com.wikantik.api.briefing.BriefingLogService briefingLogService() {
-        return briefingLogService;
+        return serviceRegistry.get( com.wikantik.api.briefing.BriefingLogService.class );
     }
 
     /** {@inheritDoc} */

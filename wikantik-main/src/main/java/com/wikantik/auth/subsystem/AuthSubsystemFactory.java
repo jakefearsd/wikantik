@@ -40,7 +40,7 @@ import java.util.Objects;
  * Builds {@link AuthSubsystem.Services} from {@link AuthSubsystem.Deps}.
  *
  * <p>The four core auth managers are constructed by
- * {@code WikiEngine.initialize} via {@code initComponent}; this factory
+ * {@code WikiEngine.initialize} (see {@code ManagerBeans}); this factory
  * only locates them on the engine's legacy registry, so a manager that is
  * not registered comes back {@code null} in the result.</p>
  */

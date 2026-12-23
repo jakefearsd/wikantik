@@ -1,7 +1,7 @@
 # Architecture Decision Records
 
 This directory holds Wikantik's current ADR series — `NNNN-slug.md` with a
-four-digit number (`0001`–`0012` so far). Each record captures a load-bearing
+four-digit number (`0001`–`0013` so far). Each record captures a load-bearing
 design decision (context, decision, consequences) for the RAG-as-a-Service,
 ontology (the Knowledge Graph decisions, ADR-0002/0006, are superseded), cluster-taxonomy, data-access-primitive,
 session-briefing project-context and runtime lines of work. Indexed from

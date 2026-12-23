@@ -47,7 +47,7 @@ import java.util.Properties;
  *
  * <p>{@link #create} locates the manager-level objects on the engine's legacy
  * registry; {@code DefaultPageManager} itself is still constructed in
- * {@code WikiEngine.initComponent}. {@link #buildProvider} builds the page-provider chain.</p>
+ * {@code WikiEngine.initialize} (see {@code ManagerBeans}). {@link #buildProvider} builds the page-provider chain.</p>
  */
 public final class PageSubsystemFactory {
 

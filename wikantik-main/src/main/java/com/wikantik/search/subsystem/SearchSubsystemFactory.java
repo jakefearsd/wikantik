@@ -97,8 +97,8 @@ public final class SearchSubsystemFactory {
 
         // Chunk vector index inputs — resolved here (see the extraction
         // constraint in the class javadoc); selection + construction live
-        // in resolveChunkVectorIndex. The typed field read
-        // (engine.getChunkVectorIndex()), not the manager registry,
+        // in resolveChunkVectorIndex. The typed read
+        // (engine.getChunkVectorIndex()), not getManager,
         // satisfies the no-new-getManager-callers architecture rule (see
         // WikiEngine.setChunkVectorIndex/getChunkVectorIndex). The
         // InMemoryChunkVectorIndex registry lookup is a side-effect-free

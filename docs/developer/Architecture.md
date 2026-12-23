@@ -46,11 +46,13 @@ These come from each module's `pom.xml`; break them and the build, or an archite
 - `wikantik-ontology` depends only on `wikantik-api` plus Jena. Its runtime wiring (`OntologyRebuildCoordinator`) lives in `wikantik-main` under `com.wikantik.ontology.runtime`.
 - `wikantik-mcp-core` holds what the MCP servers share, so `wikantik-knowledge` depends on `wikantik-mcp-core` and not on `wikantik-admin-mcp`. That broke a module cycle.
 - `wikantik-ingest` depends on no Wikantik module, which keeps the PDFBox and POI dependencies out of `wikantik-main`.
-- `wikantik-main` is not allowed to grow new `WikiEngine#getManager` callers or late-bound `mgr_*` fields. `DecompositionArchTest` enforces this; register services with `engine.setManager(Type.class, impl)` from the owning `*WiringHelper` ([ADR-0008](../adr/0008-late-bound-service-registration.md)). The test's ArchUnit freeze store changes even when the test fails, so restore it from git before you retry.
+- `wikantik-main` is not allowed to grow new `WikiEngine#getManager` callers or service fields on `WikiEngine`, and only `EngineServiceRegistry` may use Spring's `BeanFactory` or `ApplicationContext`. `DecompositionArchTest` enforces this; register services with `engine.setManager(Type.class, impl)` from the owning `*WiringHelper` ([ADR-0008](../adr/0008-late-bound-service-registration.md)). The test's ArchUnit freeze store changes even when the test fails, so restore it from git before you retry.
 
 ## Know how the wiki starts
 
-Wikantik is one Spring Boot application with an embedded Tomcat, packaged as `Wikantik.war`. It does not run in a separately installed servlet container. Spring Boot only starts and configures the server: there are no Spring beans for wiki services, no Spring MVC and no Spring Security ([ADR-0012](../adr/0012-spring-boot-runtime.md)). `WikiBootstrapServletContextListener` starts the engine.
+Wikantik is one Spring Boot application with an embedded Tomcat, packaged as `Wikantik.war`. It does not run in a separately installed servlet container. Spring Boot starts and configures the server ([ADR-0012](../adr/0012-spring-boot-runtime.md)); there is no Spring MVC and no Spring Security. `WikiBootstrapServletContextListener` loads the settings, and the first listener that asks for the engine starts it.
+
+The engine creates its own services, in a fixed order, and registers each as a Spring bean ([ADR-0013](../adr/0013-services-are-spring-beans.md)). `ManagerBeans` lists the managers in that order; `DataSourceSubsystemsBoot` lists the steps that need the database. A bean that Spring creates later can take `Engine`, `PageManager` and the like in its constructor. `getManager` answers `null` for a service that does not exist yet and never creates one. `EngineServiceLifecycle` closes the services; Spring does not.
 
 Everything about the container is in `com.wikantik.boot` in `wikantik-war`:
 

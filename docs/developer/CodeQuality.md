@@ -68,4 +68,4 @@ mvn -fae com.github.spotbugs:spotbugs-maven-plugin:check
 | `JdbcAccessArchTest` | `wikantik-war` | No JDBC connection or transaction calls outside `com.wikantik.jdbc..` (`JDBCPlugin` excepted); see [ADR-0010](../adr/0010-one-data-access-primitive.md) |
 | `TestSchemaSingleSourceTest` | `wikantik-war` | No hand-written `CREATE TABLE` in tests beyond the baseline file; `JDBCPluginCITest` is the permanent carve-out |
 | `ConfigSurfaceDriftTest` | `wikantik-war` | Every `wikantik.*` key read in code is declared in `ini/wikantik.properties` with a default, description and type |
-| `DecompositionArchTest` | `wikantik-main` | No new `getManager` callers or late-bound service fields on `WikiEngine` |
+| `DecompositionArchTest` | `wikantik-main` | No new `getManager` callers, no service fields on `WikiEngine`, no use of Spring's bean factory outside `EngineServiceRegistry` |

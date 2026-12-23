@@ -1,5 +1,7 @@
 # Wikantik runs on Spring Boot with embedded Tomcat
 
+**Status:** accepted (2026-12-23). [ADR-0013](0013-services-are-spring-beans.md) replaces "no beans for wiki services".
+
 The owner wants one Java application stack across the Simple Agility products, so that they share one way to build,
 configure, start and operate. Pressroom already runs Spring Boot with an embedded Tomcat in one executable WAR. Wikantik
 ran as a WAR inside a separately installed Tomcat, set up by `web.xml`, `server.xml` and a context file. Decided

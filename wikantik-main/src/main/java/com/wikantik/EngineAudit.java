@@ -22,16 +22,16 @@ import com.wikantik.audit.AuditReadPolicy;
 import com.wikantik.audit.AuditService;
 import com.wikantik.audit.AuditWiringHelper;
 import com.wikantik.auth.AbstractJDBCDatabase;
+import com.wikantik.core.registry.EngineServiceRegistry;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import java.util.Properties;
 
 /**
- * Null-safe reads of the engine's wired audit holder and the audit DataSource lookup.
+ * The engine's side of auditing: the audit DataSource lookup, the registration of what the wiring made, and the drain.
  *
- * <p>Extracted from {@link WikiEngine}, which keeps the holder itself in its {@code auditWired} field (tests in other
- * modules install a stub there by reflection). Invariant: a null holder means "no datasource, no auditing", and
+ * <p>Extracted from {@link WikiEngine}. Invariant: a null holder means "no datasource, no auditing", and
  * every method here answers that case without throwing. Logs under the {@code WikiEngine} logger.</p>
  */
 final class EngineAudit {
@@ -53,14 +53,16 @@ final class EngineAudit {
         }
     }
 
-    /** The async audit service; {@code null} when no datasource is configured. */
-    static AuditService service( final AuditWiringHelper.Wired wired ) {
-        return wired == null ? null : wired.service();
-    }
-
-    /** The read-audit policy; {@code null} when no datasource is configured. */
-    static AuditReadPolicy readPolicy( final AuditWiringHelper.Wired wired ) {
-        return wired == null ? null : wired.readPolicy();
+    /**
+     * Registers what the audit wiring made, and nothing for {@code null}. The holder itself is a service too: it is what
+     * keeps the event listeners alive, because the event manager holds them weakly.
+     */
+    static void register( final EngineServiceRegistry services, final AuditWiringHelper.Wired wired ) {
+        if ( wired != null ) {
+            services.put( AuditWiringHelper.Wired.class, wired );
+            services.put( AuditService.class, wired.service() );
+            services.put( AuditReadPolicy.class, wired.readPolicy() );
+        }
     }
 
     /** Stops the audit writer once its queue is written (bounded at 10 s); a second call finds nothing left to do. */

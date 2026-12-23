@@ -90,11 +90,9 @@ class AdminPolicyAuditTest {
         ( (WikiEngine) engine ).setManager( AuthorizationManager.class, authMgr );
 
         // WikiEngine wires its audit subsystem during initialize() and exposes only a getter, so a capturing
-        // stub goes in by reflection, as the wired holder (no writer or listeners). Nothing else observes audit writes.
+        // stub is registered in its place. Nothing else observes audit writes.
         auditService = Mockito.mock( AuditService.class );
-        final java.lang.reflect.Field f = WikiEngine.class.getDeclaredField( "auditWired" );
-        f.setAccessible( true );
-        f.set( engine, new com.wikantik.audit.AuditWiringHelper.Wired( auditService, null, null, null, null ) );
+        ( (WikiEngine) engine ).setManager( AuditService.class, auditService );
 
         servlet = new AdminPolicyResource();
         final ServletConfig config = Mockito.mock( ServletConfig.class );

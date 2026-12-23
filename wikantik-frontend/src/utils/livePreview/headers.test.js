@@ -20,6 +20,9 @@ import { MARKER } from '../remarkCallouts';
 import {
   FenceHeaderWidget, fenceLanguageOptions, fenceLanguageChange, calloutTypeOptions, calloutTypeChange, opensPicker,
 } from './headers';
+import { parseWithoutTimeLimit } from '../../test/fullParse';
+
+parseWithoutTimeLimit();
 
 vi.mock('../fences/drawFence', () => ({ drawFence: vi.fn(() => Promise.resolve('drawn')) }));
 

@@ -2,11 +2,13 @@ import { describe, it, expect } from 'vitest';
 import { EditorState, EditorSelection } from '@codemirror/state';
 import { markdown } from '@codemirror/lang-markdown';
 import fixture from '../__fixtures__/renderedFences.json';
-import { fullyParsed } from '../../test/fullParse';
+import { fullyParsed, parseWithoutTimeLimit } from '../../test/fullParse';
 import { linearCost, LINEAR_COST_TIMEOUT_MS } from '../../test/linearCost';
 import { editorMarkdownConfig } from '../editorMarkdown';
 import { blocksFromMarkdown, blockMarkers } from '../blockIds';
 import { blockCandidates, activeLinesOf, livePreviewSpecs, resolveImageSrc, attachmentUrl, blockSpecs, caretsInLinks } from './ranges';
+
+parseWithoutTimeLimit();
 function stateOf(doc, selection) {
   const state = EditorState.create({
     doc, selection,

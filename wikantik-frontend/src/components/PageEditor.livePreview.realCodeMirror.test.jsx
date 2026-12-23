@@ -39,7 +39,9 @@ import { useAttachments } from '../hooks/useAttachments';
 import { useToast } from '../hooks/useToast';
 import { undo } from '@codemirror/commands';
 import { mountRealEditor, saveAndExpectVisibleText, placeCaret, typeAtCaret, docOf, caretOf, until, flush } from '../test/realEditorHarness';
-import { parseFully } from '../test/fullParse';
+import { parseFully, parseWithoutTimeLimit } from '../test/fullParse';
+
+parseWithoutTimeLimit();
 
 const INITIAL = '# Title\n\n- [ ] task **b**\n\nend';
 

@@ -10,8 +10,10 @@ import { markdown } from '@codemirror/lang-markdown';
 import { editorMarkdownConfig } from '../editorMarkdown';
 import { blockCandidates, updateBlockCandidates, livePreviewSpecs } from './ranges';
 import { livePreview, setLivePreview, liveModeField } from './index';
-import { fullyParsed, parseFully } from '../../test/fullParse';
+import { fullyParsed, parseFully, parseWithoutTimeLimit } from '../../test/fullParse';
 import { all, pages, legacy, isLikelyWikiSyntax } from '../../test/corpusPages';
+
+parseWithoutTimeLimit();
 
 const MAX_SPECS_MS = 250;
 const VIEW_SAMPLE = 100;

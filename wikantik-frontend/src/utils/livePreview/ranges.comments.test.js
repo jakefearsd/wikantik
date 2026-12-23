@@ -13,7 +13,9 @@ import { editorMarkdownConfig } from '../editorMarkdown';
 import { commentRanges } from '../obsidianComments';
 import { commentsOf } from './ranges';
 import { livePreview } from './index';
-import { fullyParsed } from '../../test/fullParse';
+import { fullyParsed, parseWithoutTimeLimit } from '../../test/fullParse';
+
+parseWithoutTimeLimit();
 
 const extensions = [markdown(editorMarkdownConfig), history(), livePreview()];
 

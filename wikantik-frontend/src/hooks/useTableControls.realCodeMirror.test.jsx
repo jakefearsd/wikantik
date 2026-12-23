@@ -9,7 +9,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { EditorView } from '@codemirror/view';
 import { undo, undoDepth } from '@codemirror/commands';
 import '../test/asyncSelectionChange';
-import { parseFully } from '../test/fullParse';
+import { parseFully, parseWithoutTimeLimit } from '../test/fullParse';
 import CodeEditor from '../components/CodeEditor';
 import TableControls from '../components/editor/TableControls';
 import { getCommands, runCommand, subscribe, __resetRegistryForTest } from '../commands/registry';
@@ -17,6 +17,8 @@ import { getCommand } from '../test/commands';
 import { currentTable } from '../utils/livePreview/tableGrid';
 import { TABLE_COMMAND_IDS } from '../utils/editorCommands';
 import { useTableControls } from './useTableControls';
+
+parseWithoutTimeLimit();
 
 const TABLE = '| a | b |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |';
 const DOC = `before\n\n${TABLE}\n\nafter\n`;

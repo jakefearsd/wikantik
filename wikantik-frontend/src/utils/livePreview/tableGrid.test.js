@@ -16,6 +16,9 @@ import { currentTable, tableGridPlugin } from './tableGrid';
 import { onOpenLinkCard, cardModelOf } from './linkCard';
 import { readLinkAt, linkChange } from '../linkEdit';
 import { linearCost, LINEAR_COST_TIMEOUT_MS } from '../../test/linearCost';
+import { parseWithoutTimeLimit } from '../../test/fullParse';
+
+parseWithoutTimeLimit();
 
 const context = { pageName: 'Grid', attachments: [] };
 const TABLE = ['| A | B |', '| --- | --- |', '| one | two |', '| three |  |'].join('\n');

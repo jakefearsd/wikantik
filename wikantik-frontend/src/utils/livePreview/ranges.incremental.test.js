@@ -11,6 +11,9 @@ import { history, undo, redo } from '@codemirror/commands';
 import { editorMarkdownConfig } from '../editorMarkdown';
 import { blockCandidates, updateBlockCandidates, referenceDefs, updateReferenceDefs, referenceDefsField, referenceLabels } from './ranges';
 import { livePreview } from './index';
+import { parseWithoutTimeLimit } from '../../test/fullParse';
+
+parseWithoutTimeLimit();
 
 const context = { attachments: ['pic.png'] };
 const extensions = [markdown(editorMarkdownConfig), history(), EditorState.allowMultipleSelections.of(true)];

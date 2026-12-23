@@ -55,12 +55,14 @@ import { useAttachments } from '../hooks/useAttachments';
 import { useToast } from '../hooks/useToast';
 import { createFakeCollabServer } from '../collab/fakeCollabServer';
 import '../test/asyncSelectionChange'; // a command's selection + focus: happy-dom would fire selectionchange into the update
-import { parseFully } from '../test/fullParse';
+import { parseFully, parseWithoutTimeLimit } from '../test/fullParse';
 import { until, typeAtCaret, placeCaret, docOf, caretOf } from '../test/realEditorHarness';
 import { getCommands } from '../commands/registry';
 import { getCommand } from '../test/commands';
 import { currentTable } from '../utils/livePreview/tableGrid';
 import { tableAt, deleteRow } from '../utils/tableModel';
+
+parseWithoutTimeLimit();
 
 const TABLE = '| h1 | h2 | h3 |\n| --- | --- | --- |\n| a1 | a2 | a3 |\n| b1 | b2 | b3 |';
 const DOC = `top\n\n${TABLE}\n\nend`;

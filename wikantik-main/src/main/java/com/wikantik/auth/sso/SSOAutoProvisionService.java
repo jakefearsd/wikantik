@@ -30,7 +30,7 @@ import com.wikantik.auth.user.UserDatabase;
 import com.wikantik.auth.user.UserProfile;
 
 /**
- * Service that auto-provisions a JSPWiki {@link UserProfile} from an
+ * Service that auto-provisions a wiki {@link UserProfile} from an
  * SSO-authenticated user's IdP claims. When a user authenticates via SSO
  * for the first time and has no existing local profile, this service creates
  * one using the claim mappings configured in {@link SSOConfig}.

@@ -217,16 +217,6 @@ public class DatabasePolicy
     }
 
     /**
-     * Returns the DataSource used by this policy.
-     *
-     * @return the JDBC DataSource
-     */
-    public DataSource getDataSource()
-    {
-        return dataSource;
-    }
-
-    /**
      * Returns the table name used for policy grants.
      *
      * @return the table name

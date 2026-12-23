@@ -21,10 +21,6 @@ package com.wikantik.its.mcp;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 
-import java.io.IOException;
-import java.io.RandomAccessFile;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Path;
 
 /**
  * Base class for MCP integration tests. Creates and closes an {@link McpTestClient}
@@ -52,42 +48,5 @@ public class WithMcpTestSetup {
 
     protected static String uniquePageName( final String prefix ) {
         return prefix + "_" + System.currentTimeMillis() + "_" + Thread.currentThread().threadId();
-    }
-
-    // -----------------------------------------------------------------
-    // Cargo Tomcat log helpers
-    // The SecurityLog appender in wikantik-custom.properties writes MCP
-    // audit lines to a per-module security log at
-    // target/test-classes/security-${it-wikantik.context}.log, NOT to
-    // the Cargo stdout capture (target/tomcat.log). The parent IT pom
-    // injects the resolved path as the "it.security.log" system property.
-    // The legacy "cargo.tomcat.log" override is still honoured for CI
-    // environments that route everything to one file.
-    // -----------------------------------------------------------------
-
-    public static Path catalinaOutPath() {
-        final String securityLog = System.getProperty( "it.security.log" );
-        if ( securityLog != null && !securityLog.isBlank() ) {
-            return Path.of( securityLog );
-        }
-        return Path.of( System.getProperty( "cargo.tomcat.log",
-                "target/tomcat.log" ) );
-    }
-
-    public static String readCatalinaOutSince( final long offsetBytes ) throws IOException {
-        final Path p = catalinaOutPath();
-        if ( !p.toFile().exists() ) {
-            return "";
-        }
-        try ( final RandomAccessFile raf = new RandomAccessFile( p.toFile(), "r" ) ) {
-            final long len = raf.length();
-            if ( offsetBytes >= len ) {
-                return "";
-            }
-            raf.seek( offsetBytes );
-            final byte[] buf = new byte[ (int) ( len - offsetBytes ) ];
-            raf.readFully( buf );
-            return new String( buf, StandardCharsets.UTF_8 );
-        }
     }
 }

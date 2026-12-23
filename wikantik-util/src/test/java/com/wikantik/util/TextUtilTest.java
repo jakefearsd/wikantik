@@ -585,24 +585,6 @@ public class TextUtilTest {
         assertFalse( TextUtil.isNumber( "-" ) );
     }
 
-    // --- native2Ascii tests ---
-
-    @Test
-    public void testNative2AsciiBasic() {
-        assertEquals( "hello", TextUtil.native2Ascii( "hello" ) );
-    }
-
-    @Test
-    public void testNative2AsciiNonAscii() {
-        assertEquals( "\\u00E4\\u00F6\\u00FC", TextUtil.native2Ascii( "\u00e4\u00f6\u00fc" ) );
-    }
-
-    @Test
-    public void testNative2AsciiControlChar() {
-        // Tab (0x09) is below 0x0020 and should be escaped
-        assertEquals( "\\u0009", TextUtil.native2Ascii( "\t" ) );
-    }
-
     // --- replaceEntities tests ---
 
     @Test
@@ -613,16 +595,6 @@ public class TextUtilTest {
     @Test
     public void testReplaceEntitiesNull() {
         assertNull( TextUtil.replaceEntities( null ) );
-    }
-
-    @Test
-    public void testReplaceStringByPosition() {
-        assertEquals( "hXXXo", TextUtil.replaceString( "hello", 1, 4, "XXX" ) );
-    }
-
-    @Test
-    public void testReplaceStringByPositionNull() {
-        assertNull( TextUtil.replaceString( null, 0, 1, "x" ) );
     }
 
     // --- replaceStringCaseUnsensitive edge cases ---
@@ -881,20 +853,6 @@ public class TextUtilTest {
     @Test
     void escapeHTMLEntitiesAcceptsAnEmptyNamedEntityAtTheEndOfTheText() {
         assertEquals( "&;", TextUtil.escapeHTMLEntities( "&;" ) );
-    }
-
-    @Test
-    void native2AsciiKeepsPrintableAsciiAndEscapesTheBoundaries() {
-        assertEquals( " ~", TextUtil.native2Ascii( " ~" ) );
-        assertEquals( "\\u001F", TextUtil.native2Ascii( "\u001f" ) );
-        assertEquals( "\\u007F", TextUtil.native2Ascii( "\u007f" ) );
-    }
-
-    @Test
-    void native2AsciiWritesAllFourHexDigitsOfAWideCharacter() {
-        assertEquals( "\\u1234", TextUtil.native2Ascii( "ሴ" ) );
-        assertEquals( "\\uABCD", TextUtil.native2Ascii( "ꯍ" ) );
-        assertEquals( "caf\\u00E9", TextUtil.native2Ascii( "café" ) );
     }
 
     @org.junit.jupiter.api.Timeout( value = 10, unit = TimeUnit.SECONDS )

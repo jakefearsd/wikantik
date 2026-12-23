@@ -60,7 +60,8 @@ class ProfileNameRulesTest {
     }
 
     private Optional< String > change( final String oldFull, final String oldWiki, final String newFull, final String newWiki ) {
-        return ProfileNameRules.nameChangeError( engine, db, "mallory", oldFull, oldWiki, newFull, newWiki );
+        return ProfileNameRules.nameChangeViolation( engine, db, "mallory", oldFull, oldWiki, newFull, newWiki )
+                .map( ProfileNameRules.NameViolation::message );
     }
 
     @Test
@@ -154,7 +155,8 @@ class ProfileNameRulesTest {
     // ---- display-name rules ----
 
     private Optional< String > displayError( final String login, final String candidate ) {
-        return ProfileNameRules.displayNameError( engine, db, login, candidate );
+        return ProfileNameRules.displayNameViolation( engine, db, login, candidate )
+                .map( ProfileNameRules.NameViolation::message );
     }
 
     @Test
@@ -221,18 +223,18 @@ class ProfileNameRulesTest {
     @Test
     void fullNameChangeAppliesTheRulesOnlyWhenTheNameChanges() throws Exception {
         final UserProfile bossProfile = db.findByLoginName( "boss" );
-        assertTrue( ProfileNameRules.fullNameChangeError( engine, db, bossProfile, "The Boss" ).isEmpty(), "unchanged" );
-        assertTrue( ProfileNameRules.fullNameChangeError( engine, db, bossProfile, "x" ).orElseThrow().contains( "2 to 64" ) );
-        assertTrue( ProfileNameRules.fullNameChangeError( engine, db, bossProfile, "" ).orElseThrow().contains( "required" ) );
-        assertTrue( ProfileNameRules.fullNameChangeError( engine, db, bossProfile, "Bob" ).orElseThrow().contains( "login name" ) );
+        assertTrue( ProfileNameRules.fullNameChangeViolation( engine, db, bossProfile, "The Boss" ).isEmpty(), "unchanged" );
+        assertTrue( ProfileNameRules.fullNameChangeViolation( engine, db, bossProfile, "x" ).orElseThrow().message().contains( "2 to 64" ) );
+        assertTrue( ProfileNameRules.fullNameChangeViolation( engine, db, bossProfile, "" ).orElseThrow().message().contains( "required" ) );
+        assertTrue( ProfileNameRules.fullNameChangeViolation( engine, db, bossProfile, "Bob" ).orElseThrow().message().contains( "login name" ) );
 
         // A pre-existing duplicate (production had one) must not lock its owner out of unrelated saves.
         saveAccount( "boss-twin", "The Boss" );
         try {
             final UserProfile stored = db.findByLoginName( "boss-twin" );
-            assertTrue( ProfileNameRules.fullNameChangeError( engine, db, stored, "The Boss" ).isEmpty(),
+            assertTrue( ProfileNameRules.fullNameChangeViolation( engine, db, stored, "The Boss" ).isEmpty(),
                     "an unchanged duplicate is not re-validated" );
-            assertTrue( ProfileNameRules.fullNameChangeError( engine, db, stored, "the boss" ).isPresent(),
+            assertTrue( ProfileNameRules.fullNameChangeViolation( engine, db, stored, "the boss" ).isPresent(),
                     "a changed spelling of the duplicate is validated and refused" );
         } finally {
             db.deleteByLoginName( "boss-twin" );

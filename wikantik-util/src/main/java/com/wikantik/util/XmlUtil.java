@@ -25,7 +25,6 @@ import org.apache.logging.log4j.Logger;
 import org.jdom2.Document;
 import org.jdom2.Element;
 import org.jdom2.JDOMException;
-import org.jdom2.Text;
 import org.jdom2.filter.Filters;
 import org.jdom2.input.SAXBuilder;
 import org.jdom2.xpath.XPathExpression;
@@ -40,7 +39,6 @@ import java.util.Enumeration;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 /**
  *  Utility class to parse XML files.
@@ -52,7 +50,6 @@ import java.util.stream.Collectors;
  */
 public final class XmlUtil  {
 
-	private static final String ALL_TEXT_NODES = "//text()";
 	private static final Logger LOG = LogManager.getLogger( XmlUtil.class );
 	private XmlUtil() {}
 	
@@ -115,32 +112,4 @@ public final class XmlUtil  {
 		}		
 		return Collections.emptyList();
 	}
-
-	/**
-	 * Renders all the text() nodes from the DOM tree. This is very useful for cleaning away all the XHTML.
-	 *
-	 * @param doc Dom tree
-	 * @return String containing only the text from the provided Dom tree.
-	 */
-	public static String extractTextFromDocument( final Document doc ) {
-		if( doc == null ) {
-			return "";
-		}
-		final String sb;
-		final List< ? > nodes = XPathFactory.instance().compile( ALL_TEXT_NODES ).evaluate( doc );
-        sb = nodes.stream().filter(el -> el instanceof Text).map(el -> ((Text) el).getValue()).collect(Collectors.joining());
-
-		return sb;
-	}
-
-	/** The first node {@code expression} selects below {@code base} (cast to {@code Element}), or {@code null} if none. */
-	public static Element getXPathElement( final Element base, final String expression ) {
-		final List< ? > nodes = XPathFactory.instance().compile( expression ).evaluate( base );
-		if( nodes == null || nodes.isEmpty()) {
-			return null;
-		} else {
-			return ( Element )nodes.get( 0 );
-		}
-	}
-
 }

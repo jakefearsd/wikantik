@@ -71,37 +71,6 @@ class McpAuditTest {
     }
 
     @Test
-    void logBulkWriteEmitsAggregateCounts() {
-        final CapturingAppender appender = CapturingAppender.attach( "SecurityLog" );
-        try {
-            McpAudit.logBulkWrite( "rename_cluster", 10, 7, 3, "bob" );
-        } finally {
-            appender.detach();
-        }
-
-        final String message = appender.events.get( 0 ).getMessage().getFormattedMessage();
-        assertTrue( message.contains( "tool=rename_cluster" ), message );
-        assertTrue( message.contains( "action=bulk" ), message );
-        assertTrue( message.contains( "attempted=10" ), message );
-        assertTrue( message.contains( "succeeded=7" ), message );
-        assertTrue( message.contains( "failed=3" ), message );
-        assertTrue( message.contains( "author=bob" ), message );
-    }
-
-    @Test
-    void logBulkWriteHandlesBlankAuthor() {
-        final CapturingAppender appender = CapturingAppender.attach( "SecurityLog" );
-        try {
-            McpAudit.logBulkWrite( "tool", 1, 1, 0, "   " );
-        } finally {
-            appender.detach();
-        }
-
-        final String message = appender.events.get( 0 ).getMessage().getFormattedMessage();
-        assertTrue( message.contains( "author=unknown" ), message );
-    }
-
-    @Test
     void logWriteTreatsABlankAuthorAsUnknownAndKeepsARealOne() {
         final CapturingAppender appender = CapturingAppender.attach( "SecurityLog" );
         try {

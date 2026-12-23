@@ -26,7 +26,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.mockito.Mockito;
 
-import java.nio.charset.StandardCharsets;
 import java.util.Date;
 import org.mockito.ArgumentCaptor;
 
@@ -187,39 +186,6 @@ public class HttpUtilTest {
         assertEquals(expected, actual);
     }
 
-    // --- guessValidURI tests ---
-
-    @Test
-    public void testGuessValidURIEmail() {
-        assertEquals( "mailto:user@example.com", HttpUtil.guessValidURI( "user@example.com" ) );
-    }
-
-    @Test
-    public void testGuessValidURIEmailAlreadyMailto() {
-        assertEquals( "mailto:user@example.com", HttpUtil.guessValidURI( "mailto:user@example.com" ) );
-    }
-
-    @Test
-    public void testGuessValidURIPlainDomain() {
-        assertEquals( "http://example.com", HttpUtil.guessValidURI( "example.com" ) );
-    }
-
-    @Test
-    public void testGuessValidURIHttpAlreadyPresent() {
-        assertEquals( "http://example.com", HttpUtil.guessValidURI( "http://example.com" ) );
-    }
-
-    @Test
-    public void testGuessValidURIHttpsAlreadyPresent() {
-        assertEquals( "https://example.com", HttpUtil.guessValidURI( "https://example.com" ) );
-    }
-
-    @Test
-    public void testGuessValidURIEmpty() {
-        // Empty string should stay empty (no protocol added per notBeginningWithHttpOrHttps logic)
-        assertEquals( "", HttpUtil.guessValidURI( "" ) );
-    }
-
     // --- notBeginningWithHttpOrHttps tests ---
 
     @Test
@@ -319,45 +285,6 @@ public class HttpUtilTest {
         // ifModifiedSince is before lastModified => page was modified => NOT 304
         when( req.getDateHeader( "If-Modified-Since" ) ).thenReturn( 1000000L );
         assertFalse( HttpUtil.checkFor304( req, "Page", lastModified ) );
-    }
-
-    // --- safeGetQueryString tests ---
-
-    @Test
-    public void testSafeGetQueryStringNullRequest() {
-        assertEquals( "", HttpUtil.safeGetQueryString( null, StandardCharsets.UTF_8 ) );
-    }
-
-    @Test
-    public void testSafeGetQueryStringNullQueryString() {
-        HttpServletRequest req = mock( HttpServletRequest.class );
-        when( req.getQueryString() ).thenReturn( null );
-        assertNull( HttpUtil.safeGetQueryString( req, StandardCharsets.UTF_8 ) );
-    }
-
-    @Test
-    public void testSafeGetQueryStringRemovesPageParam() {
-        HttpServletRequest req = mock( HttpServletRequest.class );
-        when( req.getQueryString() ).thenReturn( "page=Main&action=view" );
-        String result = HttpUtil.safeGetQueryString( req, StandardCharsets.UTF_8 );
-        assertFalse( result.contains( "page=" ) );
-        assertTrue( result.contains( "action=view" ) );
-    }
-
-    @Test
-    public void testSafeGetQueryStringNoPageParam() {
-        HttpServletRequest req = mock( HttpServletRequest.class );
-        when( req.getQueryString() ).thenReturn( "action=view&mode=raw" );
-        String result = HttpUtil.safeGetQueryString( req, StandardCharsets.UTF_8 );
-        assertEquals( "action=view&mode=raw", result );
-    }
-
-    @Test
-    public void testSafeGetQueryStringPageParamOnly() {
-        HttpServletRequest req = mock( HttpServletRequest.class );
-        when( req.getQueryString() ).thenReturn( "page=Main" );
-        String result = HttpUtil.safeGetQueryString( req, StandardCharsets.UTF_8 );
-        assertEquals( "", result );
     }
 
     // --- getRemoteAddress tests ---
@@ -488,29 +415,6 @@ public class HttpUtilTest {
         assertTrue( HttpUtil.checkFor304( req, "Page", modified ) );
         when( req.getHeader( "cache-control" ) ).thenReturn( "no-cache" );
         assertFalse( HttpUtil.checkFor304( req, "Page", modified ) );
-    }
-
-    // ---- safeGetQueryString
-
-    private static String queryOf( final String query ) {
-        final HttpServletRequest req = mock( HttpServletRequest.class );
-        when( req.getQueryString() ).thenReturn( query );
-        return HttpUtil.safeGetQueryString( req, StandardCharsets.UTF_8 );
-    }
-
-    @Test
-    void safeGetQueryStringRemovesThePageParameterAtTheStart() {
-        assertEquals( "a=b", queryOf( "page=Foo&a=b" ) );
-    }
-
-    @Test
-    void safeGetQueryStringRemovesThePageParameterInTheMiddle() {
-        assertEquals( "x=1&y=2", queryOf( "x=1&page=Foo&y=2" ) );
-    }
-
-    @Test
-    void safeGetQueryStringRemovesALonePageParameter() {
-        assertEquals( "", queryOf( "page=Foo" ) );
     }
 
     // ---- isIPV4Address

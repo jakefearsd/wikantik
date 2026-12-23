@@ -62,7 +62,7 @@ public class SSOLoginModule extends AbstractLoginModule {
     private static final Logger LOG = LogManager.getLogger( SSOLoginModule.class );
 
     /**
-     * LoginModule option key for the IdP claim mapped to JSPWiki login name.
+     * LoginModule option key for the IdP claim mapped to the account's login name.
      * Set via {@code wikantik.loginModule.options.sso.claimLoginName}.
      */
     public static final String OPTION_CLAIM_LOGIN_NAME = "sso.claimLoginName";
@@ -82,12 +82,12 @@ public class SSOLoginModule extends AbstractLoginModule {
     public static final String OPTION_LINK_CLAIM = "sso.accountLinkClaim";
 
     /**
-     * LoginModule option key for the IdP claim mapped to JSPWiki full name.
+     * LoginModule option key for the IdP claim mapped to the account's full name.
      */
     public static final String OPTION_CLAIM_FULL_NAME = "sso.claimFullName";
 
     /**
-     * LoginModule option key for the IdP claim mapped to JSPWiki email.
+     * LoginModule option key for the IdP claim mapped to the account's email.
      */
     public static final String OPTION_CLAIM_EMAIL = "sso.claimEmail";
 
@@ -188,7 +188,7 @@ public class SSOLoginModule extends AbstractLoginModule {
     }
 
     /**
-     * Resolves the JSPWiki login name from the pac4j UserProfile using
+     * Resolves the login name from the pac4j UserProfile using
      * configured claim mappings.
      *
      * @param profile the pac4j user profile

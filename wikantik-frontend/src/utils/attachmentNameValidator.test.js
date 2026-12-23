@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isValidAttachmentName, getExtension, extensionsMatch, pastedImageName, normalizeAttachmentName, uniqueAttachmentName, attachmentMarkup } from './attachmentNameValidator';
+import { isValidAttachmentName, getExtension, pastedImageName, normalizeAttachmentName, uniqueAttachmentName, attachmentMarkup } from './attachmentNameValidator';
 
 describe('isValidAttachmentName', () => {
   it('accepts simple valid names', () => {
@@ -53,15 +53,6 @@ describe('getExtension', () => {
   it('extracts lowercase extension', () => {
     expect(getExtension('beach.JPG')).toBe('jpg');
     expect(getExtension('file.png')).toBe('png');
-  });
-});
-
-describe('extensionsMatch', () => {
-  it('matches case-insensitively', () => {
-    expect(extensionsMatch('photo.JPG', 'beach.jpg')).toBe(true);
-  });
-  it('rejects mismatched extensions', () => {
-    expect(extensionsMatch('photo.jpg', 'beach.png')).toBe(false);
   });
 });
 

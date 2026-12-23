@@ -54,22 +54,6 @@ public final class McpAudit {
                 safe( tool ), safe( action ), safe( target ), author == null || author.isBlank() ? "unknown" : author );
     }
 
-    /**
-     * Records a bulk state-changing MCP tool invocation with aggregate counts.
-     *
-     * @param tool      the tool name (e.g. {@code rename_cluster})
-     * @param attempted total proposals attempted
-     * @param succeeded count successfully processed
-     * @param failed    count that failed or were skipped
-     * @param author    the effective author, or {@code null} if unknown
-     */
-    public static void logBulkWrite( final String tool, final int attempted, final int succeeded,
-                                      final int failed, final String author ) {
-        SECURITY.info( "MCP_WRITE tool={} action=bulk attempted={} succeeded={} failed={} author={}",
-                safe( tool ), attempted, succeeded, failed,
-                author == null || author.isBlank() ? "unknown" : author );
-    }
-
     private static String safe( final String s ) {
         return s == null ? "unknown" : s;
     }

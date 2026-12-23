@@ -181,20 +181,4 @@ public class XhtmlUtilTest
         Assertions.assertNull( input.getAttributeValue( "value" ) );
     }
 
-    // ---- setClass tests -------------------------------------------------
-
-    @Test
-    public void testSetClass()
-    {
-        final Element div = XhtmlUtil.element( XHTML.div );
-        XhtmlUtil.setClass( div, "highlight" );
-        Assertions.assertEquals( "highlight", div.getAttributeValue( "class" ) );
-    }
-
-    @Test
-    public void testSetClassNullThrows()
-    {
-        final Element div = XhtmlUtil.element( XHTML.div );
-        Assertions.assertThrows( IllegalArgumentException.class, () -> XhtmlUtil.setClass( div, null ) );
-    }
 }

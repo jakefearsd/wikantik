@@ -93,18 +93,6 @@ public class ViewWikiPage implements SpaPage {
     }
 
     /**
-     * No-op in the React SPA — the UserBadge is always visible. Retained for
-     * backward compatibility with call sites that chain {@code hoverLoginArea()
-     * .authenticatedText()}.
-     *
-     * @return {@link ViewWikiPage} instance, to allow chaining of actions.
-     */
-    public ViewWikiPage hoverLoginArea() {
-        $( "[data-testid=user-badge]" ).shouldBe( Condition.visible, Duration.ofSeconds( 5 ) );
-        return this;
-    }
-
-    /**
      * Clicks the edit link in the page header and waits for the editor to mount in source mode.
      *
      * @return {@link EditWikiPage} instance, to allow chaining of actions.

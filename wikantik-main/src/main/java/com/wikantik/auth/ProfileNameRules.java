@@ -115,12 +115,6 @@ public final class ProfileNameRules {
         return DisplayNameRules.violation( engine, db, login, candidate );
     }
 
-    /** {@link #displayNameViolation} as a bare user-facing message. */
-    public static Optional< String > displayNameError( final Engine engine, final UserDatabase db, final String login,
-            final String candidate ) {
-        return displayNameViolation( engine, db, login, candidate ).map( NameViolation::message );
-    }
-
     /**
      * A display name for the account {@code login} that satisfies every rule, for SSO and SCIM provisioning where a conflict
      * must never fail the sign-in. {@code preferred} (trimmed) when it passes; if it is merely <em>taken</em> (another
@@ -144,12 +138,6 @@ public final class ProfileNameRules {
         return DisplayNameRules.changeViolation( engine, db, login, oldFull, oldWiki, newFull, newWiki );
     }
 
-    /** {@link #nameChangeViolation} as a bare user-facing message (signature kept for existing callers). */
-    public static Optional< String > nameChangeError( final Engine engine, final UserDatabase db, final String login,
-            final String oldFull, final String oldWiki, final String newFull, final String newWiki ) {
-        return nameChangeViolation( engine, db, login, oldFull, oldWiki, newFull, newWiki ).map( NameViolation::message );
-    }
-
     /**
      * Validates a full-name change through the self-service or admin profile editor. The wiki name is derived from the full
      * name with whitespace removed, so it is checked too.
@@ -158,12 +146,6 @@ public final class ProfileNameRules {
             final UserProfile current, final String newFull ) {
         return nameChangeViolation( engine, db, current.getLoginName(), current.getFullname(), current.getWikiName(),
                 newFull, derivedWikiName( newFull ) );
-    }
-
-    /** {@link #fullNameChangeViolation} as a bare user-facing message (signature kept for existing callers). */
-    public static Optional< String > fullNameChangeError( final Engine engine, final UserDatabase db,
-            final UserProfile current, final String newFull ) {
-        return fullNameChangeViolation( engine, db, current, newFull ).map( NameViolation::message );
     }
 
     // ------------------------------------------------------------------ wiki names (unchanged behaviour)

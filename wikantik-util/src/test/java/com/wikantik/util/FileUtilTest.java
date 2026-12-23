@@ -229,30 +229,4 @@ public class FileUtilTest
         }
     }
 
-    // --- getThrowingMethod tests ---
-
-    @Test
-    public void testGetThrowingMethod() {
-        try {
-            throw new RuntimeException( "test" );
-        } catch ( RuntimeException e ) {
-            String result = FileUtil.getThrowingMethod( e );
-            assertNotNull( result );
-            assertTrue( result.contains( "FileUtilTest" ) );
-            assertTrue( result.contains( "testGetThrowingMethod" ) );
-        }
-    }
-
-    @Test
-    public void testGetThrowingMethodEmptyStackTrace() {
-        final Throwable t = new Throwable() {
-            @Override
-            public StackTraceElement[] getStackTrace() {
-                return new StackTraceElement[0];
-            }
-        };
-        final String result = FileUtil.getThrowingMethod( t );
-        assertEquals( "[Stack trace not available]", result );
-    }
-
 }

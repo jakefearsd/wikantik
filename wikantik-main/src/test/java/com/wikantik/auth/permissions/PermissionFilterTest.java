@@ -138,24 +138,6 @@ class PermissionFilterTest {
     }
 
     @Test
-    void filterAccessiblePreservesOrderAndDropsForbidden() {
-        when( pageManager.getPageWithoutMetadata( anyString(), anyInt() ) ).thenReturn( null );
-        when( authMgr.checkPermission( eq( session ), any( Permission.class ) ) )
-                .thenReturn( true, false, true );
-
-        final List< String > filtered = filter.filterAccessible(
-                session, List.of( "a", "b", "c" ), "view" );
-        assertEquals( List.of( "a", "c" ), filtered );
-    }
-
-    @Test
-    void filterAccessibleHandlesEmptyInputWithoutInvokingAuth() {
-        assertEquals( List.of(),
-                filter.filterAccessible( session, List.of(), "view" ) );
-        verify( authMgr, never() ).checkPermission( any(), any() );
-    }
-
-    @Test
     void canAccessQuietlyMatchesCanAccessWithoutFiringEvents() {
         when( pageManager.getPageWithoutMetadata( "QuietPage", PageProvider.LATEST_VERSION ) )
                 .thenReturn( null );

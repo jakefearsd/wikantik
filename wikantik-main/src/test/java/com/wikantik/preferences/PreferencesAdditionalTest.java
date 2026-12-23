@@ -42,7 +42,6 @@ import static org.mockito.Mockito.*;
  * getLocale with Language pref set (language+country+variant variants),
  * getLocale with server-side default locale property,
  * getDateFormat for each TimeFormat value,
- * renderDate,
  * and getDateFormat returning null on invalid format string.
  */
 class PreferencesAdditionalTest {
@@ -216,18 +215,6 @@ class PreferencesAdditionalTest {
     }
 
     // -----------------------------------------------------------------------
-    // renderDate – produces a non-empty string
-    // -----------------------------------------------------------------------
-
-    @Test
-    void renderDateReturnsFormattedString() {
-        final Date now = new Date();
-        final String result = Preferences.renderDate( context, now, Preferences.TimeFormat.DATE );
-        assertNotNull( result );
-        assertFalse( result.isEmpty(), "renderDate should return a non-empty string" );
-    }
-
-    // -----------------------------------------------------------------------
     // getDateFormat – applies preferred timezone when set
     // -----------------------------------------------------------------------
 
@@ -253,7 +240,7 @@ class PreferencesAdditionalTest {
     }
 
     @Test
-    void renderDateFallsBackToTheLocaleFormatWhenTheDateFormatPreferenceIsInvalid() {
+    void dateFormatFallsBackToTheLocaleFormatWhenTheDateFormatPreferenceIsInvalid() {
         final Preferences prefs = new Preferences();
         prefs.put( "DateFormat", "bbb-not-a-pattern" ); // 'b' is not a pattern letter
 
@@ -266,7 +253,7 @@ class PreferencesAdditionalTest {
         when( ctx.getHttpRequest() ).thenReturn( req );
         when( ctx.getEngine() ).thenReturn( engine );
 
-        final String rendered = Preferences.renderDate( ctx, new Date(), Preferences.TimeFormat.DATETIME );
+        final String rendered = Preferences.getDateFormat( ctx, Preferences.TimeFormat.DATETIME ).format( new Date() );
 
         assertFalse( rendered.isEmpty() );
         assertNotNull( Preferences.getDateFormat( ctx, Preferences.TimeFormat.DATETIME ),

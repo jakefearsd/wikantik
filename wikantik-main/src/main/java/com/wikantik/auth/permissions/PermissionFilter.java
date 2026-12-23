@@ -27,9 +27,7 @@ import com.wikantik.api.managers.PageManager;
 import com.wikantik.page.subsystem.PageSubsystemBridge;
 
 import java.security.Permission;
-import java.util.ArrayList;
 import java.util.Collection;
-import java.util.List;
 
 /**
  * Single decision point for page-level access control.
@@ -104,23 +102,6 @@ public class PermissionFilter {
     public boolean canAccessQuietly( final Session session, final String pageName, final String action ) {
         return AuthSubsystemBridge.fromLegacyEngine( engine ).authorization()
                 .isPermitted( session, permissionFor( pageName, action ) );
-    }
-
-    /**
-     * Filters {@code pageNames} to the subset the session may perform
-     * {@code action} on. Preserves input order. Intended for retrieval
-     * consumers that need to drop forbidden hits before returning results.
-     */
-    public List< String > filterAccessible( final Session session,
-                                             final Collection< String > pageNames,
-                                             final String action ) {
-        final List< String > out = new ArrayList<>( pageNames.size() );
-        for ( final String name : pageNames ) {
-            if ( canAccess( session, name, action ) ) {
-                out.add( name );
-            }
-        }
-        return out;
     }
 
     /**

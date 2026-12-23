@@ -85,16 +85,6 @@ public class ComparatorTest
     }
 
     @Test
-    public void testCollatorComparatorSetCollator()
-    {
-        final CollatorComparator cmp = new CollatorComparator();
-        final Collator germanCollator = Collator.getInstance( Locale.GERMAN );
-        cmp.setCollator( germanCollator );
-        // After setting German collator, comparison still works
-        Assertions.assertTrue( cmp.compare( "abc", "xyz" ) < 0 );
-    }
-
-    @Test
     public void testCollatorComparatorSingleton()
     {
         Assertions.assertNotNull( CollatorComparator.DEFAULT_LOCALE_COMPARATOR );

@@ -174,16 +174,6 @@ public enum XHTML
 
     // XHTML character entities ...........................................
 
-    /**
-     *  Returns a String containing the named character entity corresponding to
-     *  the character number <tt>num</tt> for the range 160-255. Throws an 
-     *  ArrayIndexOutOfBoundsException if beyond the prescribed range.
-     */
-    public static String getNamedCharacterEntity(final int num )
-    {
-        return CHARACTER_ENTITIES[num-160];
-    }
-
     /* Conversion table for the XHTML upper ASCII character entities (character numbers 160-255). */
     private static final String[] CHARACTER_ENTITIES = {
         "nbsp" /* 160 */,   "iexcl" /* 161 */,  "cent" /* 162 */,   "pound" /* 163 */,

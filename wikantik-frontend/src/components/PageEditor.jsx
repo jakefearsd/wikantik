@@ -1,74 +1,69 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { flushSync } from 'react-dom';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { useNavigationGuard, useGuardedNavigate } from '../navigation/NavigationGuardProvider';
 import { isLeaving } from '../navigation/navigationGuard';
-import remarkGfm from 'remark-gfm';
-import remarkMath from 'remark-math';
-import remarkInlineMath from '../utils/remarkInlineMath';
-import remarkCallouts from '../utils/remarkCallouts';
-import remarkBlockIds, { rehypeBlockIds } from '../utils/remarkBlockIds';
-import rehypeKatex from 'rehype-katex';
 import { api } from '../api/client';
 import { useQueryClient } from '@tanstack/react-query';
 import { afterPageWrite } from '../queries/pages';
 import { reconstructContent, stripFrontmatter, frontmatterOffsetLines } from '../utils/frontmatterUtils';
 import { collabView } from '../collab/collabView';
 import { useScrollSync } from '../hooks/useScrollSync';
-import rehypeSourceLine, { rehypeDisplayMathLines } from '../utils/rehypeSourceLine';
 import FrontmatterPreview from './FrontmatterPreview';
 import FrontmatterEditor from './frontmatter/FrontmatterEditor';
 import ValidationSummary from './frontmatter/ValidationSummary';
 import MathValidationSummary from './MathValidationSummary';
-import { useFrontmatterValidation } from '../hooks/useFrontmatterValidation';
+import { useSaveProblems } from '../hooks/useSaveProblems';
 import Tabs from './ui/Tabs';
+import remarkGfm from 'remark-gfm';
+import remarkMath from 'remark-math';
+import rehypeKatex from 'rehype-katex';
+import remarkInlineMath from '../utils/remarkInlineMath';
+import remarkCallouts from '../utils/remarkCallouts';
+import remarkBlockIds, { rehypeBlockIds } from '../utils/remarkBlockIds';
 import { remarkAttachments } from '../utils/remarkAttachments';
 import { remarkWikiMarkup } from '../utils/remarkWikiMarkup';
-import { remarkMissingLinks } from '../utils/wikiLinkTargets';
-import { useMissingPages } from '../hooks/useMissingPages';
 import { remarkWikiLinks } from '../utils/remarkWikiLinks';
+import { remarkMissingLinks } from '../utils/wikiLinkTargets';
+import rehypeSourceLine, { rehypeDisplayMathLines } from '../utils/rehypeSourceLine';
+import { rehypeRenderedFences } from '../utils/fences/rehypeRenderedFences';
+import { rehypeHighlightCode } from '../utils/codeHighlight';
+import { useMissingPages } from '../hooks/useMissingPages';
 import { useWikiLinkResolution } from '../hooks/useWikiLinkResolution';
+import { useLowlight } from '../hooks/useLowlight';
 import { usePreviewSource } from '../hooks/usePreviewSource';
+import { WikiEmbedElement } from './WikiEmbed';
+import WikiFence from './WikiFence';
 import EditorPreviewMarkdown from './editor/EditorPreviewMarkdown';
 import { CaretSourceMirror } from './editor/SourceMirror';
-import { WikiEmbedElement } from './WikiEmbed';
 import { useEmbedCacheLifecycle } from '../hooks/useEmbedCacheLifecycle';
 import { useTagSuggestions } from '../hooks/useTagSuggestions';
-import { useLowlight } from '../hooks/useLowlight';
-import { rehypeRenderedFences } from '../utils/fences/rehypeRenderedFences';
-import WikiFence from './WikiFence';
-import { rehypeHighlightCode } from '../utils/codeHighlight';
-import { headingsFromMarkdown } from '../utils/headings';
-import { draftBlockLink } from '../utils/draftBlockLink';
-import { revealEffects } from '../utils/markdownFold';
+import { useLinkCompletion } from '../hooks/useLinkCompletion';
+import { useCopyBlockLink } from '../hooks/useCopyBlockLink';
 import { useAttachments } from '../hooks/useAttachments';
-import { useAttachmentUpload } from '../hooks/useAttachmentUpload';
-import { dragCarriesFiles, filesFromDrop } from '../utils/editorFileEvents';
+import { useEditorUploads } from '../hooks/useEditorUploads';
+import { useEditorPaste } from '../hooks/useEditorPaste';
+import { useEditorHotkeys } from '../hooks/useEditorHotkeys';
+import { useInsertForms } from '../hooks/useInsertForms';
 import { useEditorDrop } from '../hooks/useEditorDrop';
-import LinkPreviewCard from './LinkPreviewCard';
 import { useLinkPreview } from '../hooks/useLinkPreview';
-import { loadPreview, evictPreview } from '../hooks/usePagePreview';
-import { wikiLinkTarget } from '../utils/wikiLinkTargets';
+import { useSourceLinkPreview } from '../hooks/useSourceLinkPreview';
+import { evictPreview } from '../hooks/usePagePreview';
 import { useDraft } from '../hooks/useDraft';
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from '../hooks/useToast';
-import { formatRelative } from '../utils/datetime';
-import { formatKeys } from '../utils/keyHints';
 import { useDarkMode } from '../hooks/useDarkMode';
 import EditorToolbar from './EditorToolbar';
-import CodeEditor, { minimalChange } from './CodeEditor';
-import { attachmentLinkChanges, rewriteAttachmentLinks } from '../utils/attachmentLinks';
+import CodeEditor from './CodeEditor';
+import { useEditorWrites } from '../hooks/useEditorWrites';
 import EditorRail from './editor/EditorRail';
 import EditorStatusBar from './editor/EditorStatusBar';
 import UnlinkedMentionsPanel from './editor/UnlinkedMentionsPanel';
-import { useUnlinkedMentions } from '../hooks/useUnlinkedMentions';
-import { locatePhrase, linkMarkup } from '../utils/mentionLink';
+import { useMentionLinking } from '../hooks/useMentionLinking';
 import { createEditorCursorStore } from '../utils/editorCursorStore';
 import { useRailOpen } from '../hooks/useRailOpen';
 import { useSidePane } from '../hooks/useSidePane';
 import { useEditorMode } from '../hooks/useEditorMode';
 import { loadEmbedState } from '../utils/livePreview/embedSource';
-import { asDispatched } from '../utils/livePreview';
 import { useRunCommand } from '../commands/useCommands';
 import { getCommands, registerCommands } from '../commands/registry';
 import { buildEditorCommands } from '../utils/editorCommands';
@@ -84,127 +79,38 @@ import LoginForm from './LoginForm';
 import { EditorView } from '@codemirror/view';
 import { getSyncedVersion, sendableUpdates } from '@codemirror/collab';
 import { useCapabilities } from '../hooks/useCapabilities';
-import { useCollabSession, describeMetaEdit } from '../collab/useCollabSession';
+import { useCollabSession } from '../collab/useCollabSession';
 import { useCollabJoin } from '../collab/useCollabJoin';
+import {
+  COLLAB_STATUS_LABEL, forEditors, hasLocalWork, publishFailureMessage,
+} from '../collab/collabMessages';
+import {
+  CarriedFieldsBanner, EvictedBanner, RecreateRecoveryBanner, ResyncBanner, UnplacedInsertsBanner,
+} from '../collab/RecoveryBanners';
+import { OfflineDraftBanner, RestoreOfferBanner } from '../collab/SharedDraftOffers';
+import { sessionKeyOf } from '../collab/sessionKey';
 import { pageEditHref } from '../utils/pageUrl';
 import PresenceBar from '../collab/PresenceBar';
 import DraftBanner from '../collab/DraftBanner';
 import PublishDialog from '../collab/PublishDialog';
-import Modal from './ui/Modal';
+import { usePublishDialog } from '../collab/usePublishDialog';
+import { ExternalChangeBanner, ExternalDiffDialog } from '../collab/ExternalChange';
+import { useExternalChange } from '../collab/useExternalChange';
+import { useMarkupRefresh } from '../collab/useMarkupRefresh';
+import { useDraftAnnouncements } from '../collab/useDraftAnnouncements';
+import { useLeaveNote } from '../collab/useLeaveNote';
 import AccessRuleForm from './editor/AccessRuleForm';
 import YouTubeForm from './editor/YouTubeForm';
-import { asOwnBlock } from '../utils/youtube';
 import LinkCard from './editor/LinkCard';
 import { useLinkCard } from '../hooks/useLinkCard';
 import TableControls from './editor/TableControls';
 import { useTableControls } from '../hooks/useTableControls';
 import { useBlockPicker } from '../hooks/useBlockPicker';
-import { DiffHtml } from './DiffViewer';
-import ConflictDiff, { serverVersionLine } from './ConflictDiff';
+import ConflictDialog from './editor/ConflictDialog';
 import DraftRestoreBanner from './DraftRestoreBanner';
 import KeyboardShortcutsDialog from './KeyboardShortcutsDialog';
 import '../styles/article.css';
 import '../styles/admin.css';
-
-/**
- * Writes the text `pending` resolves to onto the clipboard: as a ClipboardItem of the pending text where the browser has
- * one (the write starts now, inside the user gesture, and the text follows), else with writeText once it is known.
- */
-function writeClipboard(pending) {
-  if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
-    return navigator.clipboard.write([new ClipboardItem({ 'text/plain': pending.then((t) => new Blob([t], { type: 'text/plain' })) })]);
-  }
-  return pending.then((t) => navigator.clipboard.writeText(t));
-}
-/**
- * [[Page#^ completion: a page's first BLOCK_LIST_LIMIT blocks (the server's maximum) are fetched once and filtered
- * locally; when the server cut the listing there, each query goes to the server instead, BLOCK_QUERY_LIMIT rows.
- */
-const BLOCK_LIST_LIMIT = 100;
-const BLOCK_QUERY_LIMIT = 20;
-
-const COLLAB_STATUS_LABEL = {
-  joining: 'Joining…', live: 'Live', reconnecting: 'Reconnecting…', resync: 'Out of sync', frozen: 'Read-only',
-  'auth-required': 'Signed out', forbidden: 'Read-only',
-};
-const editorsLabel = (n) => `${n} editor${n === 1 ? '' : 's'}`;
-/** "for all 3 editors", or "for everyone" when I am alone (a count of one reads oddly). */
-const forEditors = (n) => (n > 1 ? `all ${editorsLabel(n)}` : 'everyone');
-/** A stable small number per joined session (its extensions object): the collab editor's remount key (A4). */
-const sessionKeys = new WeakMap();
-let nextSessionKey = 1;
-function sessionKeyOf(extensions) {
-  if (!sessionKeys.has(extensions)) sessionKeys.set(extensions, nextSessionKey++);
-  return sessionKeys.get(extensions);
-}
-/**
- * Where a queued insert goes once the editor is remounted (its offset is stale: the remounted document lacks the user's
- * unsynced text and has everyone else's): next to the text that surrounded it when it was queued, trying the full
- * context, then the text after it, then the text before it, with long and then short anchors. An anchor counts only
- * where it occurs exactly once. With no anchor found it goes at the end of the document — never into someone else's
- * text at a stale offset; with only anchors that occur more than once it is not guessed (null: the caller hands the
- * text back to the user).
- */
-const ANCHOR_LENGTHS = [40, 12];
-function anchoredInsertPos(text, { before = '', after = '' }) {
-  let ambiguous = false;
-  /** The one place `probe` occurs, or -1 (absent, or present more than once). */
-  const onlyAt = (probe) => {
-    const at = text.indexOf(probe);
-    if (at < 0) return -1;
-    if (text.indexOf(probe, at + 1) >= 0) { ambiguous = true; return -1; }
-    return at;
-  };
-  for (const n of ANCHOR_LENGTHS) {
-    const b = before.slice(-n);
-    const a = after.slice(0, n);
-    if (b && a) {
-      const at = onlyAt(b + a);
-      if (at >= 0) return at + b.length;
-    }
-    if (a) {
-      const at = onlyAt(a);
-      if (at >= 0) return at;
-    }
-    if (b) {
-      const at = onlyAt(b);
-      if (at >= 0) return at + b.length;
-    }
-  }
-  return ambiguous ? null : text.length;
-}
-const LEAVE_NOTE = 'Your changes stay in the shared draft until someone publishes or discards them';
-/** Handed-back insert texts with `find` replaced (first match each); a text left empty (a failed upload) drops out. */
-const replaceInUnplaced = (list, find, replacement) =>
-  list.map((t) => (t.includes(find) ? t.replace(find, () => replacement) : t)).filter(Boolean);
-/** Local work the server never got (unsynced text, field edits), as one text to copy. */
-const hasLocalWork = (w) => !!w && (!!w.unsyncedText || w.metaEdits?.length > 0);
-const PURGE_NOTE = 'An administrator removed this shared draft, including its unpublished changes.';
-/**
- * Resyncs that keep the shared draft as it was (the server still holds every edit that reached it), so "none of your
- * edits were lost" is true. A rejoin into a new draft or a server that is behind cannot tell a purge, an expiry or a lost
- * update apart, so it gets neutral wording instead.
- */
-const DRAFT_KEPT_RESYNCS = new Set(['resync', 'oversize', 'bad-since', 'rejected', 'restart']);
-function resyncNothingUnsyncedNote(reason, purged) {
-  if (purged) return PURGE_NOTE.replace('this shared draft', 'the shared draft');
-  return DRAFT_KEPT_RESYNCS.has(reason) ? 'None of your edits were lost.' : 'You had no edits waiting to be sent.';
-}
-function localWorkText(w) {
-  return [w.unsyncedText, ...(w.metaEdits ?? []).map(describeMetaEdit)].filter(Boolean).join('\n');
-}
-function publishFailureMessage(res) {
-  if (res.reason === 'not-live') return 'Not connected to the shared draft — your edits are kept; publish again once it reconnects.';
-  if (res.reason === 'publish-in-progress') return 'Someone else is publishing this page — try again in a moment.';
-  if (res.reason === 'retries-exhausted') return 'The page kept changing while publishing — try again.';
-  if (res.reason === 'guarded') {
-    return 'This draft held restricted content from a deleted page; an administrator must publish it.';
-  }
-  if (res.reason === 'no-create') {
-    return 'This page was deleted, and recreating it needs permission to create pages, which you don\u2019t have. Copy your text to keep it.';
-  }
-  return res.message || 'Publish failed';
-}
 
 /**
  * The page editor. `collabTransport` (tests only) replaces the collaboration HTTP transport; collaborative mode itself
@@ -222,10 +128,6 @@ export default function PageEditor({ collabTransport } = {}) {
   // (draft autosave, dirty baseline, frontmatter preview, clipboard).
   const [body, setBody] = useState('');
   const [metadata, setMetadata] = useState({});
-  const [violations, setViolations] = useState([]);
-  // A 422 access_rule_shape (#104): each refused rule, placed by body line or frontmatter field.
-  const [accessRuleViolations, setAccessRuleViolations] = useState([]);
-  const [mathViolations, setMathViolations] = useState([]);
   const [loaded, setLoaded] = useState(false);
   const [originalVersion, setOriginalVersion] = useState(null);
   const [changeNote, setChangeNote] = useState('');
@@ -238,7 +140,6 @@ export default function PageEditor({ collabTransport } = {}) {
   const [conversionWarnings, setConversionWarnings] = useState([]);
   const [panelOpen, setPanelOpen] = useState(false);
   const [activeMetaTab, setActiveMetaTab] = useState('frontmatter');
-  const [isDragging, setIsDragging] = useState(false);
   const editorRef = useRef(null);
   const [cursorStore] = useState(createEditorCursorStore);
   const [railOpen, toggleRail] = useRailOpen();
@@ -262,48 +163,8 @@ export default function PageEditor({ collabTransport } = {}) {
   const attachments = useAttachments(name);
   const savingRef = useRef(false);
 
-  // Live, debounced frontmatter validation. Authoritative source of inline violations and the
-  // Save gate; merges any save-response violations not already represented live.
-  const { violations: liveViolations, validating } = useFrontmatterValidation(metadata, {
-    enabled: metadata != null,
-  });
-  // A refused save/publish's violations hold only while their field keeps the value that was refused: a change by any
-  // route (a widget, Raw YAML, another editor) hands the field back to live validation.
-  const [refusedMeta, setRefusedMeta] = useState(null);
-  const displayViolations = useMemo(() => {
-    const top = (v) => String(v.field || '').split('.')[0];
-    const same = (f) => JSON.stringify(metadata?.[f] ?? null) === JSON.stringify(refusedMeta?.[f] ?? null);
-    const refused = refusedMeta ? violations.filter((v) => !top(v) || same(top(v))) : violations;
-    const seen = new Set(liveViolations.map((v) => `${v.field}|${v.code}`));
-    return [...liveViolations, ...refused.filter((v) => !seen.has(`${v.field}|${v.code}`))];
-  }, [liveViolations, violations, metadata, refusedMeta]);
-  const hasBlockingErrors = displayViolations.some((v) => v.severity === 'ERROR')
-    || mathViolations.some((v) => v.severity === 'ERROR');
-  const jumpToField = (field) => {
-    const top = String(field || '').split('.')[0];
-    document.querySelector(`[data-field="${top}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  };
-
-  // Always visible: the first frontmatter error whose field is mounted, else the first math error with a location,
-  // else the violations panel itself (a field on the Raw YAML tab, or a field-less error, has nothing to scroll to).
-  const showFirstProblem = () => {
-    const fieldError = displayViolations.find((x) => x.severity === 'ERROR' && x.field
-      && document.querySelector(`[data-field="${String(x.field).split('.')[0]}"]`));
-    if (fieldError) { jumpToField(fieldError.field); return; }
-    const mathError = mathViolations.find((x) => x.severity === 'ERROR' && x.location);
-    if (mathError && editorRef.current) { jumpToMath(mathError.location); return; }
-    const panel = document.querySelector('[data-testid="math-validation-summary"]')
-      || document.querySelector('[data-testid="frontmatter-validation-summary"]');
-    panel?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
-    panel?.focus?.();
-  };
-
-  const jumpToMath = (loc) => {
-    if (!loc || !editorRef.current) return;
-    editorRef.current.setSelection(loc.startOffset, loc.endOffset);
-    editorRef.current.scrollToLine(loc.line);
-    editorRef.current.focus();
-  };
+  const problems = useSaveProblems({ metadata, editorRef, onError: setError });
+  const { hasBlockingErrors, clearMathViolations } = problems;
 
   const login = user?.authenticated ? user.loginPrincipal : null;
   // In collab mode the server holds the draft: the autosave effect below stays off, and an existing offline draft is
@@ -378,29 +239,11 @@ export default function PageEditor({ collabTransport } = {}) {
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [confirmOfflineDiscard, setConfirmOfflineDiscard] = useState(false);
   const [confirmConvert, setConfirmConvert] = useState(false);
-  // The publish dialog (§8.3): { mode: 'publish' | 'view', summary (null while loading), unsynced: display names }
-  const [publishDialog, setPublishDialog] = useState(null);
-  const publishDialogRef = useRef(null);
-  useEffect(() => { publishDialogRef.current = publishDialog; });
-  // Queued inserts whose place in the remounted document is ambiguous: handed back to the user, never guessed.
-  const [unplacedInserts, setUnplacedInserts] = useState([]);
-  // the ref is the source of truth, kept in step synchronously: a replace arriving before the next render must see it
-  const unplacedRef = useRef(unplacedInserts);
-  const updateUnplaced = useCallback((next, { defer = false } = {}) => {
-    unplacedRef.current = next;
-    if (defer) queueMicrotask(() => setUnplacedInserts(next)); else setUnplacedInserts(next);
-  }, []);
+  const publishDialog = usePublishDialog({ collab, syncedVersion, metaSeq: collabMeta?.seq, onError: setError });
   // Recreate with local work the publish cannot carry: { unsyncedText, metaEdits, asking }
   const [recreateCheck, setRecreateCheck] = useState(null);
   const [loginOpen, setLoginOpen] = useState(false);
-  // An outside save merged into the session (§7.4): a notice with the diff of that page version, and a toast.
-  const externalChange = collabMode ? collab.externalChange : null;
-  const [externalDismissed, setExternalDismissed] = useState(null);
-  const [diffFor, setDiffFor] = useState(null); // { pageVersion, html, error }
-  useEffect(() => {
-    if (externalChange) toast.info(`Updated by ${externalChange.source || 'an outside change'}`);
-  }, [externalChange, toast]);
-  const showExternal = externalChange && externalChange !== externalDismissed ? externalChange : null;
+  const external = useExternalChange(name, collabMode ? collab.externalChange : null);
 
   // Draft notices. Toasts are about someone else's action (my own has its own feedback); the page state a
   // publish changed (its version, its markup syntax) follows every publish, my own other tab's included.
@@ -413,88 +256,22 @@ export default function PageEditor({ collabTransport } = {}) {
     // the page has a newer version now: a later single-author save must expect it
     if (published?.pageVersion != null) setOriginalVersion(published.pageVersion);
   }
-  // R12: converted for everyone but not yet published as Markdown (the draft is never reverted); the retry carries the flag
-  const [convertPending, setConvertPending] = useState(false);
-  const convertPendingRef = useRef(false);
-  useEffect(() => { convertPendingRef.current = convertPending; });
-  // the page's markup syntax could not be re-read after a publish (tried twice): a later publish may state it wrongly
-  const [markupStale, setMarkupStale] = useState(false);
-  const refreshMarkup = useCallback(() => {
-    const read = () => api.getPage(name);
-    return read()
-      .catch((err) => {
-        console.warn('[collab] could not refresh the page after a publish; retrying once', err?.message || err);
-        return read();
-      })
-      .then((page) => {
-        const syntax = page?.markupSyntax || 'markdown';
-        if (syntax === 'markdown') setConvertPending(false);
-        // a converted, unpublished draft keeps its Markdown flag until it is published as such
-        if (syntax === 'markdown' || !convertPendingRef.current) setMarkupSyntax(syntax);
-        setMarkupStale(false);
-      })
-      .catch((err) => {
-        console.warn('[collab] could not refresh the page after a publish', err?.message || err);
-        setMarkupStale(true);
-      });
-  }, [name]);
-  const announcedRef = useRef({ published: null, notice: null });
-  useEffect(() => {
-    if (!published || announcedRef.current.published === published) return;
-    announcedRef.current.published = published;
-    // the publish may have changed the page's markup syntax (Convert and publish), from any tab
-    refreshMarkup();
-    if (published.by === selfName) return;
-    toast.info(published.pageVersion != null
-      ? `Published by ${published.by} as version ${published.pageVersion}` : `Published by ${published.by}`);
-  }, [published, selfName, refreshMarkup, toast]);
-  useEffect(() => {
-    if (!notice || announcedRef.current.notice === notice) return;
-    announcedRef.current.notice = notice;
-    if (notice.by && notice.by === selfName) return;
-    if (notice.type === 'publish-failed') toast.error(`${notice.by || 'Someone'}'s publish was refused`);
-    else if (notice.type === 'draft-discarded') toast.info(`${notice.by || 'Someone'} discarded the shared draft`);
-  }, [notice, selfName, toast]);
+  const { refreshMarkup, markupStale, convertPending, setConvertPending } = useMarkupRefresh(name, setMarkupSyntax);
+  // the publish may have changed the page's markup syntax (Convert and publish), from any tab
+  useDraftAnnouncements({ published, notice, selfName, onPublished: refreshMarkup });
   // E25: the server reported the draft over the page size limit; the warning follows the local document's size
   const oversizeLimit = collabMode ? collab.oversizeLimit : null;
   const bodyBytes = useMemo(() => (oversizeLimit != null ? new TextEncoder().encode(body).length : 0), [body, oversizeLimit]);
   const oversize = collabEditing && oversizeLimit != null && bodyBytes > oversizeLimit;
-  const openExternalDiff = (ev) => {
-    const to = ev.pageVersion;
-    setDiffFor({ pageVersion: to, html: null, error: null });
-    api.getDiff(name, to - 1, to)
-      .then((d) => setDiffFor((cur) => (cur?.pageVersion === to ? { ...cur, html: d?.diff || '' } : cur)))
-      .catch((err) => {
-        console.warn('[collab] could not load the diff of the outside change', to, err?.message || err);
-        setDiffFor((cur) => (cur?.pageVersion === to ? { ...cur, error: err?.message || 'Could not load the diff' } : cur));
-      });
-  };
-  // Programmatic writes (attachment rename, upload placeholders, drops) cannot reach a collab editor that is joining or
-  // stopped (resync, frozen): they are queued and applied once a writable editor is mounted, never dropped silently.
+  // The body as of the last render, for the stable callbacks below (written in an effect further down).
+  const bodyRef = useRef(body);
   const collabWriteBlocked = collabMode && !(collabEditing && !collabReadOnly);
-  const collabModeRef = useRef(collabMode);
-  const collabWriteBlockedRef = useRef(collabWriteBlocked);
-  const collabFrozenRef = useRef(false);
-  useEffect(() => {
-    collabModeRef.current = collabMode;
-    collabWriteBlockedRef.current = collabWriteBlocked;
-    collabFrozenRef.current = collabMode && collab.status === 'frozen';
+  const {
+    editorEdits, fallbackSetBody, replaceBody, renameLinks, applyPendingWrites, onEditorReady,
+    unplaced: unplacedInserts, dismissUnplaced,
+  } = useEditorWrites({
+    editorRef, bodyRef, setBody, collabMode, blocked: collabWriteBlocked, frozen: collabMode && collab.status === 'frozen',
   });
-  const pendingWritesRef = useRef([]);
-  const applyPendingWritesRef = useRef(null); // handleViewChange is defined before applyPendingWrites
-  // Fallback body writer for edits made without a view: never in collab mode, where the uncontrolled editor would
-  // diverge from React state (A4).
-  const fallbackSetBody = useCallback((update) => {
-    if (collabModeRef.current) {
-      console.warn('[collab] body update skipped: the collab editor view is not mounted');
-      return false;
-    }
-    setBody(update);
-    return true;
-  }, []);
-  // The editor refuses writes to a read-only document (CodeEditor's applyEdit / applyChanges answer false, as they do
-  // without a view): asked here first, because a refusal must never be taken for "no view" and sent to the fallback.
-  const editorIsReadOnly = useCallback(() => editorRef.current?.getView?.()?.state?.readOnly === true, []);
 
   const guardActive = collabMode
     ? (collabEditing && (unsynced || !!collabMeta?.pending)) || !!collab.resync?.unsyncedText || unplacedInserts.length > 0
@@ -502,32 +279,15 @@ export default function PageEditor({ collabTransport } = {}) {
   useNavigationGuard(guardActive);
   const guardedNavigate = useGuardedNavigate();
 
-  // §8.2: leaving with synced, unpublished work of mine is never blocked (only unsynced typing is); a note says where
-  // that work stays. Not after publishing it, and not for the navigation that follows a rename of the page.
+  // Work of mine in the shared draft: leaving is noted, but not for the navigation that follows a rename of the page.
   const draftHasMine = !!collabDraft?.unpublished
     && (!selfName || !collabDraft.contributors?.length || collabDraft.contributors.includes(selfName));
-  const leftPublishedRef = useRef(false);
-  const leaveNoteRef = useRef(false);
-  const toastRef = useRef(toast);
-  useEffect(() => {
-    toastRef.current = toast;
-    leaveNoteRef.current = collabEditing && (collab.status === 'live' || collab.status === 'reconnecting')
-      && draftHasMine && !guardActive && !(renamedTo && renamedTo !== name);
-  });
-  useEffect(() => {
-    const note = leaveNoteRef;
-    const published = leftPublishedRef;
-    const notify = toastRef;
-    published.current = false;
-    return () => {
-      if (note.current && !published.current) notify.current.info(LEAVE_NOTE);
-    };
-  }, [name]);
+  const markPublished = useLeaveNote(name, collabEditing && (collab.status === 'live' || collab.status === 'reconnecting')
+    && draftHasMine && !guardActive && !(renamedTo && renamedTo !== name));
 
   // Keep the body in a ref so the stable scroll-sync / format callbacks read current text.
   // Written in an effect (runs after every render) rather than during render,
   // since refs may not be written synchronously in the render body.
-  const bodyRef = useRef(body);
   useEffect(() => {
     bodyRef.current = body;
   });
@@ -548,8 +308,8 @@ export default function PageEditor({ collabTransport } = {}) {
   // Wraps setBody to also clear stale math violations so they don't persist after the user edits.
   const handleBodyChange = useCallback((newBody) => {
     setBody(newBody);
-    if (mathViolations.length > 0) setMathViolations([]);
-  }, [mathViolations.length]);
+    clearMathViolations();
+  }, [clearMathViolations]);
 
   const { syncPreview, syncEditor, resetScrollMap, prepareClickJump } = useScrollSync({
     editorRef, previewRef, previewArticleRef, bodyRef, clickSyncGuardRef,
@@ -582,47 +342,13 @@ export default function PageEditor({ collabTransport } = {}) {
     trackBlockPicker();
     syncPreview({ caretMoved });
     // Writes the editor refused while it was read-only are offered again with whatever it reports next.
-    if (pendingWritesRef.current.length) applyPendingWritesRef.current?.();
-  }, [cursorStore, syncPreview, trackTable, trackBlockPicker]);
+    applyPendingWrites();
+  }, [cursorStore, syncPreview, trackTable, trackBlockPicker, applyPendingWrites]);
   const jumpToHeading = useCallback((line) => editorRef.current?.jumpToLineAligned?.(line, 0), []);
 
-  const [ignoredMentions, setIgnoredMentions] = useState(() => new Set());
-  // Linked targets stay hidden only until the next scan result (identity of `mentions` changes), so an
-  // Undo of the link makes the row reappear; Ignore is session-long.
-  const [justLinked, setJustLinked] = useState({ forScan: null, targets: new Set() });
-  const mentionScan = useUnlinkedMentions({ page: name, text: body, enabled: railOpen && loaded });
-  const rescanMentions = mentionScan.rescan;
-  const linkedNow = justLinked.forScan === mentionScan.mentions ? justLinked.targets : null;
-  const visibleMentions = mentionScan.mentions.filter((m) => !ignoredMentions.has(m.target) && !linkedNow?.has(m.target));
-  const ignoreMention = useCallback((m) => setIgnoredMentions((s) => new Set(s).add(m.target)), []);
-  const currentScan = mentionScan.mentions;
-
-  // Server offsets index the LF-only editor document, so locate against its live text.
-  const linkMention = useCallback((m) => {
-    const text = editorRef.current?.getText?.() ?? bodyRef.current;
-    const loc = locatePhrase(text, m);
-    if (!loc) {
-      toast.info('Text changed — rescanned');
-      rescanMentions();
-      return;
-    }
-    const markup = linkMarkup(text.slice(loc.from, loc.to), m.target);
-    if (!editorRef.current?.replaceRange?.(loc.from, loc.to, markup)) {
-      fallbackSetBody((prev) => prev.slice(0, loc.from) + markup + prev.slice(loc.to));
-    }
-    setJustLinked((prev) => {
-      const forScan = currentScan;
-      const targets = new Set(prev.forScan === forScan ? prev.targets : []);
-      return { forScan, targets: targets.add(m.target) };
-    });
-  }, [toast, rescanMentions, currentScan, fallbackSetBody]);
-
-  const jumpToMention = useCallback((m) => {
-    const text = editorRef.current?.getText?.() ?? bodyRef.current;
-    const loc = locatePhrase(text, m) || m;
-    editorRef.current?.setSelection(loc.from, loc.to);
-    editorRef.current?.scrollToLine(m.line);
-  }, []);
+  const mentionPanel = useMentionLinking({
+    page: name, body, enabled: railOpen && loaded, editorRef, bodyRef, fallbackSetBody,
+  });
 
   const handlePreviewClick = useCallback((e) => {
     const el = e.target.closest?.('[data-line]');
@@ -642,69 +368,7 @@ export default function PageEditor({ collabTransport } = {}) {
     }, 300);
   }, [prepareClickJump]);
 
-  // Live link completion: server-ranked, ACL-filtered page search; heading lists per target page are
-  // fetched once per editing session (the page being edited uses the live draft).
-  const headingCacheRef = useRef(new Map());
-  const blockCacheRef = useRef(new Map());
-  const attachmentNamesRef = useRef([]);
-  useEffect(() => {
-    attachmentNamesRef.current = (attachments.list || []).map((a) => a.fileName);
-  });
-  const linkCompletion = useMemo(() => ({
-    searchPages: (q) => api.listPages({ q, limit: 20 }).then((d) => (d.pages || []).map((p) => p.name)),
-    getHeadings: (page) => {
-      if (!page) return Promise.resolve(headingsFromMarkdown(bodyRef.current));
-      const cache = headingCacheRef.current;
-      if (!cache.has(page)) {
-        cache.set(page, api.getPage(page)
-          .then((p) => headingsFromMarkdown(p.content || ''))
-          .catch((err) => {
-            // A page that doesn't exist has no headings — remember that; evict any other failure to retry.
-            if (err?.status === 404) return [];
-            cache.delete(page);
-            throw err;
-          }));
-      }
-      return cache.get(page);
-    },
-    getAttachmentNames: () => attachmentNamesRef.current,
-    // [[Page#^ completion. Block identity is the server's, for this page too: this page's blocks are the server's
-    // reading of the live text (the editor's, which bodyRef lags by a render — POST /blocks/draft, never cached, the
-    // buffer changes), and an id is added by the edit the server answers (draftLink); another page's come from its
-    // saved text, cached per page for the session, and are tagged by the server's index/version.
-    getBlocks: (page, q) => {
-      if (!page || page === name) {
-        const text = editorRef.current?.getText?.() ?? bodyRef.current;
-        const metadata = metadataRef.current;
-        return (q ? api.draftBlocks(name, { text, metadata, q, limit: BLOCK_QUERY_LIMIT }) : api.draftBlocks(name, { text, metadata, limit: BLOCK_LIST_LIMIT }))
-          .then((l) => ({ local: true, canAssign: true, complete: q ? true : (l.blocks || []).length < BLOCK_LIST_LIMIT, text, blocks: l.blocks || [] }));
-      }
-      // Per page: '' → the first BLOCK_LIST_LIMIT blocks (complete when the server returned fewer), q → the server's
-      // own search for q (it matches whole block text). The completion asks with q only when the first is incomplete.
-      const cache = blockCacheRef.current;
-      if (!cache.has(page)) cache.set(page, new Map());
-      const perPage = cache.get(page);
-      const key = q || '';
-      if (!perPage.has(key)) {
-        const request = q
-          ? api.getPageBlocks(page, { q, limit: BLOCK_QUERY_LIMIT })
-          : api.getPageBlocks(page, { limit: BLOCK_LIST_LIMIT })
-            .then((l) => ({ ...l, complete: (l.blocks || []).length < BLOCK_LIST_LIMIT }));
-        perPage.set(key, request.catch((err) => {
-          // A page that doesn't exist (or can't be seen) has no blocks — remember that; evict anything else.
-          if (err?.status === 404) return { version: 0, canAssign: false, blocks: [], complete: true };
-          perPage.delete(key);
-          throw err;
-        }));
-      }
-      return perPage.get(key);
-    },
-    // The page has a new version after an assign (or a stale listing after a refusal): drop every listing of it.
-    draftLink: (text, offset) => api.draftBlocks(name, { text, metadata: metadataRef.current, offset }),
-    assignBlock: (page, version, index) => api.assignBlockId(page, { version, index })
-      .finally(() => blockCacheRef.current.delete(page)),
-    notify: (message) => toast.error(message),
-  }), [name, toast]);
+  const linkCompletion = useLinkCompletion({ name, attachments: attachments.list, editorRef, bodyRef, metadataRef });
 
   // Search-backed option source for the `related` field's page picker.
   const pageSearch = useCallback((q) =>
@@ -712,89 +376,8 @@ export default function PageEditor({ collabTransport } = {}) {
       .then(() => (api.search ? api.search(q) : { results: [] }))
       .then((r) => (r.results || []).map((x) => x.name)), []);
 
-  // Text edits made outside typing go through the editor as transactions: a React `value` change can be
-  // deferred by @uiw/react-codemirror while the user types, and the editor's onChange would then overwrite it.
-  // insertText/replaceText return false when there is no editor view; callers then fall back to setBody.
-  // In collab mode while the editor cannot take writes, they are queued (and reported as handled).
-  const queueCollabWrite = useCallback((op) => {
-    if (collabFrozenRef.current) {
-      console.warn('[collab] write refused: the page is read-only', op.kind);
-      toast.error('This page is read-only now — the change to its text was not applied');
-      return;
-    }
-    pendingWritesRef.current.push(op);
-  }, [toast]);
-  const editorEdits = useMemo(() => ({
-    insertText: (pos, text) => {
-      if (collabWriteBlockedRef.current) {
-        // remember the text around the insert point: the offset means nothing in the remounted document
-        const around = editorRef.current?.getText?.() ?? bodyRef.current ?? '';
-        const at = Math.max(0, Math.min(pos, around.length));
-        queueCollabWrite({ kind: 'insert', before: around.slice(Math.max(0, at - 40), at), after: around.slice(at, at + 40), text });
-        return true;
-      }
-      return editorRef.current?.insertText?.(pos, text) ?? false;
-    },
-    replaceText: (find, replacement) => {
-      if (collabWriteBlockedRef.current) { queueCollabWrite({ kind: 'replace', find, replacement }); return true; }
-      // a finished upload whose placeholder was handed back (not placed): its link follows it into the recovery panel
-      const live = editorRef.current?.getText?.();
-      if (live != null && !live.includes(find) && unplacedRef.current.some((t) => t.includes(find))) {
-        updateUnplaced(replaceInUnplaced(unplacedRef.current, find, replacement));
-        return true;
-      }
-      return editorRef.current?.replaceText?.(find, replacement) ?? false;
-    },
-  }), [queueCollabWrite, updateUnplaced]);
-
-  // Replace the whole body while the editor is open (conversion, draft restore, conflict reload): through the view
-  // as one undoable transaction touching only the changed span, so the caret is mapped and nothing is parked behind
-  // react-codemirror's typing latch to be replayed over later keystrokes. setBody only when there is no view.
-  // Incoming text is normalised to LF first: the server stores CRLF, the editor always holds LF, and text that
-  // differs only in line endings must not count as a change.
-  // Answers whether the editor now holds the text: false when the write was refused (a read-only document, or a shared
-  // draft whose editor is not mounted) — the caller must then not go on as if it had been written.
-  const replaceBody = useCallback((raw) => {
-    const text = String(raw ?? '').replace(/\r\n?/g, '\n');
-    const editor = editorRef.current;
-    const live = editor?.getText?.();
-    if (live === text) return true;
-    if (editorIsReadOnly()) {
-      console.warn('[editor] body not replaced: the document is read-only');
-      return false;
-    }
-    if (live != null && editor.applyChanges?.([minimalChange(live, text)])) return true;
-    return fallbackSetBody(text);
-  }, [fallbackSetBody, editorIsReadOnly]);
-
-  // Queued collab writes (see queueCollabWrite) go in once the editor takes writes again, each as one transaction.
-  const applyPendingWrites = useCallback(() => {
-    const ops = pendingWritesRef.current;
-    const editor = editorRef.current;
-    // A read-only editor takes none of them: they stay queued (handleViewChange offers them again).
-    if (!ops.length || collabWriteBlockedRef.current || editor?.getText?.() == null || editorIsReadOnly()) return;
-    pendingWritesRef.current = [];
-    let unplaced = unplacedRef.current;
-    for (const op of ops) {
-      if (op.kind === 'rename') {
-        // refused after all (it turned read-only under the loop): kept, not dropped
-        if (editor.applyChanges(attachmentLinkChanges(editor.getText(), op.oldName, op.newName)) === false) pendingWritesRef.current.push(op);
-      } else if (op.kind === 'replace') {
-        // a placeholder handed back below (an upload that finished while out of sync) gets its final link there
-        if (!editor.getText().includes(op.find) && unplaced.some((t) => t.includes(op.find))) {
-          unplaced = replaceInUnplaced(unplaced, op.find, op.replacement);
-        } else editor.replaceText(op.find, op.replacement);
-      } else if (op.kind === 'insert') {
-        const at = anchoredInsertPos(editor.getText(), op);
-        if (at === null) unplaced = [...unplaced, op.text]; else editor.insertText(at, op.text);
-      }
-    }
-    // (state outside the caller's effect: the panel is news for the next render, not a cascade of this one)
-    if (unplaced !== unplacedRef.current) updateUnplaced(unplaced, { defer: true });
-  }, [updateUnplaced, editorIsReadOnly]);
-  useEffect(() => { applyPendingWritesRef.current = applyPendingWrites; });
-  // A fresh view: its mount runs inside react-codemirror's layout effect, before this component's refs are updated.
-  const handleEditorReady = useCallback(() => { setTimeout(applyPendingWrites, 0); }, [applyPendingWrites]);
+  // Here, not in useEditorWrites: applying makes the editor report view changes, whose handler reads bodyRef (the scroll
+  // sync), so it runs after the effect above that keeps that ref current.
   useEffect(() => {
     if (!collabWriteBlocked) applyPendingWrites();
   }, [collabWriteBlocked, applyPendingWrites]);
@@ -822,20 +405,9 @@ export default function PageEditor({ collabTransport } = {}) {
 
   const handleRename = useCallback(async (oldName, newName) => {
     const result = await attachments.renameAttachment(oldName, newName);
-    // Also when the editor itself is read-only: its refusal is not "no view", and must not reach the fallback below.
-    if (collabWriteBlockedRef.current || editorIsReadOnly()) {
-      queueCollabWrite({ kind: 'rename', oldName, newName });
-      return result;
-    }
-    // This resolves at an arbitrary moment, typically while the user types. Rewrite the links in the LIVE editor
-    // text as one transaction (the caret is mapped through it); a setBody here would be parked by the typing
-    // latch and later replayed stale over the keystrokes typed in between.
-    const editor = editorRef.current;
-    const live = editor?.getText?.();
-    if (live != null && editor.applyChanges?.(attachmentLinkChanges(live, oldName, newName))) return result;
-    fallbackSetBody((prev) => rewriteAttachmentLinks(prev, oldName, newName));
+    renameLinks(oldName, newName);
     return result;
-  }, [attachments, fallbackSetBody, queueCollabWrite, editorIsReadOnly]);
+  }, [attachments, renameLinks]);
 
   // Captured once per page: the route state is cleared after it is applied, so Back / reload to
   // /edit/P does not re-apply the restore (and clearing it must not re-trigger the load effect).
@@ -995,43 +567,9 @@ export default function PageEditor({ collabTransport } = {}) {
     });
   }, [fallbackSetBody, liveActive, runLinkCommand]);
 
-  // Cmd/Ctrl+S save. The handler is registered once but calls the LATEST save via a ref, so it
-  // always saves the current body/metadata (not a stale first-render closure).
+  // The save of the latest render (written in an effect further down), for the callers that outlive a render.
   const latestSaveRef = useRef(null);
-  useEffect(() => {
-    const handler = (e) => {
-      const hotkey = (e.metaKey || e.ctrlKey);
-      if (!hotkey) return;
-      if (e.key === 's') {
-        e.preventDefault();
-        if (savingRef.current) return;
-        // With the focus in the link card, what the card holds is written first, as when the focus leaves it; a value
-        // it refuses keeps the card open with the reason, and nothing is saved around it. Synchronously, so that the
-        // save below is the one of the render that has the card's change.
-        const inCard = !!document.activeElement?.closest?.('.link-card');
-        let flushed = true;
-        flushSync(() => { flushed = flushLinkCardRef.current?.() !== false; });
-        if (!flushed) return;
-        if (inCard) editorRef.current?.focus?.(); // the card is gone, and the focus with it
-        latestSaveRef.current?.();
-      }
-    };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, []);
-
-  // Mod-e: Source <-> Rich (Obsidian's binding for its own mode switch), wherever focus is. CodeMirror does not bind Mod-e.
-  useEffect(() => {
-    const handler = (e) => {
-      if (e.defaultPrevented || e.repeat || e.isComposing || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
-      // Not while a dialog/overlay (QuickOverlay, ConfirmDialog, Modal) is open over the editor.
-      if (document.querySelector('[aria-modal="true"],[role="dialog"]')) return;
-      // e.key is a deliberate fallback to e.code so the shortcut still works on non-QWERTY layouts.
-      if (e.code === 'KeyE' || e.key === 'e' || e.key === 'E') { e.preventDefault(); toggleEditorMode(); }
-    };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, [toggleEditorMode]);
+  useEditorHotkeys({ editorRef, savingRef, latestSaveRef, flushLinkCardRef, toggleEditorMode });
 
   // The side pane: hidden, the rendered preview, or the page's Markdown source (read-only; a learning aid offered in
   // Rich mode only, never a way to change the editing mode). Whether it is shown is remembered per browser.
@@ -1053,40 +591,7 @@ export default function PageEditor({ collabTransport } = {}) {
 
   const { card: previewCard } = useLinkPreview(previewArticleRef, previewShown);
 
-  // Ctrl/Cmd-hover over a link in the source editor.
-  const [sourceHover, setSourceHover] = useState(null); // { url, rect }
-  const [sourceResult, setSourceResult] = useState(null);
-  const handleLinkHover = useCallback((url, rect) => {
-    setSourceHover((prev) => {
-      if (!url || !rect) return prev ? null : prev;
-      return prev && prev.url === url ? prev : { url, rect };
-    });
-  }, []);
-  const sourceUrl = sourceHover?.url;
-  const sourceOpen = !!sourceHover;
-  useEffect(() => {
-    if (!sourceOpen) return undefined;
-    const onKey = (e) => {
-      if (e.type === 'keydown' ? e.key === 'Escape' : (e.key === 'Control' || e.key === 'Meta')) setSourceHover(null);
-    };
-    window.addEventListener('keydown', onKey);
-    window.addEventListener('keyup', onKey);
-    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); };
-  }, [sourceOpen]);
-  useEffect(() => {
-    const target = sourceUrl ? wikiLinkTarget(sourceUrl) : null;
-    if (!target) return undefined;
-    const section = sourceUrl.includes('#') ? sourceUrl.slice(sourceUrl.indexOf('#') + 1) : null;
-    const ctl = new AbortController();
-    loadPreview(target, section, ctl.signal)
-      .then((r) => { if (!ctl.signal.aborted) setSourceResult({ url: sourceUrl, r }); })
-      .catch((err) => {
-        if (err?.name !== 'AbortError') console.warn('[link-preview] source preview failed', target, err?.message || err);
-      });
-    return () => ctl.abort();
-  }, [sourceUrl]);
-  const sourceCard = sourceHover && wikiLinkTarget(sourceHover.url)
-    ? <LinkPreviewCard rect={sourceHover.rect} result={sourceResult?.url === sourceHover.url ? sourceResult.r : null} /> : null;
+  const { onLinkHover, card: sourceCard } = useSourceLinkPreview();
 
   const imageInputRef = useRef(null);
   const runCommand = useRunCommand();
@@ -1098,128 +603,21 @@ export default function PageEditor({ collabTransport } = {}) {
   }, [runCommand]);
   const saveNow = useCallback(() => { if (!savingRef.current) latestSaveRef.current?.(); }, []);
   const pickImage = useCallback(() => imageInputRef.current?.click(), []);
-  // The access-rule form: the command opens it, Insert writes the rule at the caret the editor kept meanwhile.
-  const [accessRuleOpen, setAccessRuleOpen] = useState(false);
-  const pickAccessRule = useCallback(() => {
-    if (editorRef.current?.getView?.()?.state?.readOnly) return; // nothing could be inserted
-    setAccessRuleOpen(true);
-  }, []);
-  const closeAccessRule = useCallback(() => setAccessRuleOpen(false), []);
-  const insertAccessRuleFromForm = useCallback((rule) => {
-    setAccessRuleOpen(false);
-    applyFormat('accessrule', rule);
-    // After the dialog's focus trap has handed focus back to whatever opened it (a toolbar button, the palette).
-    requestAnimationFrame(() => editorRef.current?.focus());
-  }, [applyFormat]);
-  // The video form: the command opens it, Insert writes the plugin text at the caret the editor kept meanwhile.
-  const [videoOpen, setVideoOpen] = useState(false);
-  const pickVideo = useCallback(() => {
-    if (editorRef.current?.getView?.()?.state?.readOnly) return; // nothing could be inserted
-    setVideoOpen(true);
-  }, []);
-  const closeVideo = useCallback(() => setVideoOpen(false), []);
-  const insertVideoFromForm = useCallback((text) => {
-    setVideoOpen(false);
-    // The call is block-level: give it its own paragraph instead of landing mid-line.
-    const state = editorRef.current?.getView?.()?.state;
-    let block = `\n\n${text}\n\n`;
-    if (state) {
-      const from = state.selection.main.from;
-      const line = state.doc.lineAt(from);
-      const prev = line.number > 1 ? state.doc.line(line.number - 1).text : '';
-      block = asOwnBlock(line.text, from - line.from, text, prev);
-    }
-    editorRef.current?.pasteText?.(block);
-    requestAnimationFrame(() => editorRef.current?.focus());
-  }, []);
+  const { pickAccessRule, pickVideo, accessRuleForm, videoForm } = useInsertForms({ editorRef, applyFormat });
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const showShortcuts = useCallback(() => setShortcutsOpen(true), []);
   const findInEditor = useCallback(() => editorRef.current?.openSearch?.(false), []);
   const replaceInEditor = useCallback(() => editorRef.current?.openSearch?.(true), []);
   const foldAll = useCallback(() => editorRef.current?.foldAll?.(), []);
   const unfoldAll = useCallback(() => editorRef.current?.unfoldAll?.(), []);
-  // "Paste as plain text" from the palette: the browser may refuse a programmatic clipboard read (permission prompt
-  // dismissed, insecure context, Firefox), so the failure points at the shortcut, which always works.
-  const pastePlain = useCallback(async () => {
-    try {
-      const text = await navigator.clipboard.readText();
-      editorRef.current?.pasteText(text);
-    } catch (err) {
-      console.warn('[editor] clipboard read for plain-text paste failed', err?.message || err);
-      toast.error(`The browser blocked clipboard access — press ${formatKeys('Mod-Shift-V')} to paste as plain text`);
-    }
-  }, [toast]);
-  // "Copy block link": the server reads the buffer and answers the block at the caret — its id, or the edit that gives
-  // it one (applied as one undo step) — then `[[ThisPage#^id]]` is copied. The clipboard write starts before the
-  // request is answered (a ClipboardItem of a pending link), inside the palette's user gesture, where the browser has one.
-  const copyBlockLink = useCallback(async () => {
-    const view = editorRef.current?.getView?.();
-    if (!view) return;   // still loading: there is no text to read
-    const pos = view.state.selection.main.head;
-    const linked = draftBlockLink(view, pos, (text, offset) => api.draftBlocks(name, { text, metadata: metadataRef.current, offset }))
-      .then(({ id, change }) => {
-        // a resync remount while the server answered: this view is destroyed, and its text is not the editor's any more
-        if (editorRef.current?.getView?.() !== view) throw Object.assign(new Error('Block link: changed'), { code: 'changed' });
-        // The block needs an id written into the text, which a read-only document does not take (dispatch would).
-        if (change && view.state.readOnly) throw Object.assign(new Error('Block link: read-only'), { code: 'read-only' });
-        if (change) {
-          view.dispatch({
-            changes: change,
-            effects: [...revealEffects(view.state, change.from), ...revealEffects(view.state, change.to)],
-            // The server's change, exactly: not typing for the table grid's cell rules to rewrite.
-            annotations: asDispatched.of(true),
-            userEvent: 'input',
-          });
-        }
-        return `[[${name}#^${id}]]`;
-      });
-    const copied = writeClipboard(linked);
-    try {
-      await linked;
-    } catch (err) {
-      copied.catch((e) => console.debug('[editor] block link not copied', e?.message || e));
-      if (err?.code === 'no-block') toast.info('Put the cursor in a paragraph, list item or table');
-      else if (err?.code === 'no-page') toast.info('Save the page first to link its blocks');
-      else if (err?.code === 'refused') toast.error("Couldn't add a block id here");
-      else if (err?.code === 'changed') toast.error('The text changed — copy the block link again');
-      else if (err?.code === 'read-only') toast.info('This page is read-only right now — a block without an id cannot be linked');
-      else {
-        console.warn('[editor] could not get a block link', name, pos, err?.cause?.message || err?.message || err);
-        toast.error("Couldn't get a block link — try again");
-      }
-      return;
-    }
-    try {
-      await copied;
-      toast.success('Block link copied');
-    } catch (err) {
-      console.warn('[editor] could not copy the block link', name, err?.message || err);
-      toast.error("Couldn't copy link");
-    }
-  }, [name, toast]);
+  const { pastePlain, onPasteConverted } = useEditorPaste(editorRef);
+  const copyBlockLink = useCopyBlockLink({ name, editorRef, metadataRef });
   // Built inside the effect (not during render): several actions read refs, which render must not touch.
   useEffect(() => registerCommands(buildEditorCommands({
     format: applyFormat, save: saveNow, pickImage, togglePreview, toggleRail, foldAll, unfoldAll, toggleLivePreview: toggleEditorMode,
     pastePlain, copyBlockLink, pickAccessRule, pickVideo, showSourcePane,
     find: findInEditor, replace: replaceInEditor, showShortcuts,
   })), [applyFormat, saveNow, pickImage, togglePreview, toggleRail, foldAll, unfoldAll, toggleEditorMode, pastePlain, copyBlockLink, pickAccessRule, pickVideo, showSourcePane, findInEditor, replaceInEditor, showShortcuts]);
-  // A paste converted to Markdown: the first one of the session says how to get plain text instead. Embedded raster
-  // images upload in place (handlePasteImages); the ones that cannot (svg, blob:/file:/cid:, unreadable, oversize, past the
-  // per-paste cap) are reported every time rather than dropped silently.
-  const pasteHintShownRef = useRef(false);
-  const handlePasteConverted = useCallback(({ kind, droppedImages }) => {
-    const notes = [];
-    if (kind === 'markdown' && !pasteHintShownRef.current) {
-      pasteHintShownRef.current = true;
-      notes.push(`Pasted as Markdown — ${formatKeys('Mod-Shift-V')} pastes plain text`);
-    }
-    if (droppedImages > 0) {
-      notes.push(droppedImages === 1
-        ? '1 embedded image could not be pasted — upload it as an attachment'
-        : `${droppedImages} embedded images could not be pasted — upload them as attachments`);
-    }
-    if (notes.length) toast.info(notes.join('. '));
-  }, [toast]);
   // Memoised on content: the attachments hook may hand back a fresh array each render.
   const attachmentNamesKey = (attachments.list || []).map((a) => a.fileName).join('\n');
   const livePreviewContext = useMemo(() => ({
@@ -1296,24 +694,6 @@ export default function PageEditor({ collabTransport } = {}) {
   };
   const publishAsMarkdown = () => publishContent({ stay: true, note: 'Converted to Markdown', markup: 'markdown' });
 
-  // A 422 from a save or a publish (same bodies, §6.2): placed in the violation UI.
-  const showRefusal = (body) => {
-    if (body?.error === 'access_rule_shape') {
-      // The save would add an access rule the server cannot read (it would lock the page, #104).
-      const refused = body.violations || [];
-      setAccessRuleViolations(refused);
-      if (!refused.length) setError('An access rule on this page cannot be read.');
-      toast.error('An access rule on this page cannot be read');
-    } else if (body?.error === 'math_validation_failed') {
-      setMathViolations(body.violations || []);
-      toast.error('Fix the highlighted math errors');
-    } else {
-      setViolations(body?.violations || []);
-      setRefusedMeta(metadata);
-      toast.error('Fix the highlighted frontmatter fields');
-    }
-  };
-
   // Collab mode's Save: publish the shared draft once every local edit is on the server (the hook waits for sync).
   // `note` and `markup` override the change note and the markup syntax (Convert and publish).
   const publishContent = async ({ stay = false, recreateConfirmed = false, note, markup } = {}) => {
@@ -1329,29 +709,27 @@ export default function PageEditor({ collabTransport } = {}) {
     setSaving(true);
     savingRef.current = true;
     setError(null);
-    setAccessRuleViolations([]);
+    problems.clearAccessRuleViolations();
     try {
       // always the editor's known syntax: left out, the server would infer it from the file extension (R12).
       // "likely-wiki" is only a heuristic over a page stored as Markdown.
       const syntax = markup ?? (markupSyntax === 'wiki' ? 'wiki' : 'markdown');
       const res = await collab.publish(note || changeNote || (isNew ? 'Created page' : 'Updated page'), { markupSyntax: syntax });
       if (!res.ok) {
-        if (res.status === 422) showRefusal(res.body);
+        if (res.status === 422) problems.showRefusal(res.body);
         else {
           console.warn('[collab] publish failed', res.status, res.reason, res.message);
           setError(publishFailureMessage(res));
         }
         return false;
       }
-      setViolations([]);
-      setMathViolations([]);
+      const warns = res.warnings || [];
+      const mathWarns = res.mathWarnings || [];
+      problems.accept(mathWarns);
       if (syntax === 'markdown') setConvertPending(false);
       evictPreview(name);
       afterPageWrite(queryClient, name);
-      const warns = res.warnings || [];
-      const mathWarns = res.mathWarnings || [];
       if (mathWarns.length) {
-        setMathViolations(mathWarns);
         toast.info(`Published with ${mathWarns.length} math warning${mathWarns.length > 1 ? 's' : ''}`);
       } else if (warns.length) {
         toast.info(`Published with ${warns.length} advisory warning${warns.length > 1 ? 's' : ''}`);
@@ -1363,7 +741,7 @@ export default function PageEditor({ collabTransport } = {}) {
         setOriginalVersion(res.pageVersion ?? originalVersion);
         return true;
       }
-      leftPublishedRef.current = true; // leaving after publishing: nothing stays behind in the draft to mention
+      markPublished(); // leaving after publishing: nothing stays behind in the draft to mention
       // Local work the publish did not carry (a recreate of a deleted page) goes through the guard, which asks first.
       // Read live: the guard's own registration follows a render behind the sync that a normal publish waited for.
       if (hasLocalWork(collab.captureLocal())) guardedNavigate(`/wiki/${name}`);
@@ -1398,7 +776,7 @@ export default function PageEditor({ collabTransport } = {}) {
     setSaving(true);
     savingRef.current = true;
     setError(null);
-    setAccessRuleViolations([]);
+    problems.clearAccessRuleViolations();
     try {
       const res = await api.savePage(name, {
         content: body,
@@ -1408,15 +786,13 @@ export default function PageEditor({ collabTransport } = {}) {
         expectedVersion: isNew ? undefined : originalVersion,
         markupSyntax: markupSyntax === 'markdown' ? 'markdown' : undefined,
       });
-      setViolations([]);
-      setMathViolations([]);
+      const warns = (res && res.warnings) || [];
+      const mathWarns = (res && res.mathWarnings) || [];
+      problems.accept(mathWarns);
       clearDraft();
       evictPreview(name);
       afterPageWrite(queryClient, name);
-      const warns = (res && res.warnings) || [];
-      const mathWarns = (res && res.mathWarnings) || [];
       if (mathWarns.length) {
-        setMathViolations(mathWarns);
         toast.info(`Saved with ${mathWarns.length} math warning${mathWarns.length > 1 ? 's' : ''}`);
       } else if (warns.length) {
         toast.info(`Saved with ${warns.length} advisory warning${warns.length > 1 ? 's' : ''}`);
@@ -1440,7 +816,7 @@ export default function PageEditor({ collabTransport } = {}) {
           setError('Version conflict, and failed to fetch the current server version.');
         }
       } else if (err.status === 422) {
-        showRefusal(err.body);
+        problems.showRefusal(err.body);
       } else {
         setError(err.message || 'Save failed');
       }
@@ -1455,45 +831,12 @@ export default function PageEditor({ collabTransport } = {}) {
   // write e.g. the recovery text over the shared draft.
   const commit = collabMode ? publishContent : saveContent;
 
-  // Publish in collab mode goes through the dialog (§8.3, §16 decision 1): the summary is fetched once every local edit
-  // has reached the server, then shown. Recreating a deleted page keeps its own confirm.
-  const summaryToken = useRef(0);
-  const openPublishDialog = async (mode = 'publish') => {
-    if (publishDialogRef.current) return false;
-    const token = ++summaryToken.current;
-    const pending = { mode, summary: null, unsynced: collab.unsyncedParticipants() };
-    publishDialogRef.current = pending;
-    setPublishDialog(pending);
-    setError(null);
-    const res = await collab.draftSummary();
-    if (token !== summaryToken.current) return false;
-    if (!res.ok) {
-      console.warn('[collab] could not load the draft summary', res.status, res.reason);
-      publishDialogRef.current = null;
-      setPublishDialog(null);
-      setError(res.reason === 'not-live' ? publishFailureMessage(res) : 'Could not load the changes to publish — try again.');
-      return false;
-    }
-    setPublishDialog((d) => (d ? { ...d, summary: res.summary, unsynced: collab.unsyncedParticipants() } : d));
-    return true;
-  };
-  const closePublishDialog = () => {
-    summaryToken.current += 1;
-    publishDialogRef.current = null;
-    setPublishDialog(null);
-  };
+  // Publish in collab mode goes through the dialog (§8.3, §16 decision 1). Recreating a deleted page keeps its own confirm.
   const confirmPublish = async () => {
     await publishContent();
-    closePublishDialog();
+    publishDialog.close();
   };
-  // edits that reached this editor after the summary was taken, text and fields (they are published too: publish takes
-  // the head and the draft's meta)
-  const newerText = publishDialog?.summary?.version != null && syncedVersion != null
-    ? Math.max(0, syncedVersion - publishDialog.summary.version) : 0;
-  const newerMeta = publishDialog?.summary?.metaSeq != null && typeof collabMeta?.seq === 'number'
-    ? Math.max(0, collabMeta.seq - publishDialog.summary.metaSeq) : 0;
-  const newerEdits = newerText + newerMeta;
-  const save = collabMode && !collabFrozen ? () => openPublishDialog('publish') : commit;
+  const save = collabMode && !collabFrozen ? () => publishDialog.open('publish') : commit;
   // Written in an effect (runs after every render) rather than during render: the keydown handler calls the latest save.
   useEffect(() => {
     latestSaveRef.current = save;
@@ -1517,72 +860,7 @@ export default function PageEditor({ collabTransport } = {}) {
     setRestorePrompt(false);
   }, [draft, replaceBody]);
 
-  const dragCounterRef = useRef(0);
-
-  const { uploadFiles, uploadPlaced } = useAttachmentUpload({
-    existingNames: (attachments.list || []).map((a) => a.fileName),
-    upload: attachments.uploadAttachment,
-    updateBody: fallbackSetBody,
-    editor: editorEdits,
-    toast,
-  });
-  // Attachments need an existing page; on a new page the paste/drop waits for a first save.
-  // Placeholders are inserted at paste time; the uploads start after the first save (or are cancelled).
-  const [pendingUpload, setPendingUpload] = useState(null);
-  const handleFiles = useCallback((files, pos, opts) => {
-    if (isNew) {
-      uploadFiles(files, pos, { ...opts, defer: true }).then((handle) => {
-        if (handle) setPendingUpload((prev) => ({ handles: [...(prev?.handles || []), handle] }));
-      }).catch((err) => console.warn('[editor] could not queue upload', err?.message || err));
-      return;
-    }
-    uploadFiles(files, pos, opts);
-  }, [isNew, uploadFiles]);
-
-  // Embedded data: images of a converted paste: placeholders go in with the pasted text, at each image's position.
-  // On a new page the uploads wait for the first save, exactly as handleFiles defers them.
-  const handlePasteImages = useCallback((images, text) => {
-    const placed = uploadPlaced(images, text);
-    const begin = isNew
-      ? () => setPendingUpload((prev) => ({ handles: [...(prev?.handles || []), { start: placed.start, cancel: placed.cancel }] }))
-      : () => {
-        placed.start().catch((err) => {
-          console.warn('[editor] pasted image upload failed', err?.message || err);
-          toast.error(`Pasted image upload failed: ${err?.message || err}`);
-        });
-      };
-    return { text: placed.text, begin };
-  }, [isNew, uploadPlaced, toast]);
-
-  const handleDragEnter = useCallback((e) => {
-    if (!dragCarriesFiles(e.dataTransfer)) return;
-    dragCounterRef.current += 1;
-    setIsDragging(true);
-  }, []);
-
-  const handleDragLeave = useCallback((e) => {
-    if (!dragCarriesFiles(e.dataTransfer)) return;
-    dragCounterRef.current -= 1;
-    if (dragCounterRef.current <= 0) {
-      dragCounterRef.current = 0;
-      setIsDragging(false);
-    }
-  }, []);
-
-  const handleDragOver = useCallback((e) => {
-    if (dragCarriesFiles(e.dataTransfer)) e.preventDefault();
-  }, []);
-
-  const handleDrop = useCallback((e) => {
-    dragCounterRef.current = 0;
-    setIsDragging(false);
-    // A file dropped on the pane's padding (outside CodeMirror's content) is not handled by the editor:
-    // cancel the browser's open-the-file default and upload at the caret instead.
-    if (!e.defaultPrevented && dragCarriesFiles(e.dataTransfer)) {
-      e.preventDefault();
-      handleFiles(filesFromDrop(e.dataTransfer), getDropOffset(), { pasted: false });
-    }
-  }, [handleFiles, getDropOffset]);
+  const uploads = useEditorUploads({ attachments, isNew, editorEdits, fallbackSetBody, getDropOffset });
 
   const handleCancel = () => guardedNavigate(`/wiki/${name}`);
 
@@ -1597,7 +875,6 @@ export default function PageEditor({ collabTransport } = {}) {
     setError(res.reason === 'not-live' ? 'Not connected to the shared draft — try again once it reconnects.' : (res.message || 'Discard failed'));
   };
 
-  const copyRecoveryText = () => copyText(collab.resync?.unsyncedText || '');
   // Ruling P10, at click time: the rendered "alone" may lag a participant whose presence already reached the session.
   const restoreOfflineDraft = () => {
     if (Object.keys(collab.presenceNow?.() ?? {}).length > 0) {
@@ -1766,7 +1043,7 @@ export default function PageEditor({ collabTransport } = {}) {
             </button>
           )}
           {hasBlockingErrors && !collabForbidden && !collabEvicted && (
-            <button type="button" className="btn btn-ghost" data-testid="editor-show-first-problem" onClick={showFirstProblem}>
+            <button type="button" className="btn btn-ghost" data-testid="editor-show-first-problem" onClick={problems.showFirstProblem}>
               Show first problem
             </button>
           )}
@@ -1828,9 +1105,9 @@ export default function PageEditor({ collabTransport } = {}) {
 
       {collabEditing && draftBannerOpen && (
         <DraftBanner draft={collabDraft} selfName={selfName}
-          onPublish={collabReadOnly ? undefined : () => openPublishDialog('publish')}
+          onPublish={collabReadOnly ? undefined : () => publishDialog.open('publish')}
           onDiscard={collabReadOnly ? undefined : () => setConfirmDiscard(true)}
-          onViewChanges={() => openPublishDialog('view')}
+          onViewChanges={() => publishDialog.open('view')}
           onDismiss={dismissDraftBanner} />
       )}
       {collabEditing && convertPending && (
@@ -1851,31 +1128,10 @@ export default function PageEditor({ collabTransport } = {}) {
           This draft is over the page size limit ({bodyBytes.toLocaleString()} of {oversizeLimit.toLocaleString()}); trim it to publish
         </div>
       )}
-      {unplacedInserts.length > 0 && (
-        <div className="warning-banner" role="alert" data-testid="collab-insert-recovery">
-          <strong>Text added while your editor was out of sync could not be placed.</strong>{' '}
-          <span>The text around it now appears more than once, so it was not inserted. Copy it and paste it where it belongs:</span>
-          <pre className="collab-recovery-text">{unplacedInserts.join('\n')}</pre>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => copyText(unplacedInserts.join('\n'))}>Copy</button>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => updateUnplaced([])}>Dismiss</button>
-        </div>
-      )}
+      <UnplacedInsertsBanner texts={unplacedInserts} onCopy={copyText} onDismiss={dismissUnplaced} />
 
-      {collab.resync && (
-        <div className="warning-banner" role="alert" data-testid="collab-recovery">
-          <strong>Your editor lost its place in the shared draft.</strong>{' '}
-          {collab.resync.unsyncedText ? (
-            <>
-              <span>These edits of yours did not reach it. Copy them, then paste them back where they belong:</span>
-              <pre className="collab-recovery-text" data-testid="collab-recovery-text">{collab.resync.unsyncedText}</pre>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={copyRecoveryText}>Copy my text</button>
-            </>
-          ) : <span>{resyncNothingUnsyncedNote(collab.resync.reason, collab.evictedReason === 'purged')}</span>}
-          {collab.status === 'resync'
-            ? <button type="button" className="btn btn-primary btn-sm" onClick={() => collab.restart()}>Continue editing</button>
-            : <button type="button" className="btn btn-ghost btn-sm" onClick={collab.dismissResync}>Dismiss</button>}
-        </div>
-      )}
+      <ResyncBanner resync={collab.resync} purged={collab.evictedReason === 'purged'} stopped={collab.status === 'resync'}
+        onCopy={copyText} onRestart={() => collab.restart()} onDismiss={collab.dismissResync} />
       {collabEditing && collab.status === 'auth-required' && (
         <div className="warning-banner" role="alert" data-testid="collab-auth-required">
           <span>Your sign-in has expired. Your edits are kept in this tab and are sent once you sign in again.</span>
@@ -1887,67 +1143,13 @@ export default function PageEditor({ collabTransport } = {}) {
           This page was deleted — copy your text or recreate the page.
         </div>
       )}
-      {recreateCheck && (
-        <div className="warning-banner" role="alert" data-testid="collab-recreate-recovery">
-          <strong>These edits of yours never reached the shared draft, so recreating the page will not include them.</strong>
-          {recreateCheck.unsyncedText && <pre className="collab-recovery-text">{recreateCheck.unsyncedText}</pre>}
-          {recreateCheck.metaEdits.length > 0 && (
-            <ul className="collab-recovery-meta-list">
-              {recreateCheck.metaEdits.map((e, i) => <li key={i}>{describeMetaEdit(e)}</li>)}
-            </ul>
-          )}
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => copyText(localWorkText(recreateCheck))}>Copy my text</button>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setRecreateCheck(null)}>Dismiss</button>
-        </div>
-      )}
+      <RecreateRecoveryBanner work={recreateCheck} onCopy={copyText} onDismiss={() => setRecreateCheck(null)} />
       {collabEvicted && (
-        <div className="warning-banner" role="alert" data-testid="collab-evicted">
-          <span>
-            {collab.evictedReason === 'purged'
-              ? `${PURGE_NOTE} The editor is read-only.`
-              : 'You no longer have permission to edit this page, so the editor is read-only.'}
-            {/* a purge deleted the synced, unpublished edits too: never "none were lost" for it */}
-            {hasLocalWork(collab.evictedRecovery)
-              ? (collab.evictedReason === 'purged'
-                ? ' Your edits below had not reached the draft before it was removed — copy them if you need them.'
-                : ' Your edits that had not reached the shared draft were not saved — copy it if you need it.')
-              : (collab.evictedReason === 'purged' ? '' : ' None of your edits were lost.')}
-          </span>
-          {hasLocalWork(collab.evictedRecovery) && (
-            <>
-              <pre className="collab-recovery-text" data-testid="collab-evicted-text">{localWorkText(collab.evictedRecovery)}</pre>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => copyText(localWorkText(collab.evictedRecovery))}>Copy</button>
-            </>
-          )}
-        </div>
+        <EvictedBanner purged={collab.evictedReason === 'purged'} work={collab.evictedRecovery} onCopy={copyText} />
       )}
-      {collabEditing && collabMeta?.carried.length > 0 && (
-        <div className="warning-banner" role="alert" data-testid="collab-recovery-meta">
-          <strong>Your unsaved field changes did not reach the shared draft.</strong>{' '}
-          <span>They are not applied automatically, because the fields may have changed since. Apply the ones you still want:</span>
-          <ul className="collab-recovery-meta-list">
-            {collabMeta.carried.map((e, i) => (
-              <li key={i}>
-                <code>{describeMetaEdit(e)}</code>{' '}
-                <button type="button" className="btn btn-ghost btn-sm" disabled={collabReadOnly}
-                  onClick={() => collabMeta.applyCarried(e)}>Apply</button>
-              </li>
-            ))}
-          </ul>
-          <button type="button" className="btn btn-ghost btn-sm"
-            onClick={() => copyText(collabMeta.carried.map(describeMetaEdit).join('\n'))}>Copy</button>
-          <button type="button" className="btn-link" onClick={collabMeta.dismissCarried}>Discard them</button>
-        </div>
-      )}
-      {showExternal && (
-        <div className="info-banner collab-external-change" role="status" data-testid="collab-external-change">
-          <span>Updated by {showExternal.source || 'an outside change'}.</span>
-          {Number.isInteger(showExternal.pageVersion) && showExternal.pageVersion > 1 && (
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => openExternalDiff(showExternal)}>View diff</button>
-          )}
-          <button type="button" className="btn-link" onClick={() => setExternalDismissed(showExternal)}>Dismiss</button>
-        </div>
-      )}
+      {/* (collabMeta is null unless a joined editor is mounted) */}
+      <CarriedFieldsBanner meta={collabMeta} readOnly={collabReadOnly} onCopy={copyText} />
+      <ExternalChangeBanner change={external.shown} onViewDiff={external.openDiff} onDismiss={external.dismiss} />
       {collabForbidden && (
         <div className="info-banner" role="status" data-testid="collab-forbidden">
           You don&apos;t have permission to edit this page.
@@ -1959,36 +1161,8 @@ export default function PageEditor({ collabTransport } = {}) {
         </div>
       )}
       {collabEditing && offlineDraftOffer && (
-        <div className="draft-restore-banner" role="status" data-testid="collab-offline-draft">
-          {/* Ruling P10: replacing the shared text with a stale local copy would silently delete what others wrote since
-              (undo is per author), so it is a restore only while nobody else is in the session; otherwise text to copy. */}
-          {editorCount <= 1 ? (
-            <>
-              <span className="draft-restore-text">
-                You have an offline draft of this page from {formatRelative(offlineDraftOffer.savedAt)}. Restore it into
-                the shared draft? (Its text only; the frontmatter stays as it is.)
-              </span>
-              <button type="button" className="draft-btn draft-btn-restore" disabled={collabReadOnly}
-                onClick={restoreOfflineDraft}>
-                Restore into the shared draft
-              </button>
-            </>
-          ) : (
-            <>
-              <span className="draft-restore-text">
-                You have an offline draft of this page from {formatRelative(offlineDraftOffer.savedAt)}. Others are
-                editing the shared draft now, so it is not applied: copy what you need from it and paste it in yourself.
-              </span>
-              <pre className="collab-recovery-text" data-testid="collab-offline-draft-text">{offlineDraftOffer.text}</pre>
-              <button type="button" className="draft-btn draft-btn-restore" onClick={copyOfflineDraft}>
-                Copy my offline text
-              </button>
-            </>
-          )}
-          <button type="button" className="draft-btn draft-btn-discard" onClick={() => setConfirmOfflineDiscard(true)}>
-            Discard it
-          </button>
-        </div>
+        <OfflineDraftBanner offer={offlineDraftOffer} alone={editorCount <= 1} readOnly={collabReadOnly}
+          onRestore={restoreOfflineDraft} onCopy={copyOfflineDraft} onDiscard={() => setConfirmOfflineDiscard(true)} />
       )}
       {collabWanted && collab.status === 'error' && (
         <div className="info-banner" role="status" data-testid="collab-error">
@@ -1996,47 +1170,31 @@ export default function PageEditor({ collabTransport } = {}) {
         </div>
       )}
       {collabEditing && restoreOffer && (
-        <div className="info-banner" role="status" data-testid="collab-restore-offer">
-          <span>
-            Others are already editing this page. Applying version {restoreOffer.from} changes the page for
-            all {editorsLabel(editorCount)} (its text only; the frontmatter stays as it is).
-          </span>
-          <button type="button" className="btn btn-primary btn-sm" disabled={collabReadOnly}
-            onClick={() => { replaceBody(restoreOffer.text); dismissRestoreOffer(); }}>
-            Apply version {restoreOffer.from}
-          </button>
-          <button type="button" className="btn-link" onClick={dismissRestoreOffer}>Keep the shared text</button>
-        </div>
+        <RestoreOfferBanner offer={restoreOffer} editorCount={editorCount} readOnly={collabReadOnly}
+          onApply={() => { replaceBody(restoreOffer.text); dismissRestoreOffer(); }} onDismiss={dismissRestoreOffer} />
       )}
-      {accessRuleViolations.length > 0 && (
+      {problems.accessRuleViolations.length > 0 && (
         <div className="error-banner" data-testid="editor-access-rule-violations">
           <ul>
-            {accessRuleViolations.map((v, i) => (
+            {problems.accessRuleViolations.map((v, i) => (
               <li key={i}><AccessRuleLocation line={v.line} field={v.field} />: {v.message}</li>
             ))}
           </ul>
         </div>
       )}
 
-      {pendingUpload && (
+      {uploads.waiting && (
         <div className="info-banner" role="status" data-testid="upload-needs-save">
           <span>{collabEditing ? 'Publish' : 'Save'} the page once to add attachments.</span>
           <button type="button" className="btn btn-primary btn-sm" disabled={saving || hasBlockingErrors}
             onClick={async () => {
-              const p = pendingUpload;
               // R13: this first publish of a NEW page bypasses the publish dialog — accepted: there is no published page
               // to diff against, and the uploads need the page to exist
-              if (await commit({ stay: true })) {
-                setPendingUpload(null);
-                for (const h of p.handles) await h.start();
-              }
+              if (await commit({ stay: true })) await uploads.startWaiting();
             }}>
             {collabEditing ? 'Publish' : 'Save'} and upload
           </button>
-          <button type="button" className="btn-link" onClick={() => {
-            pendingUpload.handles.forEach((h) => h.cancel());
-            setPendingUpload(null);
-          }}>Cancel</button>
+          <button type="button" className="btn-link" onClick={uploads.cancelWaiting}>Cancel</button>
         </div>
       )}
 
@@ -2062,7 +1220,8 @@ export default function PageEditor({ collabTransport } = {}) {
         >
           {activeMetaTab === 'frontmatter' && (
             <>
-              <ValidationSummary violations={displayViolations} validating={validating} onJump={jumpToField} />
+              <ValidationSummary violations={problems.fieldViolations} validating={problems.validating}
+                onJump={problems.jumpToField} />
               {/* Co-edited in collab mode (A14); not while joining (the join's metadata replaces it) or read-only. */}
               <fieldset disabled={collabMode && (!collabMeta || collabReadOnly)}
                 style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
@@ -2075,7 +1234,7 @@ export default function PageEditor({ collabTransport } = {}) {
                   onFieldBlur={collabMeta ? collabMeta.blur : undefined}
                   remoteChanged={collabMeta?.remoteChanged}
                   externalConflicts={collabMeta?.conflicts}
-                  violations={displayViolations}
+                  violations={problems.fieldViolations}
                   pageSearch={pageSearch}
                   tagSuggestions={tagSuggestions}
                 />
@@ -2085,7 +1244,7 @@ export default function PageEditor({ collabTransport } = {}) {
         </Tabs>
       </section>
 
-      <MathValidationSummary violations={mathViolations} onJump={jumpToMath} />
+      <MathValidationSummary violations={problems.mathViolations} onJump={problems.jumpToMath} />
 
       <EditorToolbar onRun={runToolbarCommand} liveMode={liveActive} liveDisabled={isLegacyWiki} formatState={formatState} />
 
@@ -2094,13 +1253,10 @@ export default function PageEditor({ collabTransport } = {}) {
         <div
           ref={dropContainerRef}
           className="editor-pane"
-          onDragEnter={handleDragEnter}
-          onDragLeave={handleDragLeave}
-          onDragOver={handleDragOver}
-          onDrop={handleDrop}
+          {...uploads.dragHandlers}
           style={{ position: 'relative' }}
         >
-          {isDragging && (
+          {uploads.isDragging && (
             <div className="editor-dropzone-hint" aria-hidden="true">
               Drop to upload
             </div>
@@ -2119,9 +1275,9 @@ export default function PageEditor({ collabTransport } = {}) {
             collabExtensions={collabEditing ? collabExtensions : undefined}
             collabDoc={collabEditing ? collab.docAtJoin : undefined}
             readOnly={editorLocked}
-            onEditorReady={handleEditorReady}
-            onPasteConverted={handlePasteConverted}
-            onPasteImages={handlePasteImages}
+            onEditorReady={onEditorReady}
+            onPasteConverted={onPasteConverted}
+            onPasteImages={uploads.handlePasteImages}
             pasteAsMarkdown={!isLegacyWiki}
             onChange={handleBodyChange}
             dark={dark}
@@ -2134,10 +1290,10 @@ export default function PageEditor({ collabTransport } = {}) {
             linkCompletion={linkCompletion}
             slashSource={slashSource}
             tagSource={tagSource}
-            onLinkHover={handleLinkHover}
+            onLinkHover={onLinkHover}
             wikiLinkResolution={wikiLinkResolution}
             onViewChange={handleViewChange}
-            onFiles={handleFiles}
+            onFiles={uploads.handleFiles}
           />
           )}
         </div>
@@ -2178,60 +1334,21 @@ export default function PageEditor({ collabTransport } = {}) {
           aria-label="Insert images"
           data-testid="editor-image-input"
           onChange={(e) => {
-            handleFiles([...e.target.files], editorRef.current?.getSelection().selStart ?? bodyRef.current.length, { pasted: false });
+            uploads.handleFiles([...e.target.files], editorRef.current?.getSelection().selStart ?? bodyRef.current.length, { pasted: false });
             e.target.value = '';
           }}
         />
       </div>
       <EditorRail body={body} pageName={name} isNew={isNew} cursorStore={cursorStore}
         open={railOpen} onToggle={toggleRail} onJump={jumpToHeading}>
-        <UnlinkedMentionsPanel status={mentionScan.status} mentions={visibleMentions}
-          onLink={linkMention} onIgnore={ignoreMention}
-          onJump={jumpToMention} onRetry={mentionScan.rescan} />
+        <UnlinkedMentionsPanel {...mentionPanel} />
       </EditorRail>
       </div>
       <EditorStatusBar body={body} cursorStore={cursorStore} />
 
       <KeyboardShortcutsDialog isOpen={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
-      <Modal isOpen={!!conflict} onClose={() => { if (!saving) setConflict(null); }} labelledBy="conflict-title" testId="conflict-dialog"
-        className="admin-modal">
-        {conflict && (
-          <>
-            <h3 id="conflict-title" style={{
-              fontFamily: 'var(--font-display)',
-              fontSize: '1.25rem',
-              fontWeight: 600,
-              marginBottom: 'var(--space-md)',
-            }}>
-              Version Conflict
-            </h3>
-            <p style={{
-              fontFamily: 'var(--font-ui)',
-              fontSize: '0.9rem',
-              color: 'var(--text-secondary)',
-              lineHeight: 1.6,
-              marginBottom: 'var(--space-md)',
-            }}>
-              Someone else edited this page while you were working. Choose how to proceed:
-            </p>
-            <p className="field-hint" data-testid="conflict-server-version">
-              Server: {serverVersionLine(conflict)}. Removed lines (-) exist only on the server; added lines (+) only in your text.
-            </p>
-            <ConflictDiff serverText={reconstructContent(conflict.serverMetadata, conflict.serverBody)} myText={fullText} />
-            <div className="modal-actions" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
-              <button className="btn btn-primary" onClick={handleOverwrite} disabled={saving}>
-                {saving ? 'Saving...' : 'Overwrite with my version'}
-              </button>
-              <button className="btn btn-ghost" onClick={handleDiscard}>
-                Discard my changes (load server version)
-              </button>
-              <button className="btn btn-ghost" onClick={handleCopyAndLoad}>
-                Copy my text to clipboard, then load server version
-              </button>
-            </div>
-          </>
-        )}
-      </Modal>
+      <ConflictDialog conflict={conflict} myText={fullText} saving={saving} onClose={() => setConflict(null)}
+        onOverwrite={handleOverwrite} onDiscard={handleDiscard} onCopyAndLoad={handleCopyAndLoad} />
 
       {collabFrozen && recreateCheck?.asking && (
         <ConfirmDialog
@@ -2262,9 +1379,9 @@ export default function PageEditor({ collabTransport } = {}) {
           onCancel={() => setConfirmConvert(false)}
         />
       )}
-      <PublishDialog isOpen={!!publishDialog} mode={publishDialog?.mode} summary={publishDialog?.summary}
-        unsynced={publishDialog?.unsynced} newerEdits={newerEdits} changeNote={changeNote} onChangeNote={setChangeNote}
-        onConfirm={confirmPublish} onCancel={closePublishDialog} busy={saving} />
+      <PublishDialog isOpen={!!publishDialog.dialog} mode={publishDialog.dialog?.mode} summary={publishDialog.dialog?.summary}
+        unsynced={publishDialog.dialog?.unsynced} newerEdits={publishDialog.newerEdits} changeNote={changeNote}
+        onChangeNote={setChangeNote} onConfirm={confirmPublish} onCancel={publishDialog.close} busy={saving} />
       {confirmDiscard && (
         <ConfirmDialog
           title="Discard the shared draft?"
@@ -2274,20 +1391,9 @@ export default function PageEditor({ collabTransport } = {}) {
           onCancel={() => setConfirmDiscard(false)}
         />
       )}
-      <Modal isOpen={!!diffFor} onClose={() => setDiffFor(null)} labelledBy="collab-diff-title" testId="collab-diff"
-        className="collab-diff-modal">
-        <h2 id="collab-diff-title" className="collab-diff-title">
-          Outside change: version {diffFor ? diffFor.pageVersion - 1 : ''} → {diffFor?.pageVersion}
-        </h2>
-        {diffFor?.error && <div className="error-banner">{diffFor.error}</div>}
-        {diffFor && !diffFor.error && diffFor.html == null && <p className="field-hint">Loading…</p>}
-        {diffFor?.html != null && <DiffHtml html={diffFor.html} />}
-        <div className="modal-actions">
-          <button type="button" className="btn btn-secondary" onClick={() => setDiffFor(null)}>Close</button>
-        </div>
-      </Modal>
-      <AccessRuleForm open={accessRuleOpen} onClose={closeAccessRule} onInsert={insertAccessRuleFromForm} />
-      <YouTubeForm open={videoOpen} onClose={closeVideo} onInsert={insertVideoFromForm} />
+      <ExternalDiffDialog diff={external.diff} onClose={external.closeDiff} />
+      <AccessRuleForm {...accessRuleForm} />
+      <YouTubeForm {...videoForm} />
       {loginOpen && <LoginForm onClose={() => { setLoginOpen(false); collab.resume(); }} />}
 
       <AttachmentPanel

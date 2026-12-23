@@ -30,7 +30,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
-import java.util.Date;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.MissingResourceException;
@@ -196,20 +195,6 @@ public class Preferences extends HashMap< String,String > {
             LOG.debug( "Could not build a date formatter from pattern '{}': {}", pattern, e.getMessage() );
             return null;
         }
-    }
-
-    /**
-     * A simple helper function to render a date based on the user preferences. This is useful for example for all plugins.
-     *
-     * @param context  The context which is used to get the preferences
-     * @param date     The date to render.
-     * @param tf       In which format the date should be rendered.
-     * @return A ready-rendered date.
-     * @since 2.8
-     */
-    public static String renderDate( final Context context, final Date date, final TimeFormat tf ) {
-        final DateFormat df = getDateFormat( context, tf );
-        return df.format( date );
     }
 
     /**

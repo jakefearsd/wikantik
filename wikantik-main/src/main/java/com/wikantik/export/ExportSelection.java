@@ -56,7 +56,4 @@ public record ExportSelection( List< String > clusters, boolean includeSubCluste
                 .map( String::trim )
                 .toList();
     }
-
-    /** Whether any narrowing filter is set — clusters, tags, type, or status. */
-    public boolean hasFilters() { return !clusters.isEmpty() || !tags.isEmpty() || type.isPresent() || status.isPresent(); }
 }

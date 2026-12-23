@@ -23,8 +23,6 @@ import org.apache.commons.lang3.StringUtils;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.nio.charset.Charset;
-import java.nio.charset.StandardCharsets;
 import java.util.Date;
 import org.apache.commons.net.util.SubnetUtils;
 
@@ -134,66 +132,9 @@ public final class HttpUtil {
         return ConditionalGet.checkFor304( req, pageName, lastModified );
     }
 
-    /**
-     * Attempts to form a valid URI based on the string given.  Currently it can guess email addresses (mailto:).  If nothing else is given,
-     * it assumes it to be an http:// url.
-     * 
-     * @param uri  URI to take a poke at
-     * @return Possibly a valid URI
-     * @since 2.2.8
-     */
-    public static String guessValidURI( String uri ) {
-        if( uri.indexOf( '@' ) != -1 ) {
-            if( !uri.startsWith( "mailto:" ) ) {
-                // Assume this is an email address
-                uri = "mailto:" + uri;
-            }
-        } else if( notBeginningWithHttpOrHttps( uri ) ) {
-            uri = "http://" + uri;
-        }
-        
-        return uri;
-    }
-
 	static boolean notBeginningWithHttpOrHttps( final String uri ) {
 		return !uri.isEmpty() && !( uri.startsWith("http://" ) || uri.startsWith( "https://" ) );
 	}
-
-    /**
-     *  Returns the query string (the portion after the question mark), re-decoded from the container's ISO-8859-1
-     *  reading into {@code contentEncoding}, with the {@code page=...} parameter removed.
-     *
-     *  @param request The HTTP request to parse; {@code null} gives an empty string.
-     *  @param contentEncoding The charset the query string was actually sent in.
-     *  @return The query string; {@code null} if the request has none (an empty string only for a {@code null} request).
-     *  @since 2.1.3 (method moved from WikiEngine on 2.11.0.M6)
-     */
-    public static String safeGetQueryString( final HttpServletRequest request, final Charset contentEncoding ) {
-        if( request == null ) {
-            return "";
-        }
-
-        String res = request.getQueryString();
-        if( res != null ) {
-            res = new String( res.getBytes( StandardCharsets.ISO_8859_1 ), contentEncoding );
-
-            //
-            // Ensure that the 'page=xyz' attribute is removed
-            // This routine also strips the page parameter from the query string.
-            //
-            final int pos1 = res.indexOf( "page=" );
-            if( pos1 >= 0 ) {
-                final StringBuilder tmpRes = new StringBuilder( res.substring( 0, pos1 ) );
-                final int pos2 = res.indexOf( '&', pos1 ) + 1;
-                if( ( pos2 > 0 ) && ( pos2 < res.length() ) ) {
-                    tmpRes.append( res.substring( pos2 ) );
-                }
-                res = tmpRes.toString();
-            }
-        }
-
-        return res;
-    }
 
     /**
      * Verifies whether a String represents an IPv4 address. The algorithm is extremely efficient and does not allocate any objects.

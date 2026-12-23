@@ -160,11 +160,6 @@ public class EditWikiPage implements SpaPage {
         return this;
     }
 
-    /** Pins {@link EditorMode#SOURCE}; see {@link #pinMode}. */
-    public static void pinSourceMode() {
-        pinMode( EditorMode.SOURCE );
-    }
-
     /**
      * Pins the editor mode so each IT is self-sufficient: whatever an earlier test left in this browser or on the
      * user's profile, the editor opens in {@code mode}. A signed-in session also gets the mode PUT to

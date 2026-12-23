@@ -18,9 +18,7 @@
  */
 package com.wikantik.util;
 
-import org.jdom2.Document;
 import org.jdom2.Element;
-import org.jdom2.input.SAXBuilder;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
@@ -81,28 +79,4 @@ public class XmlUtilTest {
             Assertions.assertEquals( 0, elements.size() );
         }
     }
-
-    @Test
-    public void testExtractTestFrom() throws Exception {
-        Assertions.assertEquals( "", XmlUtil.extractTextFromDocument( null ) );
-        final SAXBuilder builder = new SAXBuilder();
-        try( final InputStream is = new FileInputStream( new File ("./src/test/resources/ini/classmappings.xml" ) ) ) {
-            final Document doc = builder.build( is );
-            final String text = XmlUtil.extractTextFromDocument( doc );
-            Assertions.assertEquals( "\n" +
-                                     "  \n" +
-                                     "    java.util.List\n" +
-                                     "    java.util.ArrayList\n" +
-                                     "  \n", text );
-        }
-    }
-
-    @Test
-    public void testGetXPathElement() {
-        final Element base = XmlUtil.parse( "ini/wikantik_module.xml", "/modules" ).get( 0 );
-        Assertions.assertNull( XmlUtil.getXPathElement( base, "folter" ) );
-        final Element element = XmlUtil.getXPathElement( base, "filter" );
-        Assertions.assertEquals( "com.wikantik.filters.SpamFilter", element.getAttributeValue( "class" ) );
-    }
-
 }

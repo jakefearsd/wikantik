@@ -125,25 +125,6 @@ public final class TextUtil {
     }
 
     /**
-     *  Replaces a part of a string with a new String.
-     *
-     *  @param start Where in the original string the replacing should start.
-     *  @param end Where the replacing should end.
-     *  @param orig Original string.  Null is safe.
-     *  @param text The new text to insert into the string.
-     *  @return The string with the orig replaced with text.
-     */
-    public static String replaceString( final String orig, final int start, final int end, final String text ) {
-        if( orig == null ) {
-            return null;
-        }
-
-        final StringBuilder buf = new StringBuilder( orig );
-        buf.replace( start, end, text );
-        return buf.toString();
-    }
-
-    /**
      *  Replaces a string with another string. Case-insensitive matching is used (on the {@link Locale#ROOT} lower-cased
      *  text, so a character whose lower-case form has a different length can shift the match positions).
      *  {@code src} must not be empty.
@@ -499,32 +480,6 @@ public final class TextUtil {
      */
     public static String getSection( final String pagedata, final int section ) throws IllegalArgumentException {
         return PageSections.getSection( pagedata, section );
-    }
-
-    /**
-     *  Converts a string from the Unicode representation into something that can be embedded in a java
-     *  properties file.  Every char outside the printable ASCII range (0x20 to 0x7E, so control characters such as
-     *  newline too) is replaced with an upper-case-hex \\uXXXX escape.
-     *
-     *  @param s The string to convert
-     *  @return the ASCII string
-     */
-    public static String native2Ascii( final String s ) {
-        final StringBuilder sb = new StringBuilder();
-        for( int i = 0; i < s.length(); i++ ) {
-            final char aChar = s.charAt(i);
-            if( ( aChar < 0x0020 ) || ( aChar > 0x007e ) ) {
-                sb.append( '\\');
-                sb.append( 'u');
-                sb.append( toHex( ( aChar >> 12 ) & 0xF ) );
-                sb.append( toHex( ( aChar >>  8 ) & 0xF ) );
-                sb.append( toHex( ( aChar >>  4 ) & 0xF ) );
-                sb.append( toHex( aChar        & 0xF ) );
-            } else {
-                sb.append( aChar );
-            }
-        }
-        return sb.toString();
     }
 
     private static char toHex( final int nibble ) {

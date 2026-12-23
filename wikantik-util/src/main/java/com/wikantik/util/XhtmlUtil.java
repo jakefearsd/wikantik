@@ -213,13 +213,4 @@ public final class XhtmlUtil {
         }
         return input;
     }
-
-    /** Sets the 'class' attribute of {@code element}; {@code classValue} must not be {@code null}. */
-    public static void setClass(final Element element, final String classValue ) {
-        if( classValue == null ) {
-            throw new IllegalArgumentException( "missing 'class' attribute value." );
-        }
-        element.setAttribute( XHTML.ATTR_class, classValue );
-    }
-
 }

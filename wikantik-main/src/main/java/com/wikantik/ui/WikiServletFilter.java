@@ -21,7 +21,6 @@ package com.wikantik.ui;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.apache.logging.log4j.ThreadContext;
-import com.wikantik.api.core.Context;
 import com.wikantik.api.core.Engine;
 import com.wikantik.api.core.Session;
 import com.wikantik.api.spi.Wiki;
@@ -130,17 +129,6 @@ public class WikiServletFilter implements Filter {
             ThreadContext.pop();
             ThreadContext.remove( engine.getApplicationName() + ":" + httpRequest.getRequestURL() );
         }
-    }
-
-    /**
-     *  Figures out the wiki context from the request.  This method does not create the context if it does not exist.
-     *  
-     *  @param request The request to examine
-     *  @return A valid WikiContext value (or null, if the context could not be located).
-     */
-    protected Context getWikiContext( final ServletRequest request ) {
-        final HttpServletRequest httpRequest = (HttpServletRequest) request;
-        return ( Context )httpRequest.getAttribute( Context.ATTR_CONTEXT );
     }
 
     /** 

@@ -80,16 +80,6 @@ public class CollatorComparator implements Comparator<String>, Serializable
         return collator.compare( str1, str2 );
     }
 
-    /**
-     * Specify a new collator.
-     *
-     * @param newCollator the collator to be used from now on
-     */
-    public void setCollator(final Collator newCollator )
-    {
-        this.collator = (Collator) newCollator.clone();
-    }
-
     private void readObject( final ObjectInputStream in ) throws IOException, ClassNotFoundException
     {
         in.defaultReadObject();

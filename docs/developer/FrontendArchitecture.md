@@ -112,7 +112,8 @@ wikantik-frontend/
     │   └── client.js            Fetch wrapper for /api/*; dispatches wikantik:version-mismatch
     ├── components/
     │   ├── PageView.jsx         Article rendering (server HTML + client DOM passes)
-    │   ├── PageEditor.jsx       Inline editor (CodeMirror 6)
+    │   ├── PageEditor.jsx       Inline editor (CodeMirror 6): page load, save/publish/conflict, preview, layout; the rest is in hooks
+    │   ├── editor/              The editor's own panels, forms and dialogs (rail, status bar, link card, conflict dialog, …)
     │   ├── Sidebar.jsx          Cluster-grouped navigation (reader)
     │   ├── QuickOverlay.jsx     Quick switcher (Mod-K / Mod-O) and command palette (Mod-P)
     │   ├── MetadataPanel.jsx    Frontmatter chips
@@ -130,6 +131,7 @@ wikantik-frontend/
     │   ├── admin/               Admin panel pages + forms (see below)
     │   ├── pagegraph/           Page Graph viewer (lazy-loaded)
     │   └── ui/                  Shared primitive components (see below)
+    ├── collab/                  Collaborative editing: the session and its transport, presence, shared-draft banners and dialogs
     ├── commands/                Command registry shared by the overlay, slash menu, toolbar and key bindings
     ├── navigation/              NavigationGuardProvider: confirm-before-leaving dialog while a guard is registered
     ├── newpage/                 NewPageProvider: the New page dialog and its command
@@ -384,11 +386,12 @@ A set of reusable primitives used across both the reader and admin panel:
 
 ## Hooks (`src/hooks/`)
 
-37 hook modules (counted 2026-12-22; most have a `.test` file). The main groups:
+47 hook modules (counted 2026-12-22; most have a `.test` file). The main groups:
 
 - **Auth & session**: `useAuth.jsx` (login state, current user via `AuthProvider` context), `useCapabilities.jsx` (server-advertised feature flags)
 - **Theme**: `useDarkMode.js` (toggle + localStorage persistence)
 - **Data fetching**: the fetch wrapper is `api/client.js`; the hooks are `useAttachments.js`, `useMyPages.js`, `useAsyncAction.js`
+- **Editor (one concern of `PageEditor` each)**: `useEditorWrites.js` (every programmatic change to the body, queued while a shared editor takes none), `useSaveProblems.js` (what blocks a save), `useEditorUploads.js`, `useEditorPaste.js`, `useEditorHotkeys.js`, `useInsertForms.js`, `useCopyBlockLink.js`, `useLinkCompletion.js`, `useMentionLinking.js`, `useSourceLinkPreview.js`
 - **Editor**: `useEditorDrop.js` (drag-and-drop into editor), `useDraft.js` / `useDrafts.js` (auto-save draft management), `useFrontmatterValidation.js` (debounced live frontmatter validation)
 - **Comments / mentions**: `useMentionPicker.js` (debounced `@`-mention autocomplete with caret tracking), `useUnreadMentions.js`
 - **Navigation / UX**: `useGlobalHotkeys.js` (Mod-K / Mod-O open the quick overlay on pages, Mod-P on commands, Mod-Alt-N today's daily note), `useScrollSpy.js` (ToC active heading), `useDocumentTitle.js`, `usePageTrail.js` (per-tab reader breadcrumb trail)

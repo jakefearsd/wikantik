@@ -24,7 +24,6 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 
-import com.wikantik.api.pagegraph.PageType;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -60,13 +59,5 @@ class ExportSelectionTest {
                 Arrays.asList( "tax", " ", "" ), Optional.empty(), Optional.empty(), 0, UnresolvedLinkMode.KEEP );
         assertEquals( List.of( "finance", "math" ), sel.clusters() );
         assertEquals( List.of( "tax" ), sel.tags() );
-    }
-
-    @Test void hasFiltersReflectsAnyFilterPresence() {
-        assertFalse( new ExportSelection( List.of(), true, List.of(), Optional.empty(), Optional.empty(), 0, UnresolvedLinkMode.KEEP ).hasFilters() );
-        assertTrue( new ExportSelection( List.of( "finance" ), true, List.of(), Optional.empty(), Optional.empty(), 0, UnresolvedLinkMode.KEEP ).hasFilters() );
-        assertTrue( new ExportSelection( List.of(), true, List.of( "tax" ), Optional.empty(), Optional.empty(), 0, UnresolvedLinkMode.KEEP ).hasFilters() );
-        assertTrue( new ExportSelection( List.of(), true, List.of(), Optional.of( PageType.HUB ), Optional.empty(), 0, UnresolvedLinkMode.KEEP ).hasFilters() );
-        assertTrue( new ExportSelection( List.of(), true, List.of(), Optional.empty(), Optional.of( "draft" ), 0, UnresolvedLinkMode.KEEP ).hasFilters() );
     }
 }

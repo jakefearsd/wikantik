@@ -64,20 +64,4 @@ public class XHTMLTest
         Assertions.assertTrue( XHTML.TRANSITIONAL_DTD_PubId.contains( "Transitional" ) );
         Assertions.assertTrue( XHTML.FRAMESET_DTD_PubId.contains( "Frameset" ) );
     }
-
-    @Test
-    public void testGetNamedCharacterEntity()
-    {
-        // 160 = nbsp, 169 = copy, 255 = yuml
-        Assertions.assertEquals( "nbsp", XHTML.getNamedCharacterEntity( 160 ) );
-        Assertions.assertEquals( "copy", XHTML.getNamedCharacterEntity( 169 ) );
-        Assertions.assertEquals( "yuml", XHTML.getNamedCharacterEntity( 255 ) );
-    }
-
-    @Test
-    public void testGetNamedCharacterEntityOutOfRangeThrows()
-    {
-        Assertions.assertThrows( ArrayIndexOutOfBoundsException.class, () -> XHTML.getNamedCharacterEntity( 159 ) );
-        Assertions.assertThrows( ArrayIndexOutOfBoundsException.class, () -> XHTML.getNamedCharacterEntity( 256 ) );
-    }
 }

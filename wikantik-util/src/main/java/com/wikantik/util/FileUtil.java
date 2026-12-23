@@ -194,31 +194,4 @@ public final class FileUtil {
             return out.toString();
         }
     }
-
-    /**
-     *  Returns the class and method name (+a line number) in which the
-     *  Throwable was thrown.
-     *
-     *  @param t A Throwable to analyze.
-     *  @return A human-readable string stating the class and method.  Do not rely
-     *          the format to be anything fixed.
-     */
-    public static String getThrowingMethod(final Throwable t )
-    {
-        final StackTraceElement[] trace = t.getStackTrace();
-        final StringBuilder sb = new StringBuilder();
-
-        if( trace == null || trace.length == 0 )
-        {
-            sb.append( "[Stack trace not available]" );
-        }
-        else
-        {
-            sb.append( trace[0].isNativeMethod() ? "native method" : "" );
-            sb.append( trace[0].getClassName() );
-            sb.append('.');
-            sb.append( trace[0].getMethodName() ).append( "(), line " ).append( trace[0].getLineNumber() );
-        }
-        return sb.toString();
-    }
 }

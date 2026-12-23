@@ -137,11 +137,6 @@ export function resolveImageSrc(url, { pageName, attachments = [] } = {}) {
   const hit = attachments.find((a) => a.toLowerCase() === url.toLowerCase());
   return hit && pageName ? attachmentUrl(pageName, hit) : url;
 }
-/** `T`, `T#H`, `T|A`, `T#H|A`, `#H` (the inside of `[[ ]]`) via the shared wikilink parser; null when not a wikilink. */
-export function parseWikiTarget(inner) {
-  const ref = parseWikiLink(`[[${inner}]]`);
-  return ref ? { target: ref.target, heading: ref.heading, alias: ref.alias } : null;
-}
 const isAttachmentRef = (ref, { attachments = [] } = {}) =>
   ref.isAttachment || (!ref.isSamePage && attachments.some((a) => a.toLowerCase() === ref.target.toLowerCase()));
 /** The page embed `{ target, heading }` when `text` is exactly one `![[Page]]` / `![[Page#H]]`; else null. */

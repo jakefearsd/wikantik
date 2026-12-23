@@ -214,15 +214,6 @@ public final class GenericCommand implements Command {
     }
 
     /**
-     * Returns the "friendly name" derived from the route path.
-     *
-     * @return the friendly name
-     */
-    String getRouteFriendlyName() {
-        return routeFriendlyName;
-    }
-
-    /**
      * Returns a String representation of the Command.
      *
      * @return string form

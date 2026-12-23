@@ -28,8 +28,6 @@ import com.wikantik.pages.Page;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.List;
-import java.util.stream.Collectors;
 
 import static com.codeborne.selenide.Selenide.$;
 import static com.codeborne.selenide.Selenide.$$;
@@ -56,19 +54,6 @@ public class SearchResultsPage implements SpaPage {
         final SearchResultsPage page = Page.withUrl( Page.baseUrl() + "/search?q=" + encoded ).openAs( new SearchResultsPage() );
         $( "[data-testid=search-results-page]" ).shouldBe( Condition.visible, Duration.ofSeconds( 10 ) );
         return page;
-    }
-
-    /**
-     * Returns the list of page names present in the search results.
-     *
-     * @return the list of page names in result order.
-     */
-    public List< String > pagesFound() {
-        final ElementsCollection cards = $$( "[data-testid=search-result-card]" );
-        return cards.asDynamicIterable()
-                    .stream()
-                    .map( c -> c.getAttribute( "data-page-name" ) )
-                    .collect( Collectors.toList() );
     }
 
     /**

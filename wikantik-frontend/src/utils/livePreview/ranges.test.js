@@ -6,7 +6,7 @@ import { fullyParsed } from '../../test/fullParse';
 import { linearCost, LINEAR_COST_TIMEOUT_MS } from '../../test/linearCost';
 import { editorMarkdownConfig } from '../editorMarkdown';
 import { blocksFromMarkdown, blockMarkers } from '../blockIds';
-import { blockCandidates, activeLinesOf, livePreviewSpecs, resolveImageSrc, attachmentUrl, blockSpecs, parseWikiTarget, caretsInLinks } from './ranges';
+import { blockCandidates, activeLinesOf, livePreviewSpecs, resolveImageSrc, attachmentUrl, blockSpecs, caretsInLinks } from './ranges';
 function stateOf(doc, selection) {
   const state = EditorState.create({
     doc, selection,
@@ -184,13 +184,6 @@ describe('livePreviewSpecs — blocks', () => {
   });
 });
 
-describe('parseWikiTarget', () => {
-  it('splits target, heading and alias', () => {
-    expect(parseWikiTarget('Page')).toEqual({ target: 'Page', heading: null, alias: null });
-    expect(parseWikiTarget('Page#Setup Steps|Go')).toEqual({ target: 'Page', heading: 'Setup Steps', alias: 'Go' });
-    expect(parseWikiTarget('#Intro')).toEqual({ target: '', heading: 'Intro', alias: null });
-  });
-});
 describe('livePreviewSpecs — wikilinks', () => {
   const ctx = { pageName: 'Here', attachments: ['pic.png'] };
   it.each([

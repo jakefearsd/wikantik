@@ -55,14 +55,6 @@ final class ReactInputs {
         setValue( element, value, "HTMLInputElement" );
     }
 
-    /**
-     * Set a value on a React controlled {@code <textarea>} in a way that
-     * triggers React's {@code onChange}.
-     */
-    static void setTextareaValue( final SelenideElement element, final String value ) {
-        setValue( element, value, "HTMLTextAreaElement" );
-    }
-
     private static void setValue( final SelenideElement element, final String value, final String prototype ) {
         Selenide.executeJavaScript(
             "var el = arguments[0];"

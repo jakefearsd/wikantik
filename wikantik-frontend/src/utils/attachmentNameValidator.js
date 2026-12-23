@@ -21,11 +21,6 @@ export function getExtension(name) {
   return dot >= 0 ? name.substring(dot + 1).toLowerCase() : '';
 }
 
-/** Whether both names have the same extension, compared case-insensitively. */
-export function extensionsMatch(originalName, desiredName) {
-  return getExtension(originalName) === getExtension(desiredName);
-}
-
 const MIME_EXTENSIONS = {
   'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif',
   'image/webp': 'webp', 'image/svg+xml': 'svg', 'image/bmp': 'bmp',

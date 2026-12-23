@@ -20,16 +20,13 @@ package com.wikantik.ui;
 
 import com.wikantik.HttpMockFactory;
 import jakarta.servlet.FilterChain;
-import jakarta.servlet.FilterConfig;
 import jakarta.servlet.ServletException;
-import jakarta.servlet.ServletRequest;
 import jakarta.servlet.ServletResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 import java.io.ByteArrayOutputStream;
-import java.io.IOException;
 import java.io.PrintWriter;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -103,12 +100,4 @@ class WikiServletFilterAdditionalTest {
     // -----------------------------------------------------------------------
     // getWikiContext returns null when attribute absent
     // -----------------------------------------------------------------------
-
-    @Test
-    void getWikiContextReturnsNullWhenAttributeMissing() {
-        final WikiServletFilter filter = new WikiServletFilter();
-        final HttpServletRequest req = HttpMockFactory.createHttpRequest( "/Wiki.jsp" );
-        // No ATTR_CONTEXT set on the request
-        assertNull( filter.getWikiContext( req ) );
-    }
 }

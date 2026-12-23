@@ -237,7 +237,7 @@ Agents are first-class clients, not an afterthought. Every surface enforces the 
 | `/knowledge-mcp` | MCP | 17 tools when fully wired (16 read-only plus `file_agent_report`, its one write): hybrid retrieval, structural-spine nav, agent-grade page projection, batched reads, `get_ontology`, `sparql_query`, `list_stale_citations`, `get_briefing`, and `assemble_bundle`. The Knowledge Graph traversal and schema-discovery tools were removed in November 2026. Several tools register conditionally on what a deployment has wired. |
 | `/tools/*` | OpenAPI 3.1 | 2 tools (`search_wiki`, `get_page`) for OpenWebUI-style non-MCP clients. |
 | `/scim/v2/*` | SCIM 2.0 | IdP-driven Users + Groups provisioning (SCIM Groups never grant Admin). |
-| `/api/*`, `/admin/*` | REST/JSON | 36 + 29 distinct servlets (38 + 37 URL patterns, registered in `WikiServlets`); `GET /api/bundle`, `GET /api/briefing`, `POST /api/ingest`, `GET /api/export`, `POST /api/import/obsidian/{plan,apply}`, `/api/changes?since=` feed. |
+| `/api/*`, `/admin/*` | REST/JSON | 36 + 29 controllers (38 + 37 URL patterns, registered in `WikiControllers`); `GET /api/bundle`, `GET /api/briefing`, `POST /api/ingest`, `GET /api/export`, `POST /api/import/obsidian/{plan,apply}`, `/api/changes?since=` feed. |
 | `/sparql`, `/id/{type}/{id}`, `/export/*` | RDF | Public read-only ontology of pages and concepts: SPARQL, per-resource JSON-LD/Turtle dereferencing, full dumps. |
 
 MCP API keys carry a scope: `mcp_read` (read-only, confined to `/knowledge-mcp`) or `mcp_admin` (the full admin surface); the older name `mcp` remains an accepted alias for `mcp_admin`.

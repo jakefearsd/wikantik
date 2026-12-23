@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Changed for developers: the REST, SCIM, feed, attachment and health endpoints are Spring MVC controllers. An endpoint names its URLs on its class and is registered in `com.wikantik.boot.WikiControllers`; URLs and answers are as before.
+
 ## [2.10.0] - 2026-12-23
 
 - **Breaking, for people who put `Wikantik.war` into their own Tomcat:** that is no longer supported. The wiki is now a Spring Boot application with an embedded Tomcat, started with `bin/wikantik-run.sh APP CONF_DIR` on JDK 25. **Upgrade step:** move your settings files out of Tomcat's `lib/` into a folder of their own and give the database as `POSTGRES_*` environment variables instead of a context XML. See `docs/admin/GettingStartedGuide.md`.

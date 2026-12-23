@@ -50,20 +50,29 @@ These come from each module's `pom.xml`; break them and the build, or an archite
 
 ## Know how the wiki starts
 
-Wikantik is one Spring Boot application with an embedded Tomcat, packaged as `Wikantik.war`. It does not run in a separately installed servlet container. Spring Boot only starts and configures the server: there are no Spring beans for wiki services, no Spring MVC and no Spring Security ([ADR-0012](../adr/0012-spring-boot-runtime.md)). `WikiBootstrapServletContextListener` starts the engine.
+Wikantik is one Spring Boot application with an embedded Tomcat, packaged as `Wikantik.war`. It does not run in a separately installed servlet container. Spring Boot starts and configures the server ([ADR-0012](../adr/0012-spring-boot-runtime.md)), and Spring MVC calls the endpoints ([ADR-0014](../adr/0014-rest-on-spring-mvc.md)). `WikiBootstrapServletContextListener` starts the engine.
 
 Everything about the container is in `com.wikantik.boot` in `wikantik-war`:
 
 | Class or file | What it holds |
 |---------------|---------------|
 | `WikantikApplication` | The main class |
-| `WikiServlets`, `WikiFilters` | Every servlet and filter. The order of the calls in `WikiFilters` is the order of the chain |
+| `WikiControllers` | Every controller. Each is created at its first request, with the engine as constructor argument |
+| `SpringMvcConfig` | The dispatcher servlets that lead to the controllers, one for each set of container limits: uploads up to 50 MB, up to 200 MB, long polls, and all others |
+| `WikiServlets`, `WikiFilters` | The sign-in servlets and the JSON error page; every filter. The order of the calls in `WikiFilters` is the order of the chain |
 | `WikiContainer` | Listeners, error pages, session cookie, UTF-8, `Cache-Control: private`, client-address valve, JNDI |
 | `WikiDatabase` | The connection pool, bound as `jdbc/WikiDatabase` from the `POSTGRES_*` environment variables |
 | `DrainOnStop` | On SIGTERM, hands the lease over before the server stops (blue/green) |
 | `src/main/resources/application.properties` | Port, threads, timeouts, access log, session settings |
 
-To add a servlet or filter, register it in `WikiServlets` or `WikiFilters` and add it to `wikantik-war/src/main/surface/container-surface.json`. `ContainerSurfaceTest` compares the two. There is no `web.xml`. A new SPA route also goes into `SpaRoutes.SPA_PREFIXES` or `SPA_EXACT` (see [FrontendArchitecture.md](FrontendArchitecture.md)). The MCP and tool servers add their own access filters from their listeners.
+To add an endpoint:
+
+1. Write a class that extends `RestServletBase`, with `@RestController` and its URLs in `@RequestMapping` on the class. `/api/things/**` stands for the container's `/api/things/*`; path variables are not supported, so read the rest of the path from `getPathInfo()`.
+2. Give it one method `doGet`, `doPost`, … per HTTP method, with `@GetMapping`, `@PostMapping`, … and the parameters `( HttpServletRequest, HttpServletResponse )`. It writes its answer itself, with `RestJson`.
+3. Register it in `WikiControllers`. If it takes uploads or answers asynchronously, name it in `SpringMvcConfig` too.
+4. Add it to `wikantik-war/src/main/surface/container-surface.json`.
+
+A filter is registered in `WikiFilters` and added to the same file. `ContainerSurfaceTest` compares the file with the running server, and fails for a controller that nobody registered. There is no `web.xml`. A new SPA route also goes into `SpaRoutes.SPA_PREFIXES` or `SPA_EXACT` (see [FrontendArchitecture.md](FrontendArchitecture.md)). The MCP and tool servers add their own access filters from their listeners.
 
 `bin/wikantik-run.sh APP CONF_DIR` starts the application in the container image, on a workstation and in the integration tests; its header documents the arguments.
 
@@ -99,12 +108,12 @@ Do not use the bare word "graph" in identifiers; say Page Graph or `pagegraph`. 
 
 Counted from `container-surface.json`:
 
-| Prefix | url-patterns | Distinct servlet classes |
+| Prefix | url-patterns | Distinct controllers |
 |--------|--------------|--------------------------|
 | `/api/*` | 41 | 38 |
 | `/admin/*` | 39 | 32 |
 
-The inventory holds 85 servlets with 99 url-patterns, 28 filters and 6 listeners in total; `ContainerSurfaceTest` asserts these totals. Recount with a script when you change it; do not edit these numbers without recounting.
+The inventory holds 85 servlets and controllers with 99 url-patterns, 28 filters and 6 listeners in total; `ContainerSurfaceTest` asserts these totals. Recount with a script when you change it; do not edit these numbers without recounting.
 
 ## Find the design decisions
 

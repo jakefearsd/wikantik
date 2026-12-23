@@ -402,7 +402,7 @@ For either of the ShortURL constructors, you can also specify a prefix path to g
 | `wikantik.specialPage.Preferences` | `string` | `preferences` | `wikantik_specialPage_Preferences` | Alias for UserPreferences. |
 | `wikantik.specialPage.FindPage` | `string` | `search` | `wikantik_specialPage_FindPage` | Alias for Search. |
 | `wikantik.urlConstructor` | `class` | `ShortViewURLConstructor` | `wikantik_urlConstructor` | Be warned that the ShortURLConstructor does not work well with any other editor except the built-in plaintext one. … |
-| `wikantik.shortURLConstructor.prefix` | `string` | `wiki/` | `wikantik_shortURLConstructor_prefix` | This prefix must match the /wiki/* mappings in WikiServlets and WikiFilters (wikantik-war, package com.wikantik.boot). |
+| `wikantik.shortURLConstructor.prefix` | `string` | `wiki/` | `wikantik_shortURLConstructor_prefix` | This prefix must match the /wiki/* mappings in WikiFilters (wikantik-war, package com.wikantik.boot). |
 
 Full descriptions (truncated above to keep the table scannable):
 
@@ -989,7 +989,7 @@ Full descriptions (truncated above to keep the table scannable):
 
 Full descriptions (truncated above to keep the table scannable):
 
-- **`wikantik.import.maxUploadBytes`** — Maximum size, in bytes, of an uploaded Obsidian vault zip (POST /api/import/obsidian/plan and /apply). Larger uploads are refused with HTTP 413 naming this key. Note that the servlet's multipart limit (set in WikiServlets) independently caps any upload at 200 MB (209715200 bytes), so a value above that is ineffective.
+- **`wikantik.import.maxUploadBytes`** — Maximum size, in bytes, of an uploaded Obsidian vault zip (POST /api/import/obsidian/plan and /apply). Larger uploads are refused with HTTP 413 naming this key. Note that the container's upload limit (set in SpringMvcConfig) independently caps any upload at 200 MB (209715200 bytes), so a value above that is ineffective.
 - **`wikantik.import.maxUncompressedBytes`** — Maximum total uncompressed size, in bytes, of all entries in an imported vault zip, counted while streaming (header sizes are never trusted). Exceeding it is HTTP 413.
 - **`wikantik.import.maxConcurrent`** — Maximum number of vault import jobs that may run at the same time across the wiki. An apply arriving while this many jobs are running is refused with HTTP 429.
 - **`wikantik.import.maxNoteTextBytes`** — Maximum total size, in bytes, of Markdown note text held in memory while a vault import is planned (each note is also capped by wikantik.api.maxPageBytes). A vault whose buffered note text would exceed it is refused with HTTP 413 naming this key. This bounds the raw UTF-8 bytes only: decoded strings, rewritten drafts and the plan itself mean heap use can be several times this budget for each concurrent plan (see wikantik.import.maxConcurrentPlans), so size the heap accordingly.

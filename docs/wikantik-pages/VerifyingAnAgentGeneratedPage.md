@@ -84,7 +84,7 @@ Verification metadata (`verified_at`, `verified_by`, and effective `confidence`)
 flowchart LR
     subgraph Gate1["Gate 1: Source-of-Truth Fact Check"]
         Read["Read Page End-to-End"]
-        CodeCheck["Codebase Claims:<br/>Grep wikantik.properties,<br/>McpProtocolIT, WikiServlets, git log"]
+        CodeCheck["Codebase Claims:<br/>Grep wikantik.properties,<br/>McpProtocolIT, container-surface.json, git log"]
         WebCheck["Domain Claims:<br/>Verify equations, versions,<br/>benchmarks & escape currency (\$)"]
         Read --> CodeCheck & WebCheck
     end

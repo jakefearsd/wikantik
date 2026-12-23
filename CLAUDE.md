@@ -147,7 +147,7 @@ What each module is and holds: [ProjectReference](docs/developer/ProjectReferenc
 - `SyncOrchestrator.poll()` (connectors) never throws — load-bearing. SCIM Groups never grant Admin.
 - `wikantik-agent-reports` and `wikantik-insights` depend on neither `wikantik-api` nor `wikantik-main`.
 - `wikantik-ontology` is kept by decision.
-- **No `web.xml`** (ADR-0012). Register a servlet or filter in `com.wikantik.boot.WikiServlets`/`WikiFilters` (filter order = call order) **and** in `wikantik-war/src/main/surface/container-surface.json` (`ContainerSurfaceTest`). Spring stays inside `com.wikantik.boot` until a later stage decides otherwise.
+- **No `web.xml`** (ADR-0012). An endpoint is a `@RestController` (extend `RestServletBase`) with its URLs in the class's `@RequestMapping` and one annotated `doGet`/`doPost`/… per method (ADR-0014). Register it in `com.wikantik.boot.WikiControllers`, a filter in `WikiFilters` (filter order = call order), **and** either in `wikantik-war/src/main/surface/container-surface.json` (`ContainerSurfaceTest`). JSON is written with `RestJson`; there are no message converters.
 - A new **admin MCP** tool must be added to `wikantik-mcp-instructions.txt` **and** `McpProtocolIT.EXPECTED_TOOLS` (else `InstructionsRegistryDriftTest`/`McpInstructionsDriftIT`/`McpProtocolIT` fail).
 
 Every agent-facing surface (endpoint, module, protocol, auth): [ProjectReference](docs/developer/ProjectReference.md#agent-facing-surface-summary).

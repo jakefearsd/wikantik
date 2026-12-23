@@ -23,11 +23,11 @@ runbook:
   - The intent in plain English ("delete a page", "list backlinks", "verify a user")
   - Whether you need a write or read endpoint
   steps:
-  - Grep `wikantik-war/src/main/java/com/wikantik/boot/WikiServlets.java` for the URL
-    pattern — the `add(...)` calls name every Resource and its prefix (`/api/*` and `/admin/*`;
-    the ontology, feed, SCIM and tool endpoints are mapped elsewhere)
+  - Grep `wikantik-war/src/main/surface/container-surface.json` for the URL
+    pattern — it names the class behind every pattern of the wiki (a test compares
+    it with the running server); the MCP and tool servers add theirs from their listeners
   - Open the matching `*Resource.java` in `wikantik-rest/src/main/java/com/wikantik/rest/`
-  - The `doGet`/`doPost`/`doPut`/`doPatch`/`doDelete` overrides reveal the method
+  - The `doGet`/`doPost`/`doPut`/`doPatch`/`doDelete` methods reveal the method
     shape and the permission check (look for `checkPagePermission`, the enforcing
     call, `hasPagePermission`, a silent capability query, and `filterViewable`, which
     silently drops pages the caller cannot view)
@@ -38,7 +38,7 @@ runbook:
     status, message}'
   pitfalls:
   - Don't guess the endpoint by analogy ("I've used /api/pages so /api/users must
-    exist") — confirm in WikiServlets
+    exist") — confirm in container-surface.json
   - Permission checks are per-action — `view`, `edit`, `delete`, `rename` are different;
     an endpoint that requires `edit` will 403 a `view`-only session
   - /admin/* endpoints are guarded by AdminAuthFilter, which wants AllPermission (the
@@ -62,7 +62,7 @@ runbook:
 
 The `/api/*` surface is wide and grows organically. Most agents over-rely
 on search to find endpoints, when the truth is two greps away in
-`WikiServlets`.
+`container-surface.json`.
 
 For the parameters, response fields, errors and rate limits of an endpoint, read its section of the generated [WikantikHttpApiReference](WikantikHttpApiReference) before opening any Java source.
 
@@ -74,29 +74,32 @@ before recommending it.
 
 ## Context
 
-`wikantik-war/src/main/java/com/wikantik/boot/WikiServlets.java` is the
-contract: every servlet (every `*Resource.java`) is registered there with
-one `add(...)` call that names its class and URL patterns, which answers
-"is there an endpoint for X" with full certainty. The MCP and tool servers
-add their own endpoints from their listeners. The registrations are:
+`wikantik-war/src/main/surface/container-surface.json` is the
+contract: it lists every endpoint's class (every `*Resource.java`) with its
+URL patterns, and a test compares it with the running server, which answers
+"is there an endpoint for X" with full certainty. The class declares the
+patterns itself, in its `@RequestMapping`, and is registered in `WikiControllers`.
+The MCP and tool servers add their own endpoints from their listeners. The
+registrations are:
 
 - **`/api/*`** — Reader and editor operations such as `/api/pages/*`, `/api/search`, `/api/backlinks/*` and `/api/changes`, plus the agent-facing `/api/bundle`, `/api/briefing` and `/api/pages/for-agent/*`.
-- **`/admin/*`** — servlets for the operator surfaces; `docs/admin/AdminPanel.md` in the repository maps each admin screen to its route.
-- **Mapped elsewhere:** the public ontology endpoints (`/sparql`, `/id/*`, `/export/*`), `/feed.xml`, `/sitemap.xml`, `/attach/*`, `/metrics`, `/scim/v2/*`, the OpenAPI tool server at `/tools/*` and the two MCP endpoints.
+- **`/admin/*`** — controllers for the operator surfaces; `docs/admin/AdminPanel.md` in the repository maps each admin screen to its route.
+- **Other prefixes:** the public ontology endpoints (`/sparql`, `/id/*`, `/export/*`), `/feed.xml`, `/sitemap.xml`, `/attach/*`, `/metrics`, `/scim/v2/*`, the OpenAPI tool server at `/tools/*` and the two MCP endpoints.
 
-Sub-paths are handled inside a single servlet, because a servlet cannot match a variable in the middle of a path. For example `POST /api/pages/{name}/rename` is dispatched by `PageResource.doPost`, not by a separate servlet mapped under `/api/pages/{name}/...`.
+Sub-paths are handled inside a single controller, because the container cannot match a variable in the middle of a path. For example `POST /api/pages/{name}/rename` is dispatched by `PageResource.doPost`, not by a separate controller mapped under `/api/pages/{name}/...`.
 
 The Resource classes themselves (`wikantik-rest/src/main/java/com/wikantik/rest/*Resource.java`)
 are the source of truth for HTTP method shape and permission model. They are
-plain servlets that extend `RestServletBase`, so there are no JAX-RS style
-`@GET` or `@QueryParam` annotations to look for:
+Spring MVC controllers that extend `RestServletBase` and work on the request and
+response themselves, so there are no `@PathVariable` or `@RequestParam`
+annotations to look for:
 
-- **HTTP methods:** which of `doGet`, `doPost`, `doPut`, `doPatch` and `doDelete` the class overrides (`PageResource` implements all five).
+- **HTTP methods:** which of `doGet`, `doPost`, `doPut`, `doPatch` and `doDelete` the class has (`PageResource` implements all five).
 - **Permission model:** `checkPagePermission( request, response, pageName, action )` enforces a page permission (`view`, `edit`, `delete`, `rename`, ...), sends a 403 and writes an audit row on denial. `hasPagePermission` is a silent yes/no used to build UI affordances. `filterViewable` silently drops pages the caller cannot view from list and search results.
 - **Payloads:** query parameters are read with `request.getParameter`; JSON bodies with `parseJsonBody`, which answers a malformed body with a 400.
 - **Responses:** `sendJson` serializes with Gson; failures go through `sendError`, which writes `{"error": true, "status": <code>, "message": "..."}`. Resources use `RestServletBase.sendError` rather than `response.sendError`, or the container's raw HTML error page leaks through.
 
-Several layers sit in front of the servlet:
+Several layers sit in front of the controller:
 
 - **Who the caller is:** the wiki session (login cookie) or HTTP Basic credentials, which `BasicAuthFilter` turns into a real login on `/api/*` and `/admin/*`. With neither, the caller is anonymous and ACLs apply as for any anonymous reader. The bearer API keys minted at `/admin/apikeys` do not apply here; they belong to the MCP endpoints and `/tools/*`.
 - **`/admin/*`:** `AdminAuthFilter` requires `AllPermission` (the Admin role) or a scoped grant for that admin area, and answers a denial with 403 and `{"error":true,"status":403,"message":"Forbidden"}`. A GET whose `Accept` header includes `text/html` is treated as a browser navigation and served the SPA shell, so send `Accept: application/json` when scripting the admin API.
@@ -106,7 +109,7 @@ Several layers sit in front of the servlet:
 ## Walkthrough
 
 The frontmatter `steps` are the canonical procedure. The order matters:
-WikiServlets first (it tells you whether the endpoint exists at all), then
+container-surface.json first (it tells you whether the endpoint exists at all), then
 the Resource (it tells you the method and permission), then the body
 (it tells you the response shape). Only then write the `curl` or client
 call, and test it as the weakest principal that should succeed and as an

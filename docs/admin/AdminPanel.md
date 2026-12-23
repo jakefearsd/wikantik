@@ -12,10 +12,10 @@ Sign in with an account in the `Admin` group, then go to `/admin`. Accounts that
 decided, and how to grant access to a single area, is in
 [Security.md](Security.md#who-counts-as-an-administrator).
 
-Every screen below calls a servlet under `/admin/*`, all protected by
+Every screen below calls a controller under `/admin/*`, all protected by
 `AdminAuthFilter`. The routes are declared in
-`wikantik-frontend/src/main.jsx`; each servlet is mapped in
-`wikantik-war/src/main/java/com/wikantik/boot/WikiServlets.java`.
+`wikantik-frontend/src/main.jsx`; each controller names its
+URLs itself and is registered in `wikantik-war/src/main/java/com/wikantik/boot/WikiControllers.java`.
 
 ## Overview
 
@@ -170,10 +170,10 @@ open a record, verify the hash chain, and export CSV.
 
 ## Admin endpoints without a screen
 
-These `/admin/*` servlets are registered in `WikiServlets` but have no route in the SPA.
+These `/admin/*` controllers are registered in `WikiControllers` but have no route in the SPA.
 Call them with `curl` as an administrator.
 
-| Endpoint | Servlet | Purpose |
+| Endpoint | Controller | Purpose |
 |---|---|---|
 | `/admin/ontology/*` | `AdminOntologyResource` | `POST /admin/ontology/rebuild`, `GET /admin/ontology/status`; see [OntologyManagement.md](OntologyManagement.md) |
 | `/admin/derived/status`, `/admin/derived/reflow` | `AdminDerivedResource` | derived-page fleet status and reflow; see [DerivedPagesAndIngest.md](DerivedPagesAndIngest.md) |
@@ -187,6 +187,6 @@ Call them with `curl` as an administrator.
 | `/admin/insights/ingest` | `InsightsIngestResource` | search-visibility snapshot upload |
 | `/admin/collab/*` | `AdminCollabResource` | MultiEdit: `GET /admin/collab/drafts` lists collaborative drafts; `DELETE /admin/collab/drafts/{sessionId}` purges one |
 
-In total `WikiServlets` maps 27 `/admin/*` servlets under 33 URL patterns, and every one of
-them is covered on this page. The module and servlet counts for the rest of the system
+In total `WikiControllers` registers 32 `/admin/*` controllers under 39 URL patterns, and every one of
+them is covered on this page. The module and controller counts for the rest of the system
 are in [the architecture overview](../developer/Architecture.md).

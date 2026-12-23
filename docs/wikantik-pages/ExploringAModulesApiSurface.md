@@ -34,8 +34,8 @@ runbook:
     / `*SubsystemFactory` classes that register services with `engine.setManager(Type.class,
     impl)` (ADR-0008)'
   - 'For an endpoint module (`wikantik-rest`, `wikantik-admin-mcp`, `wikantik-knowledge`,
-    `wikantik-tools`, `wikantik-scim`), read `WikiServlets`, `WikiFilters`
-    and `WikiContainer` in `wikantik-war/src/main/java/com/wikantik/boot/` — where servlets,
+    `wikantik-tools`, `wikantik-scim`), read `WikiControllers`, `WikiServlets`, `WikiFilters`
+    and `WikiContainer` in `wikantik-war/src/main/java/com/wikantik/boot/` — where controllers, servlets,
     filters and the `McpServerInitializer` / `KnowledgeMcpInitializer` listeners are
     registered (there is no web.xml). Re-derive counts rather
     than trusting docs: `McpProtocolIT.EXPECTED_TOOLS` for admin MCP tools, the `new

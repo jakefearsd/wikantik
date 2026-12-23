@@ -9,7 +9,9 @@ This page is for developers who write or run Wikantik tests. It describes how th
 
 ## Check what the container registers
 
-`ContainerSurfaceTest` in `wikantik-war` starts the embedded server without the wiki engine and compares its servlets, filters (in order), url-patterns, async flags, init parameters, listeners, error pages and session settings with `wikantik-war/src/main/surface/container-surface.json`. Edit the inventory in the same commit as `WikiServlets` or `WikiFilters`. `ApiReferenceDriftTest` reads the same inventory.
+`ContainerSurfaceTest` in `wikantik-war` starts the embedded server without the wiki engine and compares its servlets, controllers, filters (in order), url-patterns, async flags, init parameters, listeners, error pages and session settings with `wikantik-war/src/main/surface/container-surface.json`. Edit the inventory in the same commit as a controller's URLs, `WikiControllers`, `WikiServlets` or `WikiFilters`. `ApiReferenceDriftTest` reads the same inventory.
+
+`HttpContractTest` in `wikantik-war` (without the engine) and `HttpContractIT` in `wikantik-it-test-rest` (the whole wiki) send every method to every URL in that inventory, also with a sub-path, a trailing slash, a `;` parameter and encoded characters, and compare status and headers, and the body (in the whole wiki only that of a refusal), with a checked-in `http-contract.txt`. A new endpoint adds lines to it; a changed line is a changed answer. `ControllerParityTest` compares a controller with a plain servlet that does the same.
 
 To show that a container change is invisible to clients, run two test copies on this machine and compare their answers with `bin/surface-compare.py BASE_A BASE_B` (see `--help`). It writes to both copies and refuses any host but localhost.
 

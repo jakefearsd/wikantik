@@ -31,7 +31,8 @@ class ProseTextTest {
     void markup_mentioned_in_prose_is_escaped() {
         assertEquals( "pages\\[\\{canonical_id, title}]", ProseText.escape( "pages[{canonical_id, title}]" ) );
         assertEquals( "transclusion (!\\[[Name]])", ProseText.escape( "transclusion (![[Name]])" ) );
-        assertEquals( "token @\\[Name](user:\\<id>).", ProseText.escape( "token @[Name](user:<id>)." ) );
+        assertEquals( "token @[Name]\\(user:\\<id>).", ProseText.escape( "token @[Name](user:<id>)." ) );
+        assertEquals( "[see [x]]\\(there)", ProseText.escape( "[see [x]](there)" ) );
         assertEquals( "'# \\<title>' then", ProseText.escape( "'# <title>' then" ) );
         assertEquals( "ends \\</title> and \\<!-- x -->", ProseText.escape( "ends </title> and <!-- x -->" ) );
         assertEquals( "GET /pages/\\{name}", ProseText.escape( "GET /pages/{name}" ) );

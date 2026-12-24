@@ -3175,7 +3175,7 @@ Lists a page's anchored reader comment threads with their comments.
 | `threads[].comments[].author` | string | Display name of the author. |
 | `threads[].comments[].authorId` | string | Opaque user id; compare with /api/auth/user userId to spot your own comments. Absent for agent comments. |
 | `threads[].comments[].viaAgent` | boolean | True when posted through an agent credential. |
-| `threads[].comments[].body` | string | Comment text (Markdown with @\[Name](user:\<id>) mention tokens). |
+| `threads[].comments[].body` | string | Comment text (Markdown with @[Name]\(user:\<id>) mention tokens). |
 | `threads[].comments[].createdAt` | string | ISO-8601 time. |
 | `threads[].comments[].editedAt` | string | ISO-8601 time; absent when never edited. |
 | `threads[].agentAvailable` | boolean | Whether an agent may act on the thread. |
@@ -3235,7 +3235,7 @@ Starts a new comment thread anchored to a passage of the page, with its first co
 |---|---|---|---|---|
 | `page` | query | yes |  | Page name (a query parameter even though the request has a JSON body). |
 | `exact` | body | yes |  | The selected passage text the thread is anchored to. |
-| `text` | body | yes |  | The first comment, Markdown; may contain @\[Name](user:\<id>) mentions. |
+| `text` | body | yes |  | The first comment, Markdown; may contain @[Name]\(user:\<id>) mentions. |
 | `prefix` | body | no |  | Text just before the selection, to disambiguate repeated passages. |
 | `suffix` | body | no |  | Text just after the selection. |
 | `agentAvailable` | body | no | `true` | Whether an agent may respond to the thread. Must be a JSON boolean. |
@@ -3264,7 +3264,7 @@ Starts a new comment thread anchored to a passage of the page, with its first co
 | `comments[].author` | string | Display name of the author. |
 | `comments[].authorId` | string | Opaque user id; compare with /api/auth/user userId to spot your own comments. Absent for agent comments. |
 | `comments[].viaAgent` | boolean | True when posted through an agent credential. |
-| `comments[].body` | string | Comment text (Markdown with @\[Name](user:\<id>) mention tokens). |
+| `comments[].body` | string | Comment text (Markdown with @[Name]\(user:\<id>) mention tokens). |
 | `comments[].createdAt` | string | ISO-8601 time. |
 | `comments[].editedAt` | string | ISO-8601 time; absent when never edited. |
 
@@ -3300,7 +3300,7 @@ Adds a reply to a thread.
 | `author` | string | Display name of the author. |
 | `authorId` | string | Opaque user id; compare with /api/auth/user userId to spot your own comments. Absent for agent comments. |
 | `viaAgent` | boolean | True when posted through an agent credential. |
-| `body` | string | Comment text (Markdown with @\[Name](user:\<id>) mention tokens). |
+| `body` | string | Comment text (Markdown with @[Name]\(user:\<id>) mention tokens). |
 | `createdAt` | string | ISO-8601 time. |
 | `editedAt` | string | ISO-8601 time; absent when never edited. |
 
@@ -3393,7 +3393,7 @@ Edits the text of a comment. Only the comment's author may do this.
 | `author` | string | Display name of the author. |
 | `authorId` | string | Opaque user id; compare with /api/auth/user userId to spot your own comments. Absent for agent comments. |
 | `viaAgent` | boolean | True when posted through an agent credential. |
-| `body` | string | Comment text (Markdown with @\[Name](user:\<id>) mention tokens). |
+| `body` | string | Comment text (Markdown with @[Name]\(user:\<id>) mention tokens). |
 | `createdAt` | string | ISO-8601 time. |
 | `editedAt` | string | ISO-8601 time; absent when never edited. |
 
@@ -3650,7 +3650,7 @@ Typeahead directory for the @-mention picker: signed-in members whose display na
 | Field | Type | Description |
 |---|---|---|
 | `users` | object[] | Matching members. |
-| `users[].id` | string | Opaque user id; put it in the mention token @\[Name](user:\<id>). |
+| `users[].id` | string | Opaque user id; put it in the mention token @[Name]\(user:\<id>). |
 | `users[].displayName` | string | Public display name. |
 
 **Errors**

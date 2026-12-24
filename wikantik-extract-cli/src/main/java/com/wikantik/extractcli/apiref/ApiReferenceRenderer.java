@@ -18,6 +18,7 @@
  */
 package com.wikantik.extractcli.apiref;
 
+import com.wikantik.extractcli.ProseText;
 import com.wikantik.extractcli.apiref.CatalogueModel.Area;
 import com.wikantik.extractcli.apiref.CatalogueModel.Endpoint;
 import com.wikantik.extractcli.apiref.CatalogueModel.ErrorRow;
@@ -180,7 +181,7 @@ public final class ApiReferenceRenderer {
             for ( final Endpoint e : area.endpoints() ) {
                 out.append( "| " ).append( e.method() ).append( " | [`" ).append( cell( e.path() ) ).append( "`](#" )
                         .append( anchors.get( e.key() ) ).append( ") | " ).append( e.auth() ).append( " | " )
-                        .append( cell( e.summary() ) ).append( " |\n" );
+                        .append( proseCell( e.summary() ) ).append( " |\n" );
             }
         }
         out.append( '\n' );
@@ -190,7 +191,7 @@ public final class ApiReferenceRenderer {
 
     private static void areaSection( final StringBuilder out, final Area area ) {
         out.append( "## " ).append( area.area() ).append( "\n\n" );
-        out.append( area.intro().strip() ).append( "\n\n" );
+        out.append( ProseText.escape( area.intro().strip() ) ).append( "\n\n" );
         for ( final Endpoint e : area.endpoints() ) {
             endpointSection( out, e );
         }
@@ -198,10 +199,10 @@ public final class ApiReferenceRenderer {
 
     private static void endpointSection( final StringBuilder out, final Endpoint e ) {
         out.append( "### `" ).append( e.key() ).append( "`\n\n" );
-        out.append( e.summary().strip() ).append( "\n\n" );
+        out.append( ProseText.escape( e.summary().strip() ) ).append( "\n\n" );
         out.append( "**Auth:** `" ).append( e.auth() ).append( '`' );
         if ( !e.authNote().isBlank() ) {
-            out.append( " (" ).append( e.authNote().strip() ).append( ')' );
+            out.append( " (" ).append( ProseText.escape( e.authNote().strip() ) ).append( ')' );
         }
         out.append( ". **Rate tier:** `" ).append( e.rateTier() ).append( "`. **Served by:** `" ).append( e.source() )
                 .append( "`, mapped at `" ).append( e.pattern() ).append( "`.\n\n" );
@@ -222,7 +223,7 @@ public final class ApiReferenceRenderer {
             out.append( "| `" ).append( cell( p.name() ) ).append( "` | " ).append( p.in() ).append( " | " )
                     .append( p.required() ? "yes" : "no" ).append( " | " )
                     .append( p.defaultValue().isEmpty() ? "" : "`" + cell( p.defaultValue() ) + "`" ).append( " | " )
-                    .append( cell( p.description() ) ).append( " |\n" );
+                    .append( proseCell( p.description() ) ).append( " |\n" );
         }
         out.append( '\n' );
     }
@@ -235,8 +236,8 @@ public final class ApiReferenceRenderer {
         }
         out.append( "| Field | Type | Description |\n|---|---|---|\n" );
         for ( final ResponseField f : fields ) {
-            out.append( "| `" ).append( cell( f.field() ) ).append( "` | " ).append( cell( f.type() ) ).append( " | " )
-                    .append( cell( f.description() ) ).append( " |\n" );
+            out.append( "| `" ).append( cell( f.field() ) ).append( "` | " ).append( proseCell( f.type() ) ).append( " | " )
+                    .append( proseCell( f.description() ) ).append( " |\n" );
         }
         out.append( '\n' );
     }
@@ -249,7 +250,7 @@ public final class ApiReferenceRenderer {
         }
         out.append( "| Status | When |\n|---|---|\n" );
         for ( final ErrorRow r : errors ) {
-            out.append( "| " ).append( r.status() ).append( " | " ).append( cell( r.when() ) ).append( " |\n" );
+            out.append( "| " ).append( r.status() ).append( " | " ).append( proseCell( r.when() ) ).append( " |\n" );
         }
         out.append( '\n' );
     }
@@ -280,6 +281,11 @@ public final class ApiReferenceRenderer {
             longest = Math.max( longest, run );
         }
         return longest;
+    }
+
+    /** A description in a table cell; names and defaults, shown as code, go through {@link #cell} alone. */
+    private static String proseCell( final String text ) {
+        return cell( ProseText.escape( text ) );
     }
 
     /** Makes text safe inside one table cell: no newline, pipes escaped. */

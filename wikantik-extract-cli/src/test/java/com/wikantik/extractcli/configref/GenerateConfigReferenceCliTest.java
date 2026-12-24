@@ -109,7 +109,7 @@ class GenerateConfigReferenceCliTest {
         final String md = new GenerateConfigReferenceCli().render( sources(), "ConfigurationReference.md.mustache" );
         assertTrue( md.contains( "## Ontology" ) );
         assertTrue( md.contains( "| `wikantik.ontology.enabled` | `boolean` | `true` | `wikantik_ontology_enabled` | Master switch for the ontology layer. |" ), md );
-        assertTrue( md.contains( "| `wikantik.ontology.tdb2.dir` | `path` | *(blank: <workDir>/ontology-tdb2)* |" ), md );
+        assertTrue( md.contains( "| `wikantik.ontology.tdb2.dir` | `path` | *(blank: \\<workDir>/ontology-tdb2)* |" ), md );
         assertTrue( md.contains( "## MCP access" ) );
         assertTrue( md.contains( "`mcp.access.allowUnrestricted`" ) );
     }

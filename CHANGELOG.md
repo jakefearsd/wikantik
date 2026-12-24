@@ -6,6 +6,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Fixed: the generated HTTP API and configuration reference pages showed only part of their text (40 of 94 endpoints, 10 of 50 headings), because a description that mentions an HTML tag or wiki syntax was read as such. It also logged a warning for a plugin `canonical_id` on every view.
+- Changed: three log warnings that asked for no action are gone: a long table row split for search, the evaluation thresholds when no evaluation is scheduled, and MCP tools reported as missing from the instructions although they are described there.
+- Fixed: when two mails were sent at the same moment right after a start, one could fail for want of a sender address. This needed a mail session from JNDI without a sender of its own.
+- Fixed: a saved page listing that is valid JSON but incomplete stopped a standby's catch-up; it now starts from the boot listing with a warning, as for any unreadable file.
+
 ## [2.11.0] - 2026-12-24
 
 - Changed for developers: the engine's services are Spring beans, so a class that Spring creates can take `Engine`, `PageManager` and others in its constructor. `getManager` and `setManager` work as before (ADR-0013).

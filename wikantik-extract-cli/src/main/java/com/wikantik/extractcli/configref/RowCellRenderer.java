@@ -18,6 +18,7 @@
  */
 package com.wikantik.extractcli.configref;
 
+import com.wikantik.extractcli.ProseText;
 import com.wikantik.util.config.ConfigReference;
 
 /**
@@ -46,7 +47,7 @@ final class RowCellRenderer {
             return "*(blank)*";
         }
         if ( e.blankMeans() != null && !e.blankMeans().isBlank() ) {
-            return "*(blank: " + e.blankMeans() + ")*";
+            return "*(blank: " + ProseText.escape( e.blankMeans() ) + ")*";
         }
         return "*(blank)*";
     }

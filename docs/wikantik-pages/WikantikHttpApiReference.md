@@ -83,7 +83,7 @@ The usual error body:
 | GET | [`/api/pages/{name}`](#get-apipagesname) | anonymous | Reads one page: its body, parsed frontmatter, version, content hash and the caller's permissions, optionally with rendered HTML. |
 | GET | [`/api/pages/{name}/similar`](#get-apipagesnamesimilar) | anonymous | Lists pages whose chunk-embedding centroid is closest to this page's. |
 | GET | [`/api/pages/{name}/preview`](#get-apipagesnamepreview) | anonymous | Returns link-preview card data for a page: title, type, cluster, summary and a short excerpt. |
-| GET | [`/api/pages/{name}/embed`](#get-apipagesnameembed) | anonymous | Returns the rendered HTML body of a page for transclusion (![[Name]]), optionally one section. |
+| GET | [`/api/pages/{name}/embed`](#get-apipagesnameembed) | anonymous | Returns the rendered HTML body of a page for transclusion (!\[[Name]]), optionally one section. |
 | GET | [`/api/pages/{name}/blocks`](#get-apipagesnameblocks) | anonymous | Lists the addressable blocks of a page (paragraphs, quotes, list items and so on) for the ^id block-link picker. |
 | PUT | [`/api/pages/{name}`](#put-apipagesname) | session | Creates a page or replaces its text, optionally setting frontmatter and guarding against concurrent edits. |
 | PATCH | [`/api/pages/{name}`](#patch-apipagesname) | session | Updates only the frontmatter of an existing page, leaving the body untouched. |
@@ -478,7 +478,7 @@ Lists the pages currently selected as Featured, from the curated entries and the
 
 | Status | When |
 |---|---|
-| 304 | If-None-Match equals the current ETag. The ETag is weak, written W/"f-<fingerprint>", and does not depend on max. |
+| 304 | If-None-Match equals the current ETag. The ETag is weak, written W/"f-\<fingerprint>", and does not depend on max. |
 
 Example request:
 
@@ -786,7 +786,7 @@ Example response:
 
 Lists recently changed articles with title, excerpt and change note, for feeds and widgets.
 
-**Auth:** `anonymous` (only pages an anonymous visitor may view are listed, whoever calls; the response allows any origin (CORS *) and is cacheable for 60 seconds). **Rate tier:** `standard`. **Served by:** `RecentArticlesServlet`, mapped at `/api/recent-articles`.
+**Auth:** `anonymous` (only pages an anonymous visitor may view are listed, whoever calls; the response allows any origin (CORS \*) and is cacheable for 60 seconds). **Rate tier:** `standard`. **Served by:** `RecentArticlesServlet`, mapped at `/api/recent-articles`.
 
 **Parameters**
 
@@ -796,7 +796,7 @@ Lists recently changed articles with title, excerpt and change note, for feeds a
 | `since` | query | no | `30` | Look-back window in days, a positive integer, at most 3650. sinceDays is accepted as an alias and wins when both are given. |
 | `excerpt` | query | no | `true` | false leaves out the excerpt field. |
 | `excerptLength` | query | no | `200` | Excerpt length in characters, a positive integer, capped at 2000. |
-| `include` | query | no |  | Java regular expression that the whole page name must match (so Mcp.* and not Mcp). An invalid expression is ignored. |
+| `include` | query | no |  | Java regular expression that the whole page name must match (so Mcp.\* and not Mcp). An invalid expression is ignored. |
 | `exclude` | query | no |  | Java regular expression; pages whose whole name matches are left out. An invalid expression is ignored. The server also applies wikantik.recentArticles.excludePatterns. |
 
 **Response fields**
@@ -811,7 +811,7 @@ Lists recently changed articles with title, excerpt and change note, for feeds a
 | `articles[].excerpt` | string | Plain-text excerpt; absent when excerpt=false. |
 | `articles[].changeNote` | string | The change note of the last save; absent when there is none. |
 | `articles[].version` | integer | Page version. |
-| `articles[].url` | string | Site-relative page URL, /wiki/<name>. |
+| `articles[].url` | string | Site-relative page URL, /wiki/\<name>. |
 | `articles[].size` | integer | Page size in bytes; -1 when the page provider does not know it (the value seen on the default provider). |
 | `returned` | integer | Number of entries in articles. |
 | `query` | object | The settings applied, after defaults and caps. |
@@ -1013,10 +1013,10 @@ Reads one page: its body, parsed frontmatter, version, content hash and the call
 | Field | Type | Description |
 |---|---|---|
 | `name` | string | Page name. |
-| `content` | string | Page body without the frontmatter block. Callers without edit permission get it without access-rule directives and %% comments %%. |
+| `content` | string | Page body without the frontmatter block. Callers without edit permission get it without access-rule directives and %\% comments %\%. |
 | `contentHtml` | string | Rendered HTML. Present only with render=true; null when rendering failed. |
 | `metadata` | object | Parsed frontmatter as a JSON object (tags, title, cluster, type, canonical_id, summary and any custom fields). Authors and verifiers are shown as display names unless the caller can edit the page. |
-| `resolved` | object | Present when the summary is a string: {summary} with live-value tokens expanded; metadata keeps the raw text. |
+| `resolved` | object | Present when the summary is a string: \{summary} with live-value tokens expanded; metadata keeps the raw text. |
 | `version` | integer | Version number of the content returned (at least 1). |
 | `author` | string | Display name of that version's author. |
 | `lastModified` | string | ISO-8601 UTC timestamp of that version. |
@@ -1190,7 +1190,7 @@ Example response:
 
 ### `GET /api/pages/{name}/embed`
 
-Returns the rendered HTML body of a page for transclusion (![[Name]]), optionally one section.
+Returns the rendered HTML body of a page for transclusion (!\[[Name]]), optionally one section.
 
 **Auth:** `anonymous` (Requires view permission only when the name resolves to an existing page; an unresolvable name answers 200 with missing=true.). **Rate tier:** `standard`. **Served by:** `PagePreviewHandler`, mapped at `/api/pages/*`.
 
@@ -1321,7 +1321,7 @@ Creates a page or replaces its text, optionally setting frontmatter and guarding
 | `success` | boolean | true. |
 | `name` | string | Page name. |
 | `version` | integer | Version number the save created. |
-| `warnings` | array | Non-blocking frontmatter or content findings, each {field, severity, code, message, suggestion}; includes a post_save_failed warning when the page was stored but follow-up processing failed. |
+| `warnings` | array | Non-blocking frontmatter or content findings, each \{field, severity, code, message, suggestion}; includes a post_save_failed warning when the page was stored but follow-up processing failed. |
 | `mathWarnings` | array | Non-blocking math-formatting findings. |
 
 **Errors**
@@ -1332,7 +1332,7 @@ Creates a page or replaces its text, optionally setting frontmatter and guarding
 | 403 | the caller lacks the named permission on the page (anonymous callers get 403 too, not 401) |
 | 409 | expectedVersion or expectedContentHash no longer matches the stored page |
 | 413 | content exceeds the maximum page size |
-| 422 | the save was refused: error body {error: frontmatter_validation_failed \| math_validation_failed \| access_rule_shape, violations: [...]} (access_rule_shape also has total); nothing was written |
+| 422 | the save was refused: error body \{error: frontmatter_validation_failed \| math_validation_failed \| access_rule_shape, violations: [...]} (access_rule_shape also has total); nothing was written |
 | 500 | the save failed; see the server log |
 | 503 | this node is not the active writer in a blue/green pair; the body is {"error":"not-active-writer","role":...} with Retry-After: 5, so retry |
 
@@ -1463,7 +1463,7 @@ Gives one block of a page a ^id so it can be linked, saving a new page version.
 | 400 | version or index is missing, or the body is not a JSON object |
 | 403 | the caller lacks the named permission on the page (anonymous callers get 403 too, not 401) |
 | 404 | the page does not exist or the caller may not view it |
-| 409 | the block could not be given an id; body {reason: stale \| block-not-located \| derived} |
+| 409 | the block could not be given an id; body \{reason: stale \| block-not-located \| derived} |
 | 422 | the resulting page failed validation; same body shapes as PUT |
 | 500 | could not add a block id |
 
@@ -1488,10 +1488,10 @@ Computes block ids for unsaved editor text without saving anything: lists its bl
 
 | Field | Type | Description |
 |---|---|---|
-| `blocks` | array | Without offset: matching blocks, each {index, id, kind, text, from, to} (from and to are character positions in text). |
+| `blocks` | array | Without offset: matching blocks, each \{index, id, kind, text, from, to} (from and to are character positions in text). |
 | `id` | string | With offset: the block's id, existing or newly minted. |
-| `change` | object | With offset: null when the block already has the id, else {from, to, insert}, the single edit that adds it. |
-| `block` | object | With offset: {index, from, to} of the located block. |
+| `change` | object | With offset: null when the block already has the id, else \{from, to, insert}, the single edit that adds it. |
+| `block` | object | With offset: \{index, from, to} of the located block. |
 
 **Errors**
 
@@ -1500,7 +1500,7 @@ Computes block ids for unsaved editor text without saving anything: lists its bl
 | 400 | text is missing or metadata is not an object |
 | 403 | the caller lacks the named permission on the page (anonymous callers get 403 too, not 401) |
 | 404 | the page is hidden from the caller, or does not exist and the caller cannot create it |
-| 409 | with offset: body {reason: no-block \| refused} |
+| 409 | with offset: body \{reason: no-block \| refused} |
 | 413 | the draft body or text exceeds the page size limit |
 
 ### `GET /api/pages/by-id/{canonicalId}`
@@ -1595,18 +1595,18 @@ Returns a compact agent-oriented projection of a page: summary, key facts, headi
 | `data.verified_by` | string | Display name of the verifier; omitted when never verified. |
 | `data.updated` | string | ISO-8601 instant of the last update; omitted when unknown. |
 | `data.summary` | string | Page summary; omitted when none. |
-| `data.key_facts` | array | Extracted facts, each {text, source}; source omitted when unknown. |
-| `data.headings_outline` | array | Headings in order, each {level, text}. |
-| `data.recent_changes` | array | Recent versions, each {version, at, author, summary}; at, author and summary omitted when unknown. |
-| `data.mcp_tool_hints` | array | Suggested follow-up tools, each {tool, when}. |
+| `data.key_facts` | array | Extracted facts, each \{text, source}; source omitted when unknown. |
+| `data.headings_outline` | array | Headings in order, each \{level, text}. |
+| `data.recent_changes` | array | Recent versions, each \{version, at, author, summary}; at, author and summary omitted when unknown. |
+| `data.mcp_tool_hints` | array | Suggested follow-up tools, each \{tool, when}. |
 | `data.runbook` | object | Runbook block for runbook pages; null otherwise. |
-| `data.agent_hints` | object | {prefer_tools[], prefer_pages[{canonical_id, title, role}]}, or null. |
+| `data.agent_hints` | object | \{prefer_tools[], prefer_pages\[\{canonical_id, title, role}]}, or null. |
 | `data.summary_synthesized` | boolean | true when the summary was generated (for example for a hub) rather than written. |
-| `data.full_body_url` | string | Path to read the whole page (GET /api/pages/{name}). |
-| `data.raw_markdown_url` | string | Path to the raw markdown form (/wiki/{name}?format=md). |
+| `data.full_body_url` | string | Path to read the whole page (GET /api/pages/\{name}). |
+| `data.raw_markdown_url` | string | Path to the raw markdown form (/wiki/\{name}?format=md). |
 | `data.degraded` | boolean | true when part of the projection could not be built. |
 | `data.missing_fields` | array | Names of fields that could not be filled (strings). |
-| `data.stale_citations` | array | Citations whose target changed, each {targetCanonicalId, targetHeadingPath, spanText, claimText, status, pinnedTargetVersion}; spanText, claimText and pinnedTargetVersion omitted when unknown. |
+| `data.stale_citations` | array | Citations whose target changed, each \{targetCanonicalId, targetHeadingPath, spanText, claimText, status, pinnedTargetVersion}; spanText, claimText and pinnedTargetVersion omitted when unknown. |
 | `data.draft_active` | boolean | true while someone has a live editing session or unpublished draft on the page. |
 
 **Errors**
@@ -1763,7 +1763,7 @@ Example response:
 
 Compares two versions of a page, as lists of added and removed lines or as an HTML diff table.
 
-**Auth:** `anonymous` (Requires view permission on the page. Access-rule directives and %% comments %% appear in the diff only for callers who can edit the page.). **Rate tier:** `standard`. **Served by:** `DiffResource`, mapped at `/api/diff/*`.
+**Auth:** `anonymous` (Requires view permission on the page. Access-rule directives and %\% comments %\% appear in the diff only for callers who can edit the page.). **Rate tier:** `standard`. **Served by:** `DiffResource`, mapped at `/api/diff/*`.
 
 **Parameters**
 
@@ -2006,7 +2006,7 @@ Example response:
 
 Lists all clusters with their hub page, viewable article count and last update.
 
-**Auth:** `anonymous` (Requires no login; every listing is limited to pages the caller may view. Responses use the envelope {"data": {...}}. A cluster with no viewable member is not listed.). **Rate tier:** `standard`. **Served by:** `StructureResource`, mapped at `/api/structure/*`.
+**Auth:** `anonymous` (Requires no login; every listing is limited to pages the caller may view. Responses use the envelope {"data": \{...}}. A cluster with no viewable member is not listed.). **Rate tier:** `standard`. **Served by:** `StructureResource`, mapped at `/api/structure/*`.
 
 **Parameters**
 
@@ -2079,7 +2079,7 @@ Example response:
 
 Returns one cluster: its hub, every viewable article and the tag distribution.
 
-**Auth:** `anonymous` (Requires no login; every listing is limited to pages the caller may view. Responses use the envelope {"data": {...}}. A cluster with no viewable member answers 404. Sub-cluster names contain a slash (generative-ai/ai-infrastructure) and go in the path as written.). **Rate tier:** `standard`. **Served by:** `StructureResource`, mapped at `/api/structure/*`.
+**Auth:** `anonymous` (Requires no login; every listing is limited to pages the caller may view. Responses use the envelope {"data": \{...}}. A cluster with no viewable member answers 404. Sub-cluster names contain a slash (generative-ai/ai-infrastructure) and go in the path as written.). **Rate tier:** `standard`. **Served by:** `StructureResource`, mapped at `/api/structure/*`.
 
 **Parameters**
 
@@ -2167,7 +2167,7 @@ Example response:
 
 Lists tags with the number of viewable pages carrying each, and a few top pages per tag.
 
-**Auth:** `anonymous` (Requires no login; every listing is limited to pages the caller may view. Responses use the envelope {"data": {...}}.). **Rate tier:** `standard`. **Served by:** `StructureResource`, mapped at `/api/structure/*`.
+**Auth:** `anonymous` (Requires no login; every listing is limited to pages the caller may view. Responses use the envelope {"data": \{...}}.). **Rate tier:** `standard`. **Served by:** `StructureResource`, mapped at `/api/structure/*`.
 
 **Parameters**
 
@@ -2227,7 +2227,7 @@ Example response:
 
 Lists page descriptors filtered by type, cluster, tags and update time, in canonical_id order with cursor paging.
 
-**Auth:** `anonymous` (Requires no login; every listing is limited to pages the caller may view. Responses use the envelope {"data": {...}}.). **Rate tier:** `standard`. **Served by:** `StructureResource`, mapped at `/api/structure/*`.
+**Auth:** `anonymous` (Requires no login; every listing is limited to pages the caller may view. Responses use the envelope {"data": \{...}}.). **Rate tier:** `standard`. **Served by:** `StructureResource`, mapped at `/api/structure/*`.
 
 **Parameters**
 
@@ -2304,7 +2304,7 @@ Example response:
 
 Returns a descriptor for every viewable page, ordered by page name.
 
-**Auth:** `anonymous` (Requires no login; every listing is limited to pages the caller may view. Responses use the envelope {"data": {...}}. Unpaged and large on a full wiki.). **Rate tier:** `standard`. **Served by:** `StructureResource`, mapped at `/api/structure/*`.
+**Auth:** `anonymous` (Requires no login; every listing is limited to pages the caller may view. Responses use the envelope {"data": \{...}}. Unpaged and large on a full wiki.). **Rate tier:** `standard`. **Served by:** `StructureResource`, mapped at `/api/structure/*`.
 
 **Parameters**
 
@@ -2387,7 +2387,7 @@ Downloads an Obsidian-vault zip of the selected pages and their attachments.
 
 | Field | Type | Description |
 |---|---|---|
-| `(body)` | binary | application/zip attachment named wikantik-export-<timestamp>.zip, Cache-Control: no-store. |
+| `(body)` | binary | application/zip attachment named wikantik-export-\<timestamp>.zip, Cache-Control: no-store. |
 
 **Errors**
 
@@ -2465,7 +2465,7 @@ None.
 
 Serves a page as plain markdown for agents and crawlers: a title heading plus the body with wikilinks rewritten to absolute URLs.
 
-**Auth:** `anonymous` (Not under /api. Served by the servlet filter WikiPageFormatFilter, mapped to /wiki/*; any other format value (or none) falls through to the web app. Requires view permission, and a page that is hidden answers the same 404 as a missing one. The response carries X-Robots-Tag: noindex and a Link rel=canonical header to the HTML page. The /wiki/* path is not under the API rate limiter.). **Rate tier:** `none`. **Served by:** `WikiPageFormatFilter`, mapped at `/wiki/*`.
+**Auth:** `anonymous` (Not under /api. Served by the servlet filter WikiPageFormatFilter, mapped to /wiki/\*; any other format value (or none) falls through to the web app. Requires view permission, and a page that is hidden answers the same 404 as a missing one. The response carries X-Robots-Tag: noindex and a Link rel=canonical header to the HTML page. The /wiki/\* path is not under the API rate limiter.). **Rate tier:** `none`. **Served by:** `WikiPageFormatFilter`, mapped at `/wiki/*`.
 
 **Parameters**
 
@@ -2478,7 +2478,7 @@ Serves a page as plain markdown for agents and crawlers: a title heading plus th
 
 | Field | Type | Description |
 |---|---|---|
-| `(body)` | text/markdown | UTF-8 markdown: '# <title>' then the body without frontmatter, the duplicate leading H1 dropped, [[wikilinks]] and internal links turned into absolute URLs, live-value tokens expanded. |
+| `(body)` | text/markdown | UTF-8 markdown: '# \<title>' then the body without frontmatter, the duplicate leading H1 dropped, \[[wikilinks]] and internal links turned into absolute URLs, live-value tokens expanded. |
 
 **Errors**
 
@@ -2506,7 +2506,7 @@ Wikantik's default search path fuses Lucene BM25 with ...
 
 Serves a page as a small JSON document (slug, title, content, summary, tags, dates) for agents and crawlers.
 
-**Auth:** `anonymous` (Same filter, permission rule, headers and 404 behaviour as ?format=md. Unlike /api/pages/{name} it returns no version, hash or permissions.). **Rate tier:** `none`. **Served by:** `WikiPageFormatFilter`, mapped at `/wiki/*`.
+**Auth:** `anonymous` (Same filter, permission rule, headers and 404 behaviour as ?format=md. Unlike /api/pages/\{name} it returns no version, hash or permissions.). **Rate tier:** `none`. **Served by:** `WikiPageFormatFilter`, mapped at `/wiki/*`.
 
 **Parameters**
 
@@ -2756,7 +2756,7 @@ Deletes the signed-in user's own account (self-service). Revokes the user's API 
 
 Signs in with a login name and password. On success the response sets the session cookie (and, when cookie authentication is enabled, a signed remember-me cookie) that later calls reuse.
 
-**Auth:** `anonymous` (No prior session needed. Automation can instead send HTTP Basic credentials on any /api/* call.). **Rate tier:** `standard`. **Served by:** `AuthResource`, mapped at `/api/auth/*`.
+**Auth:** `anonymous` (No prior session needed. Automation can instead send HTTP Basic credentials on any /api/\* call.). **Rate tier:** `standard`. **Served by:** `AuthResource`, mapped at `/api/auth/*`.
 
 **Parameters**
 
@@ -2771,7 +2771,7 @@ Signs in with a login name and password. On success the response sets the sessio
 |---|---|---|
 | `success` | boolean | True when signed in. |
 | `username` | string | The username exactly as submitted. |
-| `mustChangePassword` | boolean | True when the account must change its password; every endpoint except /api/auth/* answers 403 until it does. |
+| `mustChangePassword` | boolean | True when the account must change its password; every endpoint except /api/auth/\* answers 403 until it does. |
 
 **Errors**
 
@@ -2879,7 +2879,7 @@ Creates an API key bound to the caller's own account. The plaintext token is in 
 | `legacyScope` | boolean | True when the key still carries the pre-2.4.54 'mcp' scope name. |
 | `createdAt` | string | ISO-8601 creation time. |
 | `lastUsedAt` | string | ISO-8601 time of last use; absent when never used. |
-| `token` | string | The bearer token. Shown only in this response; send it as 'Authorization: Bearer <token>'. |
+| `token` | string | The bearer token. Shown only in this response; send it as 'Authorization: Bearer \<token>'. |
 
 **Errors**
 
@@ -3045,7 +3045,7 @@ Uploads a file as an attachment of the page (a new version when the name already
 |---|---|---|---|---|
 | `page` | path | yes |  | Page name; the whole path is the page name for uploads. |
 | `file` | body | yes |  | The file, as a multipart/form-data part named 'file'. The request must be multipart/form-data, not JSON. |
-| `name` | body | no | `the uploaded file's own name` | Optional multipart form field: store under this name. Allowed characters a-zA-Z0-9._- , at most 40 characters, exactly one period, and the same extension as the uploaded file. |
+| `name` | body | no | `the uploaded file's own name` | Optional multipart form field: store under this name. Allowed characters a-zA-Z0-9.\_- , at most 40 characters, exactly one period, and the same extension as the uploaded file. |
 
 **Response fields**
 
@@ -3175,7 +3175,7 @@ Lists a page's anchored reader comment threads with their comments.
 | `threads[].comments[].author` | string | Display name of the author. |
 | `threads[].comments[].authorId` | string | Opaque user id; compare with /api/auth/user userId to spot your own comments. Absent for agent comments. |
 | `threads[].comments[].viaAgent` | boolean | True when posted through an agent credential. |
-| `threads[].comments[].body` | string | Comment text (Markdown with @[Name](user:<id>) mention tokens). |
+| `threads[].comments[].body` | string | Comment text (Markdown with @\[Name](user:\<id>) mention tokens). |
 | `threads[].comments[].createdAt` | string | ISO-8601 time. |
 | `threads[].comments[].editedAt` | string | ISO-8601 time; absent when never edited. |
 | `threads[].agentAvailable` | boolean | Whether an agent may act on the thread. |
@@ -3235,7 +3235,7 @@ Starts a new comment thread anchored to a passage of the page, with its first co
 |---|---|---|---|---|
 | `page` | query | yes |  | Page name (a query parameter even though the request has a JSON body). |
 | `exact` | body | yes |  | The selected passage text the thread is anchored to. |
-| `text` | body | yes |  | The first comment, Markdown; may contain @[Name](user:<id>) mentions. |
+| `text` | body | yes |  | The first comment, Markdown; may contain @\[Name](user:\<id>) mentions. |
 | `prefix` | body | no |  | Text just before the selection, to disambiguate repeated passages. |
 | `suffix` | body | no |  | Text just after the selection. |
 | `agentAvailable` | body | no | `true` | Whether an agent may respond to the thread. Must be a JSON boolean. |
@@ -3264,7 +3264,7 @@ Starts a new comment thread anchored to a passage of the page, with its first co
 | `comments[].author` | string | Display name of the author. |
 | `comments[].authorId` | string | Opaque user id; compare with /api/auth/user userId to spot your own comments. Absent for agent comments. |
 | `comments[].viaAgent` | boolean | True when posted through an agent credential. |
-| `comments[].body` | string | Comment text (Markdown with @[Name](user:<id>) mention tokens). |
+| `comments[].body` | string | Comment text (Markdown with @\[Name](user:\<id>) mention tokens). |
 | `comments[].createdAt` | string | ISO-8601 time. |
 | `comments[].editedAt` | string | ISO-8601 time; absent when never edited. |
 
@@ -3300,7 +3300,7 @@ Adds a reply to a thread.
 | `author` | string | Display name of the author. |
 | `authorId` | string | Opaque user id; compare with /api/auth/user userId to spot your own comments. Absent for agent comments. |
 | `viaAgent` | boolean | True when posted through an agent credential. |
-| `body` | string | Comment text (Markdown with @[Name](user:<id>) mention tokens). |
+| `body` | string | Comment text (Markdown with @\[Name](user:\<id>) mention tokens). |
 | `createdAt` | string | ISO-8601 time. |
 | `editedAt` | string | ISO-8601 time; absent when never edited. |
 
@@ -3393,7 +3393,7 @@ Edits the text of a comment. Only the comment's author may do this.
 | `author` | string | Display name of the author. |
 | `authorId` | string | Opaque user id; compare with /api/auth/user userId to spot your own comments. Absent for agent comments. |
 | `viaAgent` | boolean | True when posted through an agent credential. |
-| `body` | string | Comment text (Markdown with @[Name](user:<id>) mention tokens). |
+| `body` | string | Comment text (Markdown with @\[Name](user:\<id>) mention tokens). |
 | `createdAt` | string | ISO-8601 time. |
 | `editedAt` | string | ISO-8601 time; absent when never edited. |
 
@@ -3650,7 +3650,7 @@ Typeahead directory for the @-mention picker: signed-in members whose display na
 | Field | Type | Description |
 |---|---|---|
 | `users` | object[] | Matching members. |
-| `users[].id` | string | Opaque user id; put it in the mention token @[Name](user:<id>). |
+| `users[].id` | string | Opaque user id; put it in the mention token @\[Name](user:\<id>). |
 | `users[].displayName` | string | Public display name. |
 
 **Errors**
@@ -3811,7 +3811,7 @@ Dry-run validation of frontmatter against the schema, without saving anything. S
 |---|---|---|
 | `metadata` | object | The parsed (or submitted) metadata; omitted when the YAML could not be parsed. |
 | `violations` | object[] | Problems found; empty when clean. |
-| `violations[].field` | string | The field concerned; '__yaml__' for a YAML syntax error. |
+| `violations[].field` | string | The field concerned; '\_\_yaml\_\_' for a YAML syntax error. |
 | `violations[].severity` | string | ERROR or WARNING. |
 | `violations[].code` | string | Machine-readable code, for example yaml.parse. |
 | `violations[].message` | string | Human-readable explanation. |
@@ -3842,7 +3842,7 @@ None.
 | `templates[].label` | string | Display label. |
 | `templates[].description` | string | What the type is for. |
 | `templates[].metadata` | object | Initial frontmatter fields. |
-| `templates[].body` | string | Initial Markdown body; {{title}} is a placeholder for the page title. |
+| `templates[].body` | string | Initial Markdown body; {\{title}} is a placeholder for the page title. |
 
 **Errors**
 
@@ -3875,7 +3875,7 @@ Dry run of importing a zipped Obsidian vault: reports which pages, hubs, cluster
 
 | Name | In | Required | Default | Description |
 |---|---|---|---|---|
-| `file` | body | yes |  | The zipped Obsidian vault, as a multipart/form-data part named 'file'. Limits are set by wikantik.import.* (defaults: 100 MB upload, 500 MB uncompressed, 20000 entries, 2000 notes). |
+| `file` | body | yes |  | The zipped Obsidian vault, as a multipart/form-data part named 'file'. Limits are set by wikantik.import.\* (defaults: 100 MB upload, 500 MB uncompressed, 20000 entries, 2000 notes). |
 | `clusterMode` | query | no | `folders` | folders (one cluster per top-level folder), fixed (put everything in one cluster, needs cluster) or none. |
 | `cluster` | query | no |  | Cluster path; required, and a valid cluster path, when clusterMode=fixed. |
 
@@ -3915,7 +3915,7 @@ Starts the import as a background job. Re-uploads and re-plans the vault, checks
 
 | Name | In | Required | Default | Description |
 |---|---|---|---|---|
-| `file` | body | yes |  | The zipped Obsidian vault, as a multipart/form-data part named 'file'. Limits are set by wikantik.import.* (defaults: 100 MB upload, 500 MB uncompressed, 20000 entries, 2000 notes). |
+| `file` | body | yes |  | The zipped Obsidian vault, as a multipart/form-data part named 'file'. Limits are set by wikantik.import.\* (defaults: 100 MB upload, 500 MB uncompressed, 20000 entries, 2000 notes). |
 | `clusterMode` | query | no | `folders` | folders (one cluster per top-level folder), fixed (put everything in one cluster, needs cluster) or none. |
 | `cluster` | query | no |  | Cluster path; required, and a valid cluster path, when clusterMode=fixed. |
 | `planHash` | query | yes |  | The planHash returned by /plan for this same vault and options. If the vault or the wiki changed meanwhile, the request is refused. |
@@ -3924,7 +3924,7 @@ Starts the import as a background job. Re-uploads and re-plans the vault, checks
 
 | Field | Type | Description |
 |---|---|---|
-| `jobId` | string | Id to poll at /api/import/obsidian/jobs/{id}. |
+| `jobId` | string | Id to poll at /api/import/obsidian/jobs/\{id}. |
 
 **Errors**
 
@@ -4036,7 +4036,7 @@ Ingests an uploaded document (text extracted with Apache Tika) as a derived wiki
 
 Joins (or starts) the collaborative editing session for a page and returns the current shared document.
 
-**Auth:** `session` (A session cookie or HTTP Basic credentials; anonymous callers get 401. Same-origin only (no CORS). Rate limit: this path is in the 'session' tier (100 requests/s per client address by default; a request carrying an Authorization header uses the standard tier). Refusals mostly use a {reason} body rather than the standard error envelope; 401, an unknown call (404 'Unknown collaboration call') and 403 'forbidden' use {error,message}. Responses are Cache-Control: no-store. Needs view and edit permission on the page.). **Rate tier:** `standard`. **Served by:** `CollabResource`, mapped at `/api/collab/*`.
+**Auth:** `session` (A session cookie or HTTP Basic credentials; anonymous callers get 401. Same-origin only (no CORS). Rate limit: this path is in the 'session' tier (100 requests/s per client address by default; a request carrying an Authorization header uses the standard tier). Refusals mostly use a \{reason} body rather than the standard error envelope; 401, an unknown call (404 'Unknown collaboration call') and 403 'forbidden' use \{error,message}. Responses are Cache-Control: no-store. Needs view and edit permission on the page.). **Rate tier:** `standard`. **Served by:** `CollabResource`, mapped at `/api/collab/*`.
 
 **Parameters**
 
@@ -4073,7 +4073,7 @@ Joins (or starts) the collaborative editing session for a page and returns the c
 |---|---|
 | 400 | invalid page name or body field of the wrong type (reason rejected) |
 | 401 | no signed-in session (message: Authentication required) |
-| 403 | no view or edit permission (body {error:forbidden,message}) |
+| 403 | no view or edit permission (body \{error:forbidden,message}) |
 | 409 | derived page, which cannot be co-edited (reason derived-page) |
 | 413 | seed text too large (reason oversize) |
 | 429 | session is full (reason session-full) |
@@ -4083,7 +4083,7 @@ Joins (or starts) the collaborative editing session for a page and returns the c
 
 Pushes your text edits, metadata edits and/or cursor selection to the session.
 
-**Auth:** `session` (A session cookie or HTTP Basic credentials; anonymous callers get 401. Same-origin only (no CORS). Rate limit: this path is in the 'session' tier (100 requests/s per client address by default; a request carrying an Authorization header uses the standard tier). Refusals mostly use a {reason} body rather than the standard error envelope; 401, an unknown call (404 'Unknown collaboration call') and 403 'forbidden' use {error,message}. Responses are Cache-Control: no-store.). **Rate tier:** `standard`. **Served by:** `CollabPush`, mapped at `/api/collab/*`.
+**Auth:** `session` (A session cookie or HTTP Basic credentials; anonymous callers get 401. Same-origin only (no CORS). Rate limit: this path is in the 'session' tier (100 requests/s per client address by default; a request carrying an Authorization header uses the standard tier). Refusals mostly use a \{reason} body rather than the standard error envelope; 401, an unknown call (404 'Unknown collaboration call') and 403 'forbidden' use \{error,message}. Responses are Cache-Control: no-store.). **Rate tier:** `standard`. **Served by:** `CollabPush`, mapped at `/api/collab/*`.
 
 **Parameters**
 
@@ -4093,9 +4093,9 @@ Pushes your text edits, metadata edits and/or cursor selection to the session.
 | `sessionId` | body | yes |  | Session id returned by join. |
 | `participantId` | body | yes |  | Participant id returned by join; bound to the caller's account. |
 | `version` | body | yes |  | The head version your edits were made against. Ignored when updates is empty. |
-| `updates` | body | no | `[]` | Edits: objects {clientID, changes}; changes is a CodeMirror ChangeSet in JSON form (a number is an unchanged span, [deleted, ...insertedLines] a replacement; lengths in UTF-16 units). |
-| `metaOps` | body | no | `[]` | Frontmatter edits: {field, value} sets (null removes), {field, add} or {field, remove} (add/remove only on tags, related, aliases). Exactly one of value/add/remove. |
-| `selection` | body | no |  | Cursor: {anchor, head, version, unconfirmed}; a push with empty updates is a presence-only push. |
+| `updates` | body | no | `[]` | Edits: objects \{clientID, changes}; changes is a CodeMirror ChangeSet in JSON form (a number is an unchanged span, [deleted, ...insertedLines] a replacement; lengths in UTF-16 units). |
+| `metaOps` | body | no | `[]` | Frontmatter edits: \{field, value} sets (null removes), \{field, add} or \{field, remove} (add/remove only on tags, related, aliases). Exactly one of value/add/remove. |
+| `selection` | body | no |  | Cursor: \{anchor, head, version, unconfirmed}; a push with empty updates is a presence-only push. |
 
 **Response fields**
 
@@ -4121,7 +4121,7 @@ Pushes your text edits, metadata edits and/or cursor selection to the session.
 
 Long-poll for what others did since your cursors: text updates, metadata edits, presence and events. Answers at once when something is newer, otherwise waits up to the configured poll timeout (default 25 seconds) and returns empty lists.
 
-**Auth:** `session` (A session cookie or HTTP Basic credentials; anonymous callers get 401. Same-origin only (no CORS). Rate limit: this path is in the 'session' tier (100 requests/s per client address by default; a request carrying an Authorization header uses the standard tier). Refusals mostly use a {reason} body rather than the standard error envelope; 401, an unknown call (404 'Unknown collaboration call') and 403 'forbidden' use {error,message}. Responses are Cache-Control: no-store.). **Rate tier:** `standard`. **Served by:** `CollabPull`, mapped at `/api/collab/*`.
+**Auth:** `session` (A session cookie or HTTP Basic credentials; anonymous callers get 401. Same-origin only (no CORS). Rate limit: this path is in the 'session' tier (100 requests/s per client address by default; a request carrying an Authorization header uses the standard tier). Refusals mostly use a \{reason} body rather than the standard error envelope; 401, an unknown call (404 'Unknown collaboration call') and 403 'forbidden' use \{error,message}. Responses are Cache-Control: no-store.). **Rate tier:** `standard`. **Served by:** `CollabPull`, mapped at `/api/collab/*`.
 
 **Parameters**
 
@@ -4142,7 +4142,7 @@ Long-poll for what others did since your cursors: text updates, metadata edits, 
 | `updates[]` | object[] | Updates since your cursor, including your own (confirming them): clientID, changes. |
 | `metaOps[]` | object[] | Resolved metadata assignments: field, value, and by (display name) when a participant made it. |
 | `metaSeq` | integer | New metadata cursor. |
-| `presence` | object | Map of participantId to {displayName, color, anchor, head, version, unconfirmed} for the other live participants; {} when unchanged since presenceSince. |
+| `presence` | object | Map of participantId to \{displayName, color, anchor, head, version, unconfirmed} for the other live participants; \{} when unchanged since presenceSince. |
 | `presenceSeq` | integer | New presence cursor. |
 | `events[]` | object[] | Lifecycle events, each with seq and type (participant-joined, participant-left, external-change, page-renamed, page-deleted, evicted, draft-state, published, publish-failed, draft-discarded, oversize) plus type-specific fields. |
 | `eventSeq` | integer | New event cursor. |
@@ -4163,7 +4163,7 @@ Long-poll for what others did since your cursors: text updates, metadata edits, 
 
 Saves the shared draft as a new version of the page.
 
-**Auth:** `session` (A session cookie or HTTP Basic credentials; anonymous callers get 401. Same-origin only (no CORS). Rate limit: this path is in the 'session' tier (100 requests/s per client address by default; a request carrying an Authorization header uses the standard tier). Refusals mostly use a {reason} body rather than the standard error envelope; 401, an unknown call (404 'Unknown collaboration call') and 403 'forbidden' use {error,message}. Responses are Cache-Control: no-store. Needs edit permission on the page (and createPages when the page does not exist yet).). **Rate tier:** `standard`. **Served by:** `CollabPublish`, mapped at `/api/collab/*`.
+**Auth:** `session` (A session cookie or HTTP Basic credentials; anonymous callers get 401. Same-origin only (no CORS). Rate limit: this path is in the 'session' tier (100 requests/s per client address by default; a request carrying an Authorization header uses the standard tier). Refusals mostly use a \{reason} body rather than the standard error envelope; 401, an unknown call (404 'Unknown collaboration call') and 403 'forbidden' use \{error,message}. Responses are Cache-Control: no-store. Needs edit permission on the page (and createPages when the page does not exist yet).). **Rate tier:** `standard`. **Served by:** `CollabPublish`, mapped at `/api/collab/*`.
 
 **Parameters**
 
@@ -4181,7 +4181,7 @@ Saves the shared draft as a new version of the page.
 | Field | Type | Description |
 |---|---|---|
 | `pageVersion` | integer | The new published page version. |
-| `warnings[]` | object[] | Save warnings, in the same shape as PUT /api/pages/{name}. |
+| `warnings[]` | object[] | Save warnings, in the same shape as PUT /api/pages/\{name}. |
 | `mathWarnings[]` | object[] | Math validation warnings. |
 
 **Errors**
@@ -4192,7 +4192,7 @@ Saves the shared draft as a new version of the page.
 | 401 | no signed-in session (message: Authentication required) |
 | 403 | no edit/createPages permission (error forbidden), not your participant, evicted, or no-create |
 | 409 | not-synced (version is not the head), publish-merged-retry, rejoin, or frozen |
-| 422 | the save pipeline refused it, with the same body as PUT /api/pages/{name} (error frontmatter_validation_failed, access_rule_shape or math_validation_failed, plus violations) |
+| 422 | the save pipeline refused it, with the same body as PUT /api/pages/\{name} (error frontmatter_validation_failed, access_rule_shape or math_validation_failed, plus violations) |
 | 423 | another publish is in progress (reason publish-in-progress) |
 | 500 | the save failed (reason writer-failed) |
 
@@ -4200,7 +4200,7 @@ Saves the shared draft as a new version of the page.
 
 Throws away the shared draft, resetting it to the published page for everyone in the session. Answers 204 with no body. Success is HTTP 204.
 
-**Auth:** `session` (A session cookie or HTTP Basic credentials; anonymous callers get 401. Same-origin only (no CORS). Rate limit: this path is in the 'session' tier (100 requests/s per client address by default; a request carrying an Authorization header uses the standard tier). Refusals mostly use a {reason} body rather than the standard error envelope; 401, an unknown call (404 'Unknown collaboration call') and 403 'forbidden' use {error,message}. Responses are Cache-Control: no-store. Needs edit permission on the page.). **Rate tier:** `standard`. **Served by:** `CollabResource`, mapped at `/api/collab/*`.
+**Auth:** `session` (A session cookie or HTTP Basic credentials; anonymous callers get 401. Same-origin only (no CORS). Rate limit: this path is in the 'session' tier (100 requests/s per client address by default; a request carrying an Authorization header uses the standard tier). Refusals mostly use a \{reason} body rather than the standard error envelope; 401, an unknown call (404 'Unknown collaboration call') and 403 'forbidden' use \{error,message}. Responses are Cache-Control: no-store. Needs edit permission on the page.). **Rate tier:** `standard`. **Served by:** `CollabResource`, mapped at `/api/collab/*`.
 
 **Parameters**
 
@@ -4227,7 +4227,7 @@ None documented.
 
 Leaves the session (also used as a page-hide beacon). Answers 204 with no body, also when the participant or session is already gone. Success is HTTP 204.
 
-**Auth:** `session` (A session cookie or HTTP Basic credentials; anonymous callers get 401. Same-origin only (no CORS). Rate limit: this path is in the 'session' tier (100 requests/s per client address by default; a request carrying an Authorization header uses the standard tier). Refusals mostly use a {reason} body rather than the standard error envelope; 401, an unknown call (404 'Unknown collaboration call') and 403 'forbidden' use {error,message}. Responses are Cache-Control: no-store.). **Rate tier:** `standard`. **Served by:** `CollabResource`, mapped at `/api/collab/*`.
+**Auth:** `session` (A session cookie or HTTP Basic credentials; anonymous callers get 401. Same-origin only (no CORS). Rate limit: this path is in the 'session' tier (100 requests/s per client address by default; a request carrying an Authorization header uses the standard tier). Refusals mostly use a \{reason} body rather than the standard error envelope; 401, an unknown call (404 'Unknown collaboration call') and 403 'forbidden' use \{error,message}. Responses are Cache-Control: no-store.). **Rate tier:** `standard`. **Served by:** `CollabResource`, mapped at `/api/collab/*`.
 
 **Parameters**
 
@@ -4253,7 +4253,7 @@ None documented.
 
 Summary of the unpublished draft against the published page, for the publish dialog: text diff and changed metadata fields.
 
-**Auth:** `session` (A session cookie or HTTP Basic credentials; anonymous callers get 401. Same-origin only (no CORS). Rate limit: this path is in the 'session' tier (100 requests/s per client address by default; a request carrying an Authorization header uses the standard tier). Refusals mostly use a {reason} body rather than the standard error envelope; 401, an unknown call (404 'Unknown collaboration call') and 403 'forbidden' use {error,message}. Responses are Cache-Control: no-store. Each participant may fetch 3 summaries at once, then 1 per second.). **Rate tier:** `standard`. **Served by:** `CollabDraft`, mapped at `/api/collab/*`.
+**Auth:** `session` (A session cookie or HTTP Basic credentials; anonymous callers get 401. Same-origin only (no CORS). Rate limit: this path is in the 'session' tier (100 requests/s per client address by default; a request carrying an Authorization header uses the standard tier). Refusals mostly use a \{reason} body rather than the standard error envelope; 401, an unknown call (404 'Unknown collaboration call') and 403 'forbidden' use \{error,message}. Responses are Cache-Control: no-store. Each participant may fetch 3 summaries at once, then 1 per second.). **Rate tier:** `standard`. **Served by:** `CollabDraft`, mapped at `/api/collab/*`.
 
 **Parameters**
 
@@ -4290,13 +4290,13 @@ Summary of the unpublished draft against the published page, for the publish dia
 
 Hybrid (BM25 plus dense) keyword/semantic search over the wiki, shaped for LLM tool use: ranked pages with citation URLs, summaries and the best matching chunks. Results are limited to pages the key's owner may view.
 
-**Auth:** `api-key` (Authorization: Bearer <key> with an API key of scope tools or all (mint one at /admin/apikeys or POST /api/self/apikeys), or a caller IP inside tools.access.allowedCidrs. With neither configured the server answers 503. The /api rate limiter does not apply; /tools has its own limiter (defaults 100 requests/s overall and 10/s per key or IP) that answers 429 with a Retry-After header and body {"error":"Rate limit exceeded","retryAfterMs":N}. Errors on /tools use the shape {"error":"message"} (a string), not the standard envelope.). **Rate tier:** `none`. **Served by:** `ToolsOpenApiServlet`, mapped at `/tools/*`.
+**Auth:** `api-key` (Authorization: Bearer \<key> with an API key of scope tools or all (mint one at /admin/apikeys or POST /api/self/apikeys), or a caller IP inside tools.access.allowedCidrs. With neither configured the server answers 503. The /api rate limiter does not apply; /tools has its own limiter (defaults 100 requests/s overall and 10/s per key or IP) that answers 429 with a Retry-After header and body {"error":"Rate limit exceeded","retryAfterMs":N}. Errors on /tools use the shape {"error":"message"} (a string), not the standard envelope.). **Rate tier:** `none`. **Served by:** `ToolsOpenApiServlet`, mapped at `/tools/*`.
 
 **Parameters**
 
 | Name | In | Required | Default | Description |
 |---|---|---|---|---|
-| `Authorization` | header | yes |  | Bearer <API key> with scope tools or all (not needed from an allow-listed IP). |
+| `Authorization` | header | yes |  | Bearer \<API key> with scope tools or all (not needed from an allow-listed IP). |
 | `query` | body | yes |  | Search text; Lucene syntax such as quoted phrases and + is accepted. Must be a non-blank string. |
 | `maxResults` | body | no | `10` | Maximum results, clamped to 1-25 (zero, negative or omitted gives 10). A numeric string is accepted. |
 
@@ -4335,13 +4335,13 @@ Hybrid (BM25 plus dense) keyword/semantic search over the wiki, shaped for LLM t
 
 Fetches one page's Markdown body (frontmatter stripped) with summary, tags, author and a citation URL, truncated to a bounded length.
 
-**Auth:** `api-key` (Authorization: Bearer <key> with an API key of scope tools or all (mint one at /admin/apikeys or POST /api/self/apikeys), or a caller IP inside tools.access.allowedCidrs. With neither configured the server answers 503. The /api rate limiter does not apply; /tools has its own limiter (defaults 100 requests/s overall and 10/s per key or IP) that answers 429 with a Retry-After header and body {"error":"Rate limit exceeded","retryAfterMs":N}. Errors on /tools use the shape {"error":"message"} (a string), not the standard envelope. The caller must be allowed to view the page. Access-rule lines are removed unless the caller may edit the page.). **Rate tier:** `none`. **Served by:** `ToolsOpenApiServlet`, mapped at `/tools/*`.
+**Auth:** `api-key` (Authorization: Bearer \<key> with an API key of scope tools or all (mint one at /admin/apikeys or POST /api/self/apikeys), or a caller IP inside tools.access.allowedCidrs. With neither configured the server answers 503. The /api rate limiter does not apply; /tools has its own limiter (defaults 100 requests/s overall and 10/s per key or IP) that answers 429 with a Retry-After header and body {"error":"Rate limit exceeded","retryAfterMs":N}. Errors on /tools use the shape {"error":"message"} (a string), not the standard envelope. The caller must be allowed to view the page. Access-rule lines are removed unless the caller may edit the page.). **Rate tier:** `none`. **Served by:** `ToolsOpenApiServlet`, mapped at `/tools/*`.
 
 **Parameters**
 
 | Name | In | Required | Default | Description |
 |---|---|---|---|---|
-| `Authorization` | header | yes |  | Bearer <API key> with scope tools or all (not needed from an allow-listed IP). |
+| `Authorization` | header | yes |  | Bearer \<API key> with scope tools or all (not needed from an allow-listed IP). |
 | `name` | path | yes |  | Page name, URL-encoded. The servlet decodes it a second time, so a literal '+' becomes a space. |
 | `maxChars` | query | no | `6000` | Body length cap, 1-20000; a non-numeric, zero or negative value gives the default. |
 
@@ -4368,21 +4368,21 @@ Fetches one page's Markdown body (frontmatter stripped) with summary, tags, auth
 | 429 | tool rate limit exceeded |
 | 503 | no key store, CIDR list or allowUnrestricted configured ({"error":"Tool server not configured"}), or the key store is unreachable |
 | 400 | no page name after /tools/page/ (body {"error":"Page name is required"}) |
-| 403 | the key's owner may not view the page (body {"error":"Access denied: <page>"}); also the access-filter 403s above |
-| 404 | page not found (body {"error":"Page not found: <name>"}) |
+| 403 | the key's owner may not view the page (body {"error":"Access denied: \<page>"}); also the access-filter 403s above |
+| 404 | page not found (body {"error":"Page not found: \<name>"}) |
 | 500 | fetch failed |
 
 ### `GET /tools/openapi.json`
 
 The tool server's OpenAPI 3.1 document describing search_wiki and get_page. /tools and /tools/ return the same document. Any other /tools path answers 501 {"error":"Tool endpoint not yet implemented"}.
 
-**Auth:** `api-key` (Authorization: Bearer <key> with an API key of scope tools or all (mint one at /admin/apikeys or POST /api/self/apikeys), or a caller IP inside tools.access.allowedCidrs. With neither configured the server answers 503. The /api rate limiter does not apply; /tools has its own limiter (defaults 100 requests/s overall and 10/s per key or IP) that answers 429 with a Retry-After header and body {"error":"Rate limit exceeded","retryAfterMs":N}. Errors on /tools use the shape {"error":"message"} (a string), not the standard envelope.). **Rate tier:** `none`. **Served by:** `ToolsOpenApiServlet`, mapped at `/tools/*`.
+**Auth:** `api-key` (Authorization: Bearer \<key> with an API key of scope tools or all (mint one at /admin/apikeys or POST /api/self/apikeys), or a caller IP inside tools.access.allowedCidrs. With neither configured the server answers 503. The /api rate limiter does not apply; /tools has its own limiter (defaults 100 requests/s overall and 10/s per key or IP) that answers 429 with a Retry-After header and body {"error":"Rate limit exceeded","retryAfterMs":N}. Errors on /tools use the shape {"error":"message"} (a string), not the standard envelope.). **Rate tier:** `none`. **Served by:** `ToolsOpenApiServlet`, mapped at `/tools/*`.
 
 **Parameters**
 
 | Name | In | Required | Default | Description |
 |---|---|---|---|---|
-| `Authorization` | header | yes |  | Bearer <API key> with scope tools or all (not needed from an allow-listed IP). |
+| `Authorization` | header | yes |  | Bearer \<API key> with scope tools or all (not needed from an allow-listed IP). |
 
 **Response fields**
 
@@ -4393,7 +4393,7 @@ The tool server's OpenAPI 3.1 document describing search_wiki and get_page. /too
 | `servers[]` | object[] | Server URL (public base URL + /tools). |
 | `components` | object | Bearer security scheme and the SearchResult, ContributingChunk, RelatedPageHint and PageContent schemas. |
 | `security` | object[] | bearerAuth. |
-| `paths` | object | /search_wiki (post) and /page/{name} (get). Empty in the placeholder document served when the engine is unavailable. |
+| `paths` | object | /search_wiki (post) and /page/\{name} (get). Empty in the placeholder document served when the engine is unavailable. |
 
 **Errors**
 

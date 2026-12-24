@@ -18,6 +18,8 @@
  */
 package com.wikantik.extractcli.configref;
 
+import com.wikantik.extractcli.ProseText;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
@@ -59,7 +61,7 @@ final class DescriptionRenderer {
         for ( final String line : lines ) {
             if ( EXAMPLE_LINE.matcher( line ).matches() ) {
                 if ( !prose.isEmpty() ) {
-                    segments.add( new Segment( false, escapeProseDollars( codeSpanDirectives( String.join( " ", prose ) ) ) ) );
+                    segments.add( new Segment( false, proseText( prose ) ) );
                     prose.clear();
                 }
                 segments.add( new Segment( true, line ) );
@@ -68,9 +70,13 @@ final class DescriptionRenderer {
             }
         }
         if ( !prose.isEmpty() ) {
-            segments.add( new Segment( false, escapeProseDollars( codeSpanDirectives( String.join( " ", prose ) ) ) ) );
+            segments.add( new Segment( false, proseText( prose ) ) );
         }
         return segments;
+    }
+
+    private static String proseText( final List<String> lines ) {
+        return ProseText.escape( escapeProseDollars( codeSpanDirectives( String.join( " ", lines ) ) ) );
     }
 
     /**

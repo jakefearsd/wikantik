@@ -36,6 +36,7 @@ import org.mockito.InOrder;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.Properties;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -348,26 +349,55 @@ class SSOCallbackServletTest {
     private static final com.wikantik.auth.login.ProviderSession FROM =
             new com.wikantik.auth.login.ProviderSession( "https://auth.example", "s1", "alice-sub", Instant.now() );
 
+    private static final com.wikantik.auth.login.SsoLogin LOGIN = new com.wikantik.auth.login.SsoLogin( FROM, "a.b.c" );
+
     /** The reader's browser session, tied to {@link #FROM} as the login does it. */
     private HttpSession tied( final SsoSessions sessions ) {
         when( SSOConfigHolder.getConfig( engine ).sessions() ).thenReturn( sessions );
         final HttpSession browser = SsoSessionsTest.browser();
         sessions.bind( browser, FROM );
+        final AssertionBuilder assertion = AssertionBuilder.oidc();
+        assertion.setIdTokenString( "a.b.c" );
+        browser.setAttribute( SsoAssertion.SESSION_ATTRIBUTE, assertion.build() );
         when( request.getSession( anyBoolean() ) ).thenReturn( browser );
         return browser;
     }
 
     @Test
-    void theRecordCarriesTheProviderSession() throws Exception {
+    void theRecordCarriesTheProviderSessionAndItsIdToken() throws Exception {
         enableRememberMeFlow( "true", null );
         tied( new SsoSessions( java.time.Clock.systemUTC() ) );
+        when( SSOConfigHolder.getConfig( engine ).endSessionEndpoint() ).thenReturn( Optional.of( "https://auth.example/logout" ) );
 
         servlet.service( request, response );
 
         final ArgumentCaptor< Cookie > cookie = ArgumentCaptor.forClass( Cookie.class );
         verify( response ).addCookie( cookie.capture() );
         assertEquals( 12 * 3600, cookie.getValue().getMaxAge() );
-        verify( store ).issue( eq( cookie.getValue().getValue() ), eq( "alice" ), eq( FROM ), any( Instant.class ) );
+        verify( store ).issue( eq( cookie.getValue().getValue() ), eq( "alice" ), eq( LOGIN ), any( Instant.class ) );
+        verify( response ).sendRedirect( "/JSPWiki/wiki/Main" );
+    }
+
+    /** Google has no such address: the token would be personal data kept for nothing. */
+    @Test
+    void theIdTokenIsNotStoredForAProviderWithoutASignOutAddress() throws Exception {
+        enableRememberMeFlow( "true", null );
+        tied( new SsoSessions( java.time.Clock.systemUTC() ) );
+
+        servlet.service( request, response );
+
+        verify( store ).issue( anyString(), eq( "alice" ), eq( new com.wikantik.auth.login.SsoLogin( FROM, null ) ), any( Instant.class ) );
+    }
+
+    @Test
+    void aProviderThatCannotBeAskedForItsSignOutAddressDoesNotStopTheSignIn() throws Exception {
+        enableRememberMeFlow( "true", null );
+        tied( new SsoSessions( java.time.Clock.systemUTC() ) );
+        when( SSOConfigHolder.getConfig( engine ).endSessionEndpoint() ).thenThrow( new IllegalStateException( "down" ) );
+
+        servlet.service( request, response );
+
+        verify( store ).issue( anyString(), eq( "alice" ), eq( new com.wikantik.auth.login.SsoLogin( FROM, null ) ), any( Instant.class ) );
         verify( response ).sendRedirect( "/JSPWiki/wiki/Main" );
     }
 
@@ -377,12 +407,13 @@ class SSOCallbackServletTest {
         enableRememberMeFlow( "true", null );
         final SsoSessions sessions = new SsoSessions( java.time.Clock.systemUTC() );
         final HttpSession browser = tied( sessions );
+        when( SSOConfigHolder.getConfig( engine ).endSessionEndpoint() ).thenReturn( Optional.of( "https://auth.example/logout" ) );
         final java.util.concurrent.atomic.AtomicReference< String > written = new java.util.concurrent.atomic.AtomicReference<>();
         doAnswer( inv -> {
             written.set( inv.getArgument( 0 ) );
             sessions.end( FROM, null );
             return null;
-        } ).when( store ).issue( anyString(), anyString(), eq( FROM ), any( Instant.class ) );
+        } ).when( store ).issue( anyString(), anyString(), eq( LOGIN ), any( Instant.class ) );
 
         servlet.service( request, response );
 

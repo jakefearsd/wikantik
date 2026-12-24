@@ -29,7 +29,7 @@ import com.wikantik.auth.authorize.WebContainerAuthorizer;
 import com.wikantik.auth.login.AnonymousLoginModule;
 import com.wikantik.auth.login.CookieAssertionLoginModule;
 import com.wikantik.auth.login.CookieAuthenticationLoginModule;
-import com.wikantik.auth.login.ProviderSession;
+import com.wikantik.auth.login.SsoLogin;
 import com.wikantik.auth.login.UserDatabaseLoginModule;
 import com.wikantik.auth.login.WebContainerCallbackHandler;
 import com.wikantik.auth.login.WebContainerLoginModule;
@@ -266,8 +266,8 @@ public class DefaultAuthenticationManager implements AuthenticationManager {
             final CallbackHandler handler, final Map< String, String > options ) throws WikiSecurityException {
         final Set< Principal > principals = doJAASLogin( CookieAuthenticationLoginModule.class, handler, options );
         if( !principals.isEmpty() && ssoConfig != null && ssoConfig.isEnabled()
-                && request.getAttribute( CookieAuthenticationLoginModule.PROVIDER_SESSION ) instanceof ProviderSession from
-                && !ssoConfig.sessions().bindRestored( request, from ) ) {
+                && request.getAttribute( CookieAuthenticationLoginModule.SSO_LOGIN ) instanceof SsoLogin login
+                && !ssoConfig.sessions().bindRestored( request, login ) ) {
             LOG.info( "Refused a remember-me login: the person has signed out at the identity provider" );
             return NO_PRINCIPALS;
         }

@@ -20,6 +20,7 @@ package com.wikantik.auth.sso;
 
 import com.wikantik.api.core.Engine;
 import com.wikantik.auth.login.CookieAuthenticationLoginModule;
+import com.wikantik.auth.login.SsoLogin;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import org.apache.logging.log4j.LogManager;
@@ -34,8 +35,9 @@ import java.util.Optional;
  * the wiki's session, and the next "Continue with ..." in that browser signs the same person in with no question.
  *
  * <p>The session keeps the ID token of the last sign-in made in it, a refused one included, so that person can choose
- * another account. The provider asks for it as proof of which session to end; it opens nothing, is given only to the
- * browser whose session held it, and is never logged.
+ * another account; the remember-me record keeps it for the sessions restored later. The provider asks for it as proof of
+ * which session to end, also when it has expired. It opens nothing here, is given only to the browser it was made for, and
+ * is never logged.
  */
 public final class SsoSignOut {
 
@@ -52,15 +54,48 @@ public final class SsoSignOut {
         idToken( request ).ifPresent( token -> request.getSession( false ).setAttribute( ID_TOKEN, token ) );
     }
 
+    /**
+     * Gives a session restored from a remember-me record the ID token of the sign-in that made it. Kept in the session,
+     * because the cookie has a fixed life and a session in use can outlive it. A token that is there already stays: it is
+     * from a sign-in refused since, whose session at the provider is the one this browser now has.
+     */
+    static void restore( final HttpServletRequest request, final SsoLogin login ) {
+        final HttpSession session = request.getSession( false );
+        if( session == null || login.idToken() == null ) {
+            return;
+        }
+        try {
+            if( session.getAttribute( ID_TOKEN ) == null ) {
+                session.setAttribute( ID_TOKEN, login.idToken() );
+            }
+        } catch( final IllegalStateException e ) {
+            LOG.debug( "The browser session ended while it was restored: {}", e.getMessage() );
+        }
+    }
+
     /** The ID token of the OpenID Connect sign-in in the session; empty for SAML and any other sign-in. */
     static Optional< String > idToken( final HttpServletRequest request ) {
         return SsoAssertion.in( request.getSession( false ) ).map( SsoAssertion::idToken );
     }
 
     /**
+     * The ID token to keep with this sign-in's remember-me record; null when the provider has no sign-out address (Google),
+     * for which it would be personal data stored for nothing. It never throws: without it the sign-in is as good.
+     */
+    static String idTokenToKeep( final SSOConfig config, final HttpServletRequest request ) {
+        try {
+            return config.endSessionEndpoint().isPresent() ? idToken( request ).orElse( null ) : null;
+        } catch( final RuntimeException e ) {
+            LOG.warn( "Not keeping the ID token of a sign-in, so the provider will ask when that person signs out later: {}",
+                    e.getMessage(), e );
+            return null;
+        }
+    }
+
+    /**
      * Where the browser goes to end the provider's session, which then sends it back to the front page; empty when this
-     * browser did not sign in through the provider, or the provider is down or offers no such address. A session restored by a
-     * remember-me cookie has no ID token, and the provider then asks the person to confirm. Call it before the session
+     * browser did not sign in through the provider, or the provider is down or offers no such address. Without an ID token, as
+     * with a remember-me record from before it was kept, the provider asks the person to confirm. Call it before the session
      * and the cookie are ended. It never throws: signing out here must not depend on it.
      */
     public static Optional< String > url( final Engine engine, final HttpServletRequest request ) {

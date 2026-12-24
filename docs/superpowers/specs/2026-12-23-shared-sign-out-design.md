@@ -83,6 +83,18 @@ since Google sends no such tokens.
 - Integration (`wikantik-it-test-sso`, real Keycloak): two browsers signed in; ending one Keycloak session signs out
   that browser, after a reload and with its remember-me cookie, and not the other.
 
+## Addition, 2026-12-24: the ID token is kept with the record
+
+The rehearsal of the Keycloak switch showed that a session restored from its remember-me record signs out badly: it has no
+ID token, so Keycloak asks "Do you want to log out?", and a reader who leaves that page is signed in again by the next
+click. That is no rare case: a session ends after 60 idle minutes.
+
+`login_token.sso_id_token` (V107, nullable) keeps the token, and a restored session gets it back. In the session rather
+than looked up at the sign-out, because a session in use can outlive the 12-hour cookie. Keycloak accepts an expired token
+as the hint. For a provider without a sign-out address (Google) nothing is kept. Not chosen: a silent `prompt=none` round trip before the sign-out, which adds redirects and fails when the
+provider is slow; and encrypting the token, since what it says about the person is in `users` anyway, and all it can do is
+name the session to end.
+
 ## Handover
 
 - **Back-office suite:** on the client `wikantik` in `accounts`, `backchannel.logout.url` =

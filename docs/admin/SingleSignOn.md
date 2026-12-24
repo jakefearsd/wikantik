@@ -84,6 +84,13 @@ In the realm:
   URL** to `wikantik.baseURL + /sso/backchannel` and switch **Backchannel logout session
   required** on (attributes `backchannel.logout.url` and
   `backchannel.logout.session.required = true`). See [Signing out](#signing-out).
+- Set the client's **Home URL** to `wikantik.baseURL + /`. The realm's error pages, for example
+  for an email address that already belongs to someone, then have a link back to the wiki.
+- Give the realm a browser flow without Keycloak's own login form: `Cookie` and `Identity
+  Provider Redirector` (default provider `google`), both `Alternative`. Otherwise a reader who
+  cancels at Google is left on a password form that no reader can use.
+- Set `prompt` to `select_account` on the Google provider, so that a sign-in after a sign-out asks
+  which account to use.
 - An importer on the Google provider copies `sub` to the user attribute `google_sub`
   at every sign-in, and a mapper puts it in the ID token.
 - **Only administrators may edit `google_sub`.** Whoever can set it can sign in to
@@ -259,10 +266,14 @@ Signing out ends the wiki's session and its remember-me cookie. If the reader si
 through an OIDC provider that has an `end_session_endpoint` (Keycloak does, Google does
 not), the answer of `POST /api/auth/logout` also carries `signOutUrl` and the page goes
 there, which ends the provider's session and returns to the front page. Otherwise the next
-sign-in would let the same person straight back in. After a restart the session lives on
-by the remember-me cookie, without the ID token, and Keycloak then asks the person to
-confirm. Google's own session is never ended. While the provider is down, or when
-`wikantik.baseURL` is not an absolute address, only the wiki's session ends.
+sign-in would let the same person straight back in. The address carries the ID token of the
+sign-in, so that the provider asks no question. The remember-me record keeps a copy
+(`login_token.sso_id_token`; not for a provider without that endpoint) for the session that
+is restored after a restart or an idle hour. With a record from before that column Keycloak
+asks the person to confirm; such records are gone after
+`wikantik.cookieAuthentication.ssoExpiryHours`. Google's own session is never ended. While
+the provider is down, or when `wikantik.baseURL` is not an absolute address, only the wiki's
+session ends.
 
 ### When the reader signs out somewhere else
 

@@ -29,6 +29,7 @@ import com.wikantik.auth.DefaultAuthenticationManager;
 import com.wikantik.auth.WikiPrincipal;
 import com.wikantik.auth.login.CookieAuthenticationLoginModule;
 import com.wikantik.auth.login.ProviderSession;
+import com.wikantik.auth.login.SsoLogin;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.AfterEach;
@@ -114,8 +115,8 @@ class SsoSessionBindingTest {
         recognisedBy = SSOLoginModule.class;
     }
 
-    private void comesBackWithARememberMeCookie() {
-        request.setAttribute( CookieAuthenticationLoginModule.PROVIDER_SESSION, FROM );
+    private void comesBackWithARememberMeCookie( final String idToken ) {
+        request.setAttribute( CookieAuthenticationLoginModule.SSO_LOGIN, new SsoLogin( FROM, idToken ) );
         recognisedBy = CookieAuthenticationLoginModule.class;
     }
 
@@ -192,22 +193,52 @@ class SsoSessionBindingTest {
 
     @Test
     void aRestoredSessionIsTiedThroughItsRecord() throws Exception {
-        comesBackWithARememberMeCookie();
+        comesBackWithARememberMeCookie( "a.b.c" );
         mgr.login( request );
 
         assertTrue( signedIn() );
         assertEquals( Optional.of( FROM ), SsoSessions.of( request ) );
     }
 
+    /** The provider signs a person out without a question only when it is shown the token of their sign-in. */
+    @Test
+    void aRestoredSessionHasTheIdTokenForItsSignOut() throws Exception {
+        comesBackWithARememberMeCookie( "a.b.c" );
+        mgr.login( request );
+
+        assertEquals( "a.b.c", browser.getAttribute( SsoSignOut.ID_TOKEN ) );
+    }
+
+    /** The wiki refused another person's sign-in in this browser: "Use a different account" has to end that one's session. */
+    @Test
+    void aRestoredSessionKeepsTheTokenOfASignInRefusedInIt() throws Exception {
+        browser.setAttribute( SsoSignOut.ID_TOKEN, "refused.b.c" );
+        comesBackWithARememberMeCookie( "a.b.c" );
+        mgr.login( request );
+
+        assertTrue( signedIn() );
+        assertEquals( "refused.b.c", browser.getAttribute( SsoSignOut.ID_TOKEN ) );
+    }
+
+    @Test
+    void aRecordFromBeforeTokensWereKeptStillRestoresTheReader() throws Exception {
+        comesBackWithARememberMeCookie( null );
+        mgr.login( request );
+
+        assertTrue( signedIn() );
+        assertNull( browser.getAttribute( SsoSignOut.ID_TOKEN ) );
+    }
+
     /** The record was read just before the sign-out deleted it. */
     @Test
     void aRecordWhoseSessionHasJustEndedRestoresNobody() throws Exception {
-        comesBackWithARememberMeCookie();
+        comesBackWithARememberMeCookie( "a.b.c" );
         sessions.end( FROM, null );
         mgr.login( request );
 
         assertFalse( signedIn() );
         assertTrue( SsoSessions.of( request ).isEmpty() );
+        assertNull( browser.getAttribute( SsoSignOut.ID_TOKEN ) );
     }
 
     @Test

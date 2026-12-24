@@ -22,6 +22,7 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.JWTParser;
 import com.wikantik.auth.login.LoginTokenStore;
 import com.wikantik.auth.login.ProviderSession;
+import com.wikantik.auth.login.SsoLogin;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import jakarta.servlet.http.HttpSessionBindingEvent;
@@ -114,12 +115,13 @@ public final class SsoSessions {
     }
 
     /**
-     * Ties a session restored from a remember-me record that came from {@code from}.
+     * Ties a session restored from a remember-me record that came from {@code login}, and gives it back the ID token.
      *
      * @return false when the provider has ended that one already
      */
-    public boolean bindRestored( final HttpServletRequest request, final ProviderSession from ) {
-        if( bind( request.getSession(), from ) ) {
+    public boolean bindRestored( final HttpServletRequest request, final SsoLogin login ) {
+        if( bind( request.getSession(), login.from() ) ) {
+            SsoSignOut.restore( request, login );
             return true;
         }
         refuse( request );

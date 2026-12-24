@@ -76,10 +76,10 @@ public class CookieAuthenticationLoginModule extends AbstractLoginModule {
     private static final String LEGACY_COOKIE_NAME = "JSPWikiUID";
 
     /**
-     * The request attribute telling which {@link ProviderSession} the record behind a successful cookie login came from;
-     * not set when it is unknown.
+     * The request attribute telling which {@link SsoLogin} the record behind a successful cookie login came from; not set
+     * when it is unknown.
      */
-    public static final String PROVIDER_SESSION = "login.providerSession";
+    public static final String SSO_LOGIN = "login.sso";
 
     /** The directory the pre-database records lived in under the work directory; read once on upgrade.  The value is {@value}. */
     protected static final String COOKIE_DIR = "logincookies";
@@ -125,11 +125,11 @@ public class CookieAuthenticationLoginModule extends AbstractLoginModule {
                     return false;
                 }
                 final Optional< String > owner;
-                final Optional< ProviderSession > from;
+                final Optional< SsoLogin > from;
                 try {
                     // First: a sign-out at the provider may delete the record at any moment, and a login must not
                     // succeed without knowing what could have ended it.
-                    from = store.providerSessionOf( uid );
+                    from = store.ssoLoginOf( uid );
                     owner = store.ownerOf( uid, Instant.now() );
                 } catch( final SQLException | RuntimeException e ) {
                     // The token is a bearer credential: never log it.
@@ -163,7 +163,7 @@ public class CookieAuthenticationLoginModule extends AbstractLoginModule {
 
                     // If login succeeds, commit these principals/roles
                     principals.add( new WikiPrincipal( username, WikiPrincipal.LOGIN_NAME ) );
-                    from.ifPresent( session -> request.setAttribute( PROVIDER_SESSION, session ) );
+                    from.ifPresent( login -> request.setAttribute( SSO_LOGIN, login ) );
                     return true;
                 }
             }
@@ -249,14 +249,14 @@ public class CookieAuthenticationLoginModule extends AbstractLoginModule {
     }
 
     /**
-     * Issues a remember-me token for a sign-in that came from {@code from}, so that a sign-out there ends it.
+     * Issues a remember-me token for a single sign-on login, so that a sign-out at the provider ends it.
      *
      * @return the token, or empty, with no cookie added, when no store is wired or the record could not be written
      */
     public static Optional< String > issueForSso( final Engine engine, final HttpServletResponse response,
-            final String username, final boolean secure, final Duration life, final ProviderSession from ) {
+            final String username, final boolean secure, final Duration life, final SsoLogin login ) {
         return issue( engine, response, username, secure, life,
-                ( store, token, expires ) -> store.issue( token, username, from, expires ) );
+                ( store, token, expires ) -> store.issue( token, username, login, expires ) );
     }
 
     /** Writes one record. */

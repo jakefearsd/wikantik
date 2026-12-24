@@ -68,15 +68,16 @@ public final class LoginTokenStore extends JdbcSupport {
                 ps -> bindRecord( ps, token, loginName, origin, expires ) );
     }
 
-    /** Stores the record of a single sign-on login that came from {@code from}; fails on a duplicate token. */
-    public void issue( final String token, final String loginName, final ProviderSession from, final Instant expires )
+    /** Stores the record of a single sign-on login; fails on a duplicate token. */
+    public void issue( final String token, final String loginName, final SsoLogin login, final Instant expires )
             throws SQLException {
-        update( "INSERT INTO login_token (token_hash, login_name, origin, expires, sso_issuer, sso_session, sso_subject) "
-                + "VALUES (?, ?, ?, ?, ?, ?, ?)", ps -> {
+        update( "INSERT INTO login_token (token_hash, login_name, origin, expires, sso_issuer, sso_session, sso_subject, "
+                + "sso_id_token) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", ps -> {
             bindRecord( ps, token, loginName, Origin.SSO, expires );
-            ps.setString( 5, from.issuer() );
-            ps.setString( 6, from.sid() );
-            ps.setString( 7, from.subject() );
+            ps.setString( 5, login.from().issuer() );
+            ps.setString( 6, login.from().sid() );
+            ps.setString( 7, login.from().subject() );
+            ps.setString( 8, login.idToken() );
         } );
     }
 
@@ -108,12 +109,12 @@ public final class LoginTokenStore extends JdbcSupport {
                 rs -> rs.getString( 1 ) ).filter( Origin.SSO.column()::equals ).isPresent();
     }
 
-    /** The provider session the record of this token came from; empty when it is not known or there is no record. */
-    public Optional< ProviderSession > providerSessionOf( final String token ) throws SQLException {
-        return queryOne( "SELECT sso_issuer, sso_session, sso_subject, created FROM login_token "
+    /** The single sign-on login the record of this token came from; empty when it is not known or there is no record. */
+    public Optional< SsoLogin > ssoLoginOf( final String token ) throws SQLException {
+        return queryOne( "SELECT sso_issuer, sso_session, sso_subject, created, sso_id_token FROM login_token "
                 + "WHERE token_hash = ? AND sso_issuer IS NOT NULL", ps -> ps.setString( 1, hash( token ) ),
-                rs -> new ProviderSession( rs.getString( 1 ), rs.getString( 2 ), rs.getString( 3 ),
-                        rs.getTimestamp( 4 ).toInstant() ) );
+                rs -> new SsoLogin( new ProviderSession( rs.getString( 1 ), rs.getString( 2 ), rs.getString( 3 ),
+                        rs.getTimestamp( 4 ).toInstant() ), rs.getString( 5 ) ) );
     }
 
     public void delete( final String token ) throws SQLException {

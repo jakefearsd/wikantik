@@ -54,7 +54,8 @@ matching marker fails closed. Configuration detail is in [SingleSignOn.md](Singl
   `RememberMeAuthFilter` uses it to re-establish the session after a restart or
   timeout. `wikantik.cookieAuthentication.expiry` sets the lifetime in days (default
   14); use does not extend it. The token-to-user mapping is the database table
-  `login_token` (only a hash of each token is stored), so a restart or a second
+  `login_token` (only a hash of each token is stored; behind a provider with a sign-out
+  address, such as Keycloak, also the ID token of the sign-in), so a restart or a second
   container keeps readers signed in; restrict database access accordingly. Records
   left in `$wikantik.workDir/logincookies` are imported once on upgrade.
 - SSO users get a remember-me cookie too when `wikantik.cookieAuthentication` is on: a

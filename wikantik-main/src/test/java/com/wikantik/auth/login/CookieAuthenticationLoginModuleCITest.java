@@ -424,8 +424,8 @@ class CookieAuthenticationLoginModuleCITest {
     void aSingleSignOnRecordTellsTheRequestItsProviderSession() throws Exception {
         final ProviderSession from = new ProviderSession( "https://auth.example", "s1", "janne-sub", Instant.now() );
         final String token = CookieAuthenticationLoginModule.issueForSso( engine, HttpMockFactory.createHttpResponse(),
-                "janne", true, Duration.ofHours( 1 ), from ).orElseThrow();
-        assertEquals( "s1", store.providerSessionOf( token ).orElseThrow().sid() );
+                "janne", true, Duration.ofHours( 1 ), new SsoLogin( from, "a.b.c" ) ).orElseThrow();
+        assertEquals( "s1", store.ssoLoginOf( token ).orElseThrow().from().sid() );
 
         final HttpServletRequest request = HttpMockFactory.createHttpRequest();
         Mockito.doReturn( new Cookie[]{ new Cookie( "WikantikUID", token ) } ).when( request ).getCookies();
@@ -434,7 +434,8 @@ class CookieAuthenticationLoginModuleCITest {
         assertTrue( module.login() );
 
         final var told = org.mockito.ArgumentCaptor.forClass( Object.class );
-        Mockito.verify( request ).setAttribute( Mockito.eq( CookieAuthenticationLoginModule.PROVIDER_SESSION ), told.capture() );
-        assertEquals( "janne-sub", ( ( ProviderSession ) told.getValue() ).subject() );
+        Mockito.verify( request ).setAttribute( Mockito.eq( CookieAuthenticationLoginModule.SSO_LOGIN ), told.capture() );
+        assertEquals( "janne-sub", ( ( SsoLogin ) told.getValue() ).from().subject() );
+        assertEquals( "a.b.c", ( ( SsoLogin ) told.getValue() ).idToken() );
     }
 }

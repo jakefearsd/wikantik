@@ -94,7 +94,7 @@ class SsoSignOutTest {
     }
 
     @Test
-    void aSessionRestoredByAnSsoRememberMeCookieSignsOutThereWithoutAToken() throws Exception {
+    void aCookieWhoseRecordHasNoTokenSignsOutThereWithoutOne() throws Exception {
         when( request.getCookies() ).thenReturn( new Cookie[] { new Cookie( "WikantikUID", "uid-1" ) } );
         when( tokens.isFromSso( "uid-1" ) ).thenReturn( true );
 

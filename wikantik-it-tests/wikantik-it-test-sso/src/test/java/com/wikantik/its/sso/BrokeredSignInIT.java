@@ -130,6 +130,26 @@ class BrokeredSignInIT {
         assertTrue( reader.visited( STAND_IN_LOGIN ), "signed out: the provider is asked again: " + reader.trail );
     }
 
+    /**
+     * The same after an idle hour or a restart, when only the remember-me cookie knows the reader. Without the ID token
+     * Keycloak asks "Do you want to log out?", and a reader who leaves that page is signed in again by the next click.
+     */
+    @Test
+    void signingOutOfARestoredSessionAsksNoQuestionEither() throws Exception {
+        final Browser reader = new Browser();
+        reader.signIn( "oidc-testuser" );
+        reader.loseServerSession();
+        assertEquals( "oidc-testuser", reader.wikiLogin(), "restored by the cookie" );
+
+        final String signOutUrl = reader.signOut();
+        assertNotNull( signOutUrl );
+        assertEquals( Env.TESTS_BASE_URL + "/", reader.trailUntilWiki( signOutUrl ), "straight back, with no question" );
+        assertNull( reader.wikiLogin() );
+
+        reader.open( Env.TESTS_BASE_URL + "/sso/login" );
+        assertTrue( reader.visited( STAND_IN_LOGIN ), "signed out: the provider is asked again: " + reader.trail );
+    }
+
     /** SA-69: signing out of one product signs out of all, in that browser. Another product's sign-out ends the session at Keycloak. */
     @Test
     void signingOutElsewhereEndsThisBrowserOnly() throws Exception {

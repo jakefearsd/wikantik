@@ -26,6 +26,7 @@ import com.wikantik.auth.AuthenticationManager;
 import com.wikantik.auth.login.CookieAuthenticationLoginModule;
 import com.wikantik.auth.login.LoginTokenStore;
 import com.wikantik.auth.login.ProviderSession;
+import com.wikantik.auth.login.SsoLogin;
 import com.wikantik.auth.subsystem.AuthSubsystemBridge;
 import com.wikantik.util.TextUtil;
 
@@ -185,7 +186,8 @@ public class SSOCallbackServlet extends HttpServlet {
             return true;
         }
         final Optional< String > token =
-                CookieAuthenticationLoginModule.issueForSso( engine, response, login, request.isSecure(), life, from.get() );
+                CookieAuthenticationLoginModule.issueForSso( engine, response, login, request.isSecure(), life,
+                        new SsoLogin( from.get(), SsoSignOut.idTokenToKeep( ssoConfig, request ) ) );
         if( !ssoConfig.sessions().hasEnded( from.get() ) ) {
             return true;
         }

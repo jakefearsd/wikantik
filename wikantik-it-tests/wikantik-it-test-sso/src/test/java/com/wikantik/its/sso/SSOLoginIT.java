@@ -162,8 +162,10 @@ public class SSOLoginIT extends WithIntegrationTestSetup {
 
         // Leave no signed-in browser behind for whichever test runs next.
         $( "[data-testid=user-badge-logout]" ).shouldBe( Condition.visible, Duration.ofSeconds( 10 ) ).click();
-        // A session restored by the cookie has no ID token to show, so the broker asks before it signs the person out.
-        $( "#kc-logout" ).shouldBe( Condition.visible, Duration.ofSeconds( 10 ) ).click();
+        // The session was restored by the cookie, yet the broker does not ask "Do you want to log out?" (V107): the browser
+        // comes back by itself. The badge changes before it leaves, so the address is what tells.
+        new WebDriverWait( WebDriverRunner.getWebDriver(), Duration.ofSeconds( 10 ) )
+            .until( driver -> driver.getCurrentUrl().equals( baseUrl() + "/" ) );
         $( "[data-testid=user-badge][data-authenticated=false]" )
             .shouldBe( Condition.visible, Duration.ofSeconds( 10 ) );
     }

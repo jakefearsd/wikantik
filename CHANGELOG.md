@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.11.0] - 2026-12-24
+
 - Changed for developers: the engine's services are Spring beans, so a class that Spring creates can take `Engine`, `PageManager` and others in its constructor. `getManager` and `setManager` work as before (ADR-0013).
 - Changed for developers: the REST, SCIM, feed, attachment and health endpoints are Spring MVC controllers. An endpoint names its URLs on its class and is registered in `com.wikantik.boot.WikiControllers`; URLs and answers are as before.
 - Changed for developers: sign-in, access, CSRF and response-header filters run in Spring Security filter chains (`SecurityConfig`), with the same rules, order and answers. Code can read the signed-in reader from Spring's `SecurityContextHolder`.

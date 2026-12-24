@@ -58,7 +58,7 @@ public class MarkdownRenderer extends WikiRenderer {
 			final String rendered;
 			// The outermost render on a context owns the page-embed budget; embeds rendered inside embedded
 			// bodies (cloned contexts share the variable map) draw on the same one.
-			try( EmbedRenderBudget.Scope embedBudget = EmbedRenderBudget.open( context ) ) {
+			try( EmbedRenderBudget.Scope _ = EmbedRenderBudget.open( context ) ) {
 				rendered = renderer.render( markdownDoc.getMarkdownNode() );
 			}
 			// When raw HTML is allowed in the source, any <script>, <iframe>, or event-handler

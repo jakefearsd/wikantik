@@ -106,7 +106,7 @@ final class MermaidStatementPolicy {
         if ( refusal != null ) {
             return refusal;
         }
-        if ( ( first.equals( "click" ) || first.equals( "link" ) || first.equals( "links" ) )
+        if ( ( "click".equals( first ) || "link".equals( first ) || "links".equals( first ) )
                 && !MermaidUrlRules.quotedStringsSafe( s ) ) {
             return FenceVerdict.refused( "unsafe-link" );
         }

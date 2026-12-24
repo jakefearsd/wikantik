@@ -119,7 +119,7 @@ public final class FrontmatterPatcher {
             final int nl = text.indexOf( '\n', idx );
             final String line = ( nl < 0 ? text.substring( idx ) : text.substring( idx, nl ) )
                     .stripTrailing();
-            if ( line.equals( "---" ) ) {
+            if ( "---".equals( line ) ) {
                 return idx;
             }
             if ( nl < 0 ) {

@@ -234,16 +234,14 @@ final class Draft {
 
     /** The seed's text, stored with the creator's key so it is credited to the creator (ruling R2). */
     private void seedText( final JoinRequest r, final String text, final Instant now ) {
-        if( text != null ) {
-            if( !text.equals( doc ) ) {
-                final StoredUpdate u = new StoredUpdate( head + 1, StoredUpdate.SERVER, CollabSession.SERVER_CLIENT,
-                    r.authorKey(), TextDiff.changeSet( doc, text ) );
-                store.appendUpdates( id, List.of( u ) );
-                applyAccepted( List.of( u ), text );
-                contributors.record( List.of( u ), List.of() );
-                lastEditAt = now;
-                oversize.update( doc, true );
-            }
+        if( text != null && !text.equals( doc ) ) {
+            final StoredUpdate u = new StoredUpdate( head + 1, StoredUpdate.SERVER, CollabSession.SERVER_CLIENT,
+                r.authorKey(), TextDiff.changeSet( doc, text ) );
+            store.appendUpdates( id, List.of( u ) );
+            applyAccepted( List.of( u ), text );
+            contributors.record( List.of( u ), List.of() );
+            lastEditAt = now;
+            oversize.update( doc, true );
         }
     }
 

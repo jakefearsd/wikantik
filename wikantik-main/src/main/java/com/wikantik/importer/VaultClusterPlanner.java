@@ -94,8 +94,8 @@ public final class VaultClusterPlanner {
         final List< GeneratedHub > generated = new ArrayList<>();
         final List< PlannedCluster > clusters = new ArrayList<>();
         // The TreeMap orders parents before "parent/child", so a sub-cluster's parent is always planned first.
-        for ( final String c : origins.keySet() ) {
-            clusters.add( planCluster( c, origins.get( c ), sorted, snapshot, namer, byPath, hubNotes, generated ) );
+        for ( final Map.Entry< String, Origin > o : origins.entrySet() ) {
+            clusters.add( planCluster( o.getKey(), o.getValue(), sorted, snapshot, namer, byPath, hubNotes, generated ) );
         }
         return new Result( byPath, hubNotes, generated, clusters );
     }

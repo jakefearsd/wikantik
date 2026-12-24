@@ -273,12 +273,10 @@ public class WikiBootstrapServletContextListener implements ServletContextListen
 
     private static boolean isKnownBackgroundThread( final Thread t ) {
         final String name = t.getName();
-        return name != null && (
-            name.startsWith( "JSPWiki Lucene Indexer" )
+        return name.startsWith( "JSPWiki Lucene Indexer" )
             || name.startsWith( "JSPWiki Page Directory Watcher" )
             || name.startsWith( "WatchDog for '" )
-            || name.startsWith( "retrieval-quality-runner" )
-        );
+            || name.startsWith( "retrieval-quality-runner" );
     }
 
 }

@@ -19,7 +19,6 @@
 package com.wikantik.mcp;
 
 import com.google.gson.JsonElement;
-import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletConfig;
@@ -58,6 +57,7 @@ import java.nio.charset.StandardCharsets;
  */
 public final class McpProtocolGuardServlet extends HttpServlet {
 
+    private static final long serialVersionUID = 1L;
     private static final Logger LOG = LogManager.getLogger( McpProtocolGuardServlet.class );
     private static final int MAX_REQUEST_BYTES = 16 * 1024 * 1024;
     static final int INVALID_REQUEST = McpMessageRules.INVALID_REQUEST;

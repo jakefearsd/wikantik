@@ -671,10 +671,8 @@ public final class CollabSession {
             out = flow.start( p, changeNote == null ? "" : changeNote, markupSyntax, frozen, letPast, completions );
         } finally {
             baseLock.unlock();
-            if( out == null || out.response() != null ) {
-                if( flow.endPublish() ) {
-                    settle();   // the external merges queued meanwhile (A3)
-                }
+            if( ( out == null || out.response() != null ) && flow.endPublish() ) {
+                settle();   // the external merges queued meanwhile (A3)
             }
         }
         completions.forEach( Runnable::run );

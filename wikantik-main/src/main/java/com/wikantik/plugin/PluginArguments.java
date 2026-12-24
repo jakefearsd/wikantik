@@ -51,17 +51,14 @@ final class PluginArguments {
         }
 
         arglist.put( PluginManager.PARAM_CMDLINE, argstring );
-        try( final StringReader in = new StringReader( argstring ) ) {
+        try( StringReader in = new StringReader( argstring ) ) {
             final boolean bodyFollows = readParameters( in, arglist );
 
             //  Now, we'll check the body.
             if( bodyFollows ) {
                 final StringWriter out = new StringWriter();
                 FileUtil.copyContents( in, out );
-                final String bodyContent = out.toString();
-                if( bodyContent != null ) {
-                    arglist.put( PluginManager.PARAM_BODY, bodyContent );
-                }
+                arglist.put( PluginManager.PARAM_BODY, out.toString() );
             }
         }
 

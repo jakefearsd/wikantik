@@ -26,7 +26,6 @@ import com.wikantik.api.core.Context;
 import com.wikantik.api.core.ContextEnum;
 import com.wikantik.api.exceptions.PluginException;
 import com.wikantik.api.exceptions.ProviderException;
-import com.wikantik.api.plugin.Plugin;
 import com.wikantik.page.subsystem.PageSubsystemBridge;
 import com.wikantik.pagegraph.subsystem.PageGraphSubsystemBridge;
 import org.jdom2.Element;
@@ -57,7 +56,7 @@ import java.util.stream.Collectors;
  *  
  * @author Ichiro Furusato
  */
-public class IndexPlugin extends AbstractReferralPlugin implements Plugin {
+public class IndexPlugin extends AbstractReferralPlugin {
 
     private static final Logger LOG = LogManager.getLogger(IndexPlugin.class);
 

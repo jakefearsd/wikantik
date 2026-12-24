@@ -22,7 +22,6 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import com.wikantik.api.Release;
 import com.wikantik.api.core.Context;
-import com.wikantik.api.core.Page;
 import com.wikantik.api.core.Session;
 import com.wikantik.api.exceptions.NoSuchVariableException;
 import com.wikantik.api.filters.PageFilter;
@@ -50,12 +49,6 @@ import java.util.stream.Collectors;
 public class DefaultVariableManager implements VariableManager {
 
     private static final Logger LOG = LogManager.getLogger( DefaultVariableManager.class );
-
-    // Injected managers — null when using the default public constructor (managers are resolved
-    // from context.getEngine() at call time). Set via the package-private test constructor.
-    private final com.wikantik.api.managers.PageManager pageManager;
-    private final com.wikantik.api.managers.AttachmentManager attachmentManager;
-    private final FilterManager filterManager;
 
     /**
      *  Contains a list of those properties that shall never be shown. Put names here in lower case.
@@ -122,10 +115,6 @@ public class DefaultVariableManager implements VariableManager {
                             final com.wikantik.api.managers.PageManager pageManager,
                             final com.wikantik.api.managers.AttachmentManager attachmentManager,
                             final FilterManager filterManager ) {
-        this.pageManager = pageManager;
-        this.attachmentManager = attachmentManager;
-        this.filterManager = filterManager;
-
         // Order is the resolution order (see resolverChain); the first non-null result wins.
         //
         // Session attributes and HTTP request parameters are deliberately NOT resolvers. Variables are expanded into

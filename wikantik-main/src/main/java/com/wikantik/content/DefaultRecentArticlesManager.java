@@ -41,8 +41,6 @@ import com.wikantik.render.RenderingManager;
 import com.wikantik.render.subsystem.RenderingSubsystemBridge;
 import com.wikantik.util.TextUtil;
 
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
@@ -50,7 +48,6 @@ import java.util.Date;
 import java.util.GregorianCalendar;
 
 import java.util.List;
-import java.util.Locale;
 import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -312,10 +309,7 @@ public class DefaultRecentArticlesManager implements RecentArticlesManager {
 
             // Build article summary
             try {
-                final ArticleSummary summary = buildArticleSummary( context, page, pageManager, renderingManager, query, identity );
-                if ( summary != null ) {
-                    results.add( summary );
-                }
+                results.add( buildArticleSummary( context, page, pageManager, renderingManager, query, identity ) );
             } catch ( final Exception | StackOverflowError e ) {
                 LOG.warn( "Error building summary for page '{}': {}", pageName, e.toString() );
             }

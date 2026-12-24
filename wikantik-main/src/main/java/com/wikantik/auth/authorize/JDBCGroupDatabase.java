@@ -31,7 +31,6 @@ import com.wikantik.jdbc.Jdbc;
 import com.wikantik.jdbc.SqlBinder;
 
 import javax.naming.NamingException;
-import javax.sql.DataSource;
 import java.security.Principal;
 import java.sql.SQLException;
 import java.sql.Timestamp;

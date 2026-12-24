@@ -130,14 +130,17 @@ final class SamlSsoClient implements SsoClient {
         if( !SamlXml.REDIRECT.equals( settings.binding() ) ) {
             throw new IllegalStateException( SSOConfig.PROP_SAML_AUTHN_REQUEST_BINDING + " is not a binding the wiki can use" );
         }
-        String query = "SAMLRequest=" + encoded( deflated( SamlXml.write( authnRequest( address, wiki.described() ) ) ) )
+        final String query = "SAMLRequest=" + encoded( deflated( SamlXml.write( authnRequest( address, wiki.described() ) ) ) )
                 + "&RelayState=" + encoded( settings.callback() );
-        if( wiki.described().signsRequests() || Boolean.TRUE.equals( idp.role().getWantAuthnRequestsSigned() ) ) {
-            final SignatureSigningParameters signing = wiki.described().signing( wiki.keys() );
-            query += "&SigAlg=" + encoded( signing.getSignatureAlgorithm() );
-            query += "&Signature=" + encoded( signature( query, signing ) );
-        }
-        return Optional.of( address + ( address.indexOf( '?' ) < 0 ? "?" : "&" ) + query );
+        final boolean signed = wiki.described().signsRequests() || Boolean.TRUE.equals( idp.role().getWantAuthnRequestsSigned() );
+        return Optional.of( address + ( address.indexOf( '?' ) < 0 ? "?" : "&" )
+                + ( signed ? signed( query, wiki.described().signing( wiki.keys() ) ) : query ) );
+    }
+
+    /** The signature covers the algorithm's name too. */
+    private static String signed( final String query, final SignatureSigningParameters signing ) {
+        final String covered = query + "&SigAlg=" + encoded( signing.getSignatureAlgorithm() );
+        return covered + "&Signature=" + encoded( signature( covered, signing ) );
     }
 
     private static AuthnRequest authnRequest( final String address, final SamlServiceProvider wiki ) {

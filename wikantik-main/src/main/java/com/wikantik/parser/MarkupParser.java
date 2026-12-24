@@ -123,20 +123,6 @@ public abstract class MarkupParser {
    /** The value for anchor element <tt>class</tt> attributes when used for attachments. The value is "attachment". */
    public static final String CLASS_ATTACHMENT = "attachment";
 
-   public static final String[] CLASS_TYPES = {
-      CLASS_WIKIPAGE,
-      CLASS_EDITPAGE,
-      "",
-      CLASS_FOOTNOTE,
-      CLASS_FOOTNOTE_REF,
-      "",
-      CLASS_EXTERNAL,
-      CLASS_INTERWIKI,
-      CLASS_EXTERNAL,
-      CLASS_WIKIPAGE,
-      CLASS_ATTACHMENT
-   };
-
     /**
      *  Constructs a MarkupParser.  The subclass must call this constructor to set up the necessary bits and pieces.
      *

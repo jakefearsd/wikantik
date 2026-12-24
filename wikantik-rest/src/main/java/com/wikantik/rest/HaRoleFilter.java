@@ -155,7 +155,7 @@ public class HaRoleFilter implements Filter {
 
     /** Requests a drain refuses and waits for: any but GET, HEAD and OPTIONS, and every co-editing request. */
     private static boolean canWrite( final String method, final String path ) {
-        return path.startsWith( "/api/collab/" ) || path.equals( "/api/collab" )
+        return path.startsWith( "/api/collab/" ) || "/api/collab".equals( path )
                 || !( "GET".equals( method ) || "HEAD".equals( method ) || "OPTIONS".equals( method ) );
     }
 

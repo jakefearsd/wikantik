@@ -73,7 +73,7 @@ public final class JdbcCredentialStore implements CredentialStore {
     @Override
     public Optional< String > get( final String connectorId, final String name ) {
         if ( cipher == null ) { LOG.warn( "credential get refused for {}/{}: no master key configured", connectorId, name ); return Optional.empty(); }
-        String token = null;
+        final String token;
         try {
             token = jdbc.queryOne(
                 "SELECT ciphertext FROM connector_credentials WHERE connector_id=? AND credential_name=?",

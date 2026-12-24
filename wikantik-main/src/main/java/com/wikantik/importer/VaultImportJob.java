@@ -118,15 +118,19 @@ public final class VaultImportJob implements Runnable {
             }
             importAttachments( created );
             finish( JobState.DONE, null );
+        } catch ( final VirtualMachineError e ) {
+            fail( e );
+            throw e;
         } catch ( final Throwable e ) { // NOPMD - a job must always reach a terminal state, even on an Error
-            LOG.warn( "Obsidian import job {} failed: {}", id, e.toString(), e );
-            finish( JobState.FAILED, describe( e ) );
-            if ( e instanceof VirtualMachineError ) {
-                throw (VirtualMachineError) e;
-            }
+            fail( e );
         } finally {
             discardUpload();
         }
+    }
+
+    private void fail( final Throwable e ) {
+        LOG.warn( "Obsidian import job {} failed: {}", id, e.toString(), e );
+        finish( JobState.FAILED, describe( e ) );
     }
 
     private static String describe( final Throwable e ) {
@@ -276,7 +280,7 @@ public final class VaultImportJob implements Runnable {
         s.put( "attachmentsFailed", count( "attachment", ItemStatus.FAILED ) );
         s.put( "unreferencedFiles", unreferencedFiles );
         final Set< String > created = new HashSet<>();
-        results.stream().filter( r -> r.kind().equals( "page" ) && r.status() == ItemStatus.CREATED )
+        results.stream().filter( r -> "page".equals( r.kind() ) && r.status() == ItemStatus.CREATED )
             .forEach( r -> created.add( r.name() ) );
         s.put( "hubs", hubDrafts.stream().filter( created::contains ).toList() );
         return s;

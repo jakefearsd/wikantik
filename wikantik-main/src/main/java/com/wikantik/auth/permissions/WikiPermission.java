@@ -232,7 +232,7 @@ public final class WikiPermission extends Permission implements Serializable
      */
     static int impliedMask( int mask )
     {
-        if ( ( mask & CREATE_GROUPS_MASK ) > 0 )
+        if ( ( mask & CREATE_GROUPS_MASK ) != 0 )
         {
             mask |= CREATE_PAGES_MASK;
         }

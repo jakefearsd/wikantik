@@ -60,7 +60,6 @@ public class DatabasePolicy
 {
     private static final Logger LOG = LogManager.getLogger( DatabasePolicy.class );
 
-    private final DataSource dataSource;
     private final String tableName;
     private final Jdbc jdbc;
 
@@ -90,7 +89,6 @@ public class DatabasePolicy
      */
     public DatabasePolicy( final DataSource dataSource, final String tableName )
     {
-        this.dataSource = dataSource;
         this.tableName = tableName;
         this.jdbc = new Jdbc( dataSource );
         refresh();

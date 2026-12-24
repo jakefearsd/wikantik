@@ -28,28 +28,16 @@ import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 import io.modelcontextprotocol.spec.McpSchema.ListToolsResult;
 import com.wikantik.its.environment.Env;
-import org.yaml.snakeyaml.DumperOptions;
-import org.yaml.snakeyaml.Yaml;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Duration;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Stream;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * Helper wrapping {@link McpSyncClient} with typed convenience methods for MCP integration tests.
  */
 public class McpTestClient implements AutoCloseable {
-    private static final Logger LOG = LoggerFactory.getLogger( McpTestClient.class );
-
-
     private static final Gson GSON = new Gson();
 
     private final McpSyncClient client;
@@ -150,47 +138,6 @@ public class McpTestClient implements AutoCloseable {
             throw new AssertionError( "write_pages returned no results for " + pageName + ": " + response );
         }
         return results.get( 0 );
-    }
-
-    /**
-     * Build the content of a Markdown file, prepending YAML frontmatter when
-     * metadata is supplied. Mirrors the format produced by
-     * {@code ExportContentTool} so the round-trip matches.
-     */
-    private static String buildMarkdownFile( final String content, final Map< String, Object > metadata ) {
-        if ( metadata == null || metadata.isEmpty() ) {
-            return content;
-        }
-        final DumperOptions options = new DumperOptions();
-        options.setDefaultFlowStyle( DumperOptions.FlowStyle.BLOCK );
-        options.setPrettyFlow( true );
-        final String yaml = new Yaml( options ).dump( metadata );
-        final StringBuilder sb = new StringBuilder();
-        sb.append( "---\n" );
-        sb.append( yaml );
-        if ( !yaml.endsWith( "\n" ) ) {
-            sb.append( '\n' );
-        }
-        sb.append( "---\n" );
-        sb.append( content );
-        return sb.toString();
-    }
-
-    private static void deleteRecursively( final Path dir ) {
-        if ( dir == null || !Files.exists( dir ) ) {
-            return;
-        }
-        try ( Stream< Path > stream = Files.walk( dir ) ) {
-            stream.sorted( Comparator.reverseOrder() ).forEach( p -> {
-                try {
-                    Files.deleteIfExists( p );
-                } catch ( final IOException e ) {
-                    LOG.warn( "Could not delete {} during test cleanup: {}", p, e.getMessage() );
-                }
-            } );
-        } catch ( final IOException e ) {
-            LOG.warn( "Could not walk {} during test cleanup: {}", dir, e.getMessage() );
-        }
     }
 
     public Map< String, Object > getBacklinks( final String pageName ) {

@@ -168,7 +168,7 @@ public final class BundleEvalRunner {
 
     /** {@code {SIMILARITY=0.700, IDENTIFIER=0.500}}: the categories the run scored, in enum order. */
     private static String recallByCategoryText( final BundleEvalReport report ) {
-        final java.util.Set< BundleCategory > asked = new java.util.HashSet<>();
+        final java.util.Set< BundleCategory > asked = java.util.EnumSet.noneOf( BundleCategory.class );
         for ( final BundleEvalReport.QuerySimilarity s : report.similarities() ) asked.add( s.category() );
         return java.util.Arrays.stream( BundleCategory.values() )
             .filter( c -> asked.contains( c ) && report.recallByCategory().containsKey( c ) )

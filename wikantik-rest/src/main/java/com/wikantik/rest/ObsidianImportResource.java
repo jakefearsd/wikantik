@@ -197,7 +197,7 @@ public class ObsidianImportResource extends RestServletBase implements Initializ
             final Part part = uploads.filePart( req );
             final ImportOptions options = ImportOptions.parse( req.getParameter( "clusterMode" ), req.getParameter( "cluster" ) );
             upload = uploads.spool( part );   // before the permit: a slow uploader must not hold a CPU permit
-            try ( ImportJobRegistry.PlanPermit permit = registry.acquirePlan() ) {
+            try ( ImportJobRegistry.PlanPermit _ = registry.acquirePlan() ) {
                 sendJson( resp, importService().plan( upload, options ).plan() );
             }
         } catch ( final ImportUploads.UploadRejected e ) {
@@ -252,7 +252,7 @@ public class ObsidianImportResource extends RestServletBase implements Initializ
         final ImportOptions options = ImportOptions.parse( req.getParameter( "clusterMode" ), req.getParameter( "cluster" ) );
         final SpooledUpload upload = uploads.spool( part );
         // The plan permit is taken only after the upload is spooled, so a slow uploader cannot starve permits.
-        try ( ImportJobRegistry.PlanPermit permit = registry.acquirePlan() ) {
+        try ( ImportJobRegistry.PlanPermit _ = registry.acquirePlan() ) {
             return new Planned( upload, importService().plan( upload, options ) );
         } catch ( final IOException | ProviderException | VaultArchiveException | ImportLimitException
                        | ImportJobConflictException | RuntimeException e ) {

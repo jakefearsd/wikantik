@@ -81,7 +81,7 @@ public class WikantikLinkAttributeProvider implements AttributeProvider {
             } else if( linkOperations.isInterWikiLink( link.getWikiLink() ) ) {
                 linkState = new InterWikiLinkAttributeProviderState( wikiContext, link.hasRef(), isImageInlining, inlineImagePatterns );
             } else if( Strings.CS.startsWith( link.getWikiLink(), "#" ) ) {
-                linkState = new LocalFootnoteLinkAttributeProviderState( wikiContext );
+                linkState = new LocalFootnoteLinkAttributeProviderState();
             } else if( TextUtil.isNumber( link.getWikiLink() ) ) {
                 linkState = new LocalFootnoteRefLinkAttributeProviderState( wikiContext );
             } else {
@@ -93,7 +93,7 @@ public class WikantikLinkAttributeProvider implements AttributeProvider {
 
     private NodeAttributeProviderState< WikantikLink > nativeState( final NativeWikiLinkNode n ) {
         return switch( n.kind() ) {
-            case PAGE, ANCHOR -> new LocalReadLinkAttributeProviderState( wikiContext );
+            case PAGE, ANCHOR -> new LocalReadLinkAttributeProviderState();
             case MISSING -> new LocalEditLinkAttributeProviderState( wikiContext, n.target() );
             case ATTACHMENT -> ( a, l ) -> {
                 a.replaceValue( "class", MarkupParser.CLASS_ATTACHMENT );

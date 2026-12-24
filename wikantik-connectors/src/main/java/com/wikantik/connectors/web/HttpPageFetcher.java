@@ -66,26 +66,17 @@ public final class HttpPageFetcher implements PageFetcher {
     public FetchResult fetch( final String url ) {
         try {
             URI target = URI.create( url );
-            for ( int hop = 0; ; hop++ ) {
-                EgressGuard.check( target );   // SSRF guard, re-checked on each redirect
-                final HttpRequest request = HttpRequest.newBuilder( target )
-                    .header( "User-Agent", userAgent )
-                    .timeout( timeout )
-                    .GET()
-                    .build();
-                final HttpResponse< byte[] > response = client.send( request,
-                    info -> new CappedBodySubscriber( maxBodyBytes ) );
-                if ( EgressGuard.isRedirect( response.statusCode() ) && hop < EgressGuard.MAX_REDIRECTS ) {
-                    target = EgressGuard.followsSafely( target,
-                        response.headers().firstValue( "location" ).orElse( null ) );
-                    continue;
-                }
-                return new FetchResult(
-                    response.statusCode(),
-                    response.headers().firstValue( "content-type" ).orElse( null ),
-                    response.body(),
-                    response.uri().toString() );
+            HttpResponse< byte[] > response = send( target );
+            for ( int hop = 0; EgressGuard.isRedirect( response.statusCode() ) && hop < EgressGuard.MAX_REDIRECTS; hop++ ) {
+                target = EgressGuard.followsSafely( target,
+                    response.headers().firstValue( "location" ).orElse( null ) );
+                response = send( target );
             }
+            return new FetchResult(
+                response.statusCode(),
+                response.headers().firstValue( "content-type" ).orElse( null ),
+                response.body(),
+                response.uri().toString() );
         } catch ( final EgressGuard.EgressBlockedException e ) {
             LOG.warn( "fetch blocked by egress policy for {}: {}", url, e.getMessage() );
             return new FetchResult( 0, null, new byte[0], url );
@@ -103,5 +94,17 @@ public final class HttpPageFetcher implements PageFetcher {
             LOG.warn( "fetch skipped for malformed url {}: {}", url, e.getMessage() );
             return new FetchResult( 0, null, new byte[0], url );
         }
+    }
+
+    /** One GET with no redirect following; the egress policy is checked first, so every hop passes it. */
+    private HttpResponse< byte[] > send( final URI target )
+            throws EgressGuard.EgressBlockedException, IOException, InterruptedException {
+        EgressGuard.check( target );   // SSRF guard
+        final HttpRequest request = HttpRequest.newBuilder( target )
+            .header( "User-Agent", userAgent )
+            .timeout( timeout )
+            .GET()
+            .build();
+        return client.send( request, info -> new CappedBodySubscriber( maxBodyBytes ) );
     }
 }

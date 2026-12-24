@@ -325,11 +325,11 @@ public final class GroupPermission extends Permission implements Serializable
      */
     static int impliedMask( int mask )
     {
-        if ( ( mask & DELETE_MASK ) > 0 )
+        if ( ( mask & DELETE_MASK ) != 0 )
         {
             mask |= EDIT_MASK;
         }
-        if ( ( mask & EDIT_MASK ) > 0 )
+        if ( ( mask & EDIT_MASK ) != 0 )
         {
             mask |= VIEW_MASK;
         }

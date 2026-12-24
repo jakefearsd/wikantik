@@ -625,7 +625,7 @@ class DefaultReferenceManagerDiskRoundTripTest {
     private void writeAttrsCacheFixture( final File workDir, final String hashForPage, final long version,
                                           final String storedPageName, final Map< String, String > entries )
             throws Exception {
-        // Mirrors DefaultReferenceManager.getHashFileName(): MD5(pageName) + ".cache".
+        // Mirrors PageAttributeStore.hashFileName(): MD5(pageName) + ".cache".
         final java.security.MessageDigest digest = java.security.MessageDigest.getInstance( "MD5" );
         final byte[] dig = digest.digest( hashForPage.getBytes( java.nio.charset.StandardCharsets.UTF_8 ) );
         final String hashName = java.util.HexFormat.of().withUpperCase().formatHex( dig ) + ".cache";
@@ -647,24 +647,12 @@ class DefaultReferenceManagerDiskRoundTripTest {
     }
 
     // -----------------------------------------------------------------------
-    // getHashFileName(null) — defensive null guard
+    // hashFileName(null) — defensive null guard
     // -----------------------------------------------------------------------
 
     @Test
-    void getHashFileName_nullPageName_returnsNull() throws Exception {
-        final java.lang.reflect.Method m = DefaultReferenceManager.class
-                .getDeclaredMethod( "getHashFileName", String.class );
-        m.setAccessible( true );
-
-        final PageManager pageManager = mock( PageManager.class );
-        final AttachmentManager attachmentManager = mock( AttachmentManager.class );
-        final Engine engine = MockEngineBuilder.engine()
-                .with( PageManager.class, pageManager )
-                .with( AttachmentManager.class, attachmentManager )
-                .build();
-        final DefaultReferenceManager mgr = new DefaultReferenceManager( engine, pageManager, attachmentManager );
-
-        assertNull( m.invoke( mgr, new Object[] { null } ) );
+    void getHashFileName_nullPageName_returnsNull() {
+        assertNull( new PageAttributeStore( () -> "unused" ).hashFileName( null ) );
     }
 
     // -----------------------------------------------------------------------

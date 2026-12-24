@@ -30,14 +30,11 @@ import com.wikantik.collab.CollabSessionRegistry;
 import com.wikantik.collab.adapter.CollabEngineAccess;
 import com.wikantik.comments.PageOwnerService;
 import com.wikantik.pagegraph.spine.TrustedAuthorsDao;
-import com.wikantik.WikiEngine;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import java.security.Principal;
 import java.sql.SQLException;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.function.Function;
 
 /**

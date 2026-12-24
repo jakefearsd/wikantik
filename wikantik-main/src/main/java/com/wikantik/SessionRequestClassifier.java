@@ -79,11 +79,9 @@ final class SessionRequestClassifier {
         //     its header authenticates nothing and the request is anonymous. Bearer/API-key is handled above
         //     via the API_KEY auth-type and stays stateless.
         final String authz = request.getHeader( "Authorization" );
-        if ( authz != null && authz.regionMatches( true, 0, "Basic ", 0, 6 ) && request.getRequestedSessionId() != null ) {
-            return true;
-        }
-        // 3. Scan cookies for any identity-bearing name.
-        return hasIdentityCookie( request.getCookies() );
+        return authz != null && authz.regionMatches( true, 0, "Basic ", 0, 6 ) && request.getRequestedSessionId() != null
+                // 3. Scan cookies for any identity-bearing name.
+                || hasIdentityCookie( request.getCookies() );
     }
 
     private static boolean hasIdentityCookie( final Cookie[] cookies ) {

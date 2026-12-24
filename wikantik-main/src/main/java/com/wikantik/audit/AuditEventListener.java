@@ -86,8 +86,7 @@ public final class AuditEventListener implements WikiEventListener {
             if ( entry != null ) audit.record( entry );
         } else if ( event instanceof WikiPageRenameEvent re ) {
             // Must test WikiPageRenameEvent before WikiPageEvent — it's a subclass.
-            final AuditEntry entry = mapRename( re );
-            if ( entry != null ) audit.record( entry );
+            audit.record( mapRename( re ) );
         } else if ( event instanceof WikiPageEvent pe ) {
             final AuditEntry entry = mapPage( pe );
             if ( entry != null ) audit.record( entry );

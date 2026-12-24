@@ -111,14 +111,11 @@ final class RetrievalQualityRetriever {
     private static List< String > rankForMode( final RetrievalMode mode, final String query,
                                                final List< String > bm25Names,
                                                final HybridSearchService hybridSearch ) {
-        switch ( mode ) {
-            case BM25:
-                return bm25Names;
-            case HYBRID:
-                return hybridSearch == null ? bm25Names
-                    : hybridSearch.rerankWithChunks( query, bm25Names ).fusedPageNames();
-            case HYBRID_GRAPH:
-            case HYBRID_GRAPH_WEIGHTED:
+        return switch ( mode ) {
+            case BM25 -> bm25Names;
+            case HYBRID -> hybridSearch == null ? bm25Names
+                : hybridSearch.rerankWithChunks( query, bm25Names ).fusedPageNames();
+            case HYBRID_GRAPH, HYBRID_GRAPH_WEIGHTED -> {
                 // Retired modes: the KG page-level graph rerank was deleted after the
                 // Phase-4 Track-A ceiling spike measured zero lift even with a
                 // Claude-quality KG (eval/kg-spike/A1-findings.md). The enum constants
@@ -126,10 +123,9 @@ final class RetrievalQualityRetriever {
                 // run degrades to plain HYBRID rather than silently measuring BM25.
                 LOG.warn( "Retrieval mode {} is retired (graph rerank removed); running HYBRID instead",
                     mode );
-                return hybridSearch == null ? bm25Names
+                yield hybridSearch == null ? bm25Names
                     : hybridSearch.rerankWithChunks( query, bm25Names ).fusedPageNames();
-            default:
-                return bm25Names;
-        }
+            }
+        };
     }
 }

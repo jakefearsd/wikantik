@@ -90,13 +90,12 @@ public final class CitationMarkupParser {
                     return false;
                 }
                 final int end = tail( close + 1 );
-                if ( end < 0 ) {
-                    pos = close + 1; // every opener before this ] shares it, and fails the same way
-                    continue;
+                if ( end >= 0 ) {
+                    claim = s.substring( open + 1, close );
+                    cursor = end;
+                    return true;
                 }
-                claim = s.substring( open + 1, close );
-                cursor = end;
-                return true;
+                pos = close + 1; // every opener before this ] shares it, and fails the same way
             }
         }
 

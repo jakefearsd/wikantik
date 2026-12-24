@@ -55,7 +55,7 @@ import java.util.List;
  * {@code application.properties}; this class holds the rest, most of which a standalone Tomcat reads from its own
  * {@code conf/} folder.
  */
-class WikiContainer extends TomcatServletWebServerFactory {
+final class WikiContainer extends TomcatServletWebServerFactory {
 
     private static final Logger LOG = LogManager.getLogger( WikiContainer.class );
 

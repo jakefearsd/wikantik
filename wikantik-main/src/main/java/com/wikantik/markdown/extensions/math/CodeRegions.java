@@ -86,7 +86,7 @@ public final class CodeRegions {
             inFence = true;
             fenceMarker = trimmedFenceLine.startsWith("```") ? "```" : "~~~";
             final String info = trimmedFenceLine.substring(3).strip().toLowerCase( Locale.ROOT );
-            fenceIsMath = info.equals("math");
+            fenceIsMath = "math".equals(info);
         }
 
         private void maskUnlessMath(final String line, final int offset) {

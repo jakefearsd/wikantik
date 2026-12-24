@@ -61,7 +61,7 @@ final class DirectiveSpelling {
         if ( keyword.length() > ALLOW.length() ) {
             return Shape.ALLOW_PREFIXED_WORD;
         }
-        boolean caseVariant = !keyword.equals( ALLOW );
+        boolean caseVariant = !ALLOW.equals( keyword );
         final int permissionStart = DirectiveCandidates.skipWhitespace( text, keywordEnd, end );
         final String permission = text.substring( permissionStart, wordEnd( text, permissionStart, end ) );
         if ( permission.isEmpty() ) {

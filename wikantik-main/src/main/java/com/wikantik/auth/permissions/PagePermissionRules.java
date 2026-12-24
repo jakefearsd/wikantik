@@ -93,10 +93,7 @@ final class PagePermissionRules {
         if ( superSet.startsWith( WILDCARD ) ) {
             return subSet.endsWith( superSet.substring( 1 ) );
         }
-        if ( superSet.endsWith( WILDCARD ) ) {
-            return subSet.startsWith( superSet.substring( 0, superSet.length() - 1 ) );
-        }
-        return false;
+        return superSet.endsWith( WILDCARD ) && subSet.startsWith( superSet.substring( 0, superSet.length() - 1 ) );
     }
 
     /**

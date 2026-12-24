@@ -81,11 +81,9 @@ class DefaultReferenceManagerAtomicWriteTest {
     @Test
     void failedAttrSerializeKeepsPreviousAttributeCache( @TempDir final File workDir ) throws Exception {
         final DefaultReferenceManager mgr = manager( workDir );
-        final Method hash = DefaultReferenceManager.class.getDeclaredMethod( "getHashFileName", String.class );
-        hash.setAccessible( true );
         final File attrDir = new File( workDir, "refmgr-attr" );
         assertTrue( attrDir.mkdirs() );
-        final File cache = new File( attrDir, ( String ) hash.invoke( mgr, "HasAttrs" ) );
+        final File cache = new File( attrDir, new PageAttributeStore( workDir::getPath ).hashFileName( "HasAttrs" ) );
         Files.write( cache.toPath(), SENTINEL );
 
         final Page page = mock( Page.class );

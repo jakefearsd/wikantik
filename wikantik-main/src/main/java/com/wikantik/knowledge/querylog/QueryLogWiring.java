@@ -18,7 +18,6 @@
  */
 package com.wikantik.knowledge.querylog;
 
-import java.util.function.BooleanSupplier;
 import com.wikantik.api.querylog.QueryLogReader;
 import com.wikantik.api.querylog.QueryLogService;
 

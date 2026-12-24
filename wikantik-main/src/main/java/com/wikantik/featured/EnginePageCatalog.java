@@ -73,10 +73,8 @@ final class EnginePageCatalog implements PageCatalog {
                 return false;
             }
             final Session guest = Wiki.session().guest( engine );
-            if ( !new PermissionFilter( engine ).canAccessQuietly( guest, slug, "view" ) ) {
-                return false;
-            }
-            return !isDraft( pm.getPureText( slug, com.wikantik.api.providers.PageProvider.LATEST_VERSION ) );
+            return new PermissionFilter( engine ).canAccessQuietly( guest, slug, "view" )
+                    && !isDraft( pm.getPureText( slug, com.wikantik.api.providers.PageProvider.LATEST_VERSION ) );
         } catch ( final RuntimeException | com.wikantik.api.exceptions.ProviderException e ) {
             LOG.warn( "Featured: eligibility check for '{}' failed, treating as not eligible: {}", slug, e.getMessage(), e );
             return false;

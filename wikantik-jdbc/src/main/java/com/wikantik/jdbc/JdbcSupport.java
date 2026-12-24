@@ -31,7 +31,7 @@ import java.util.Optional;
  * without depending on each other.
  *
  * <p>A thin {@code extends}-convenience wrapper: every protected method here is a one-line
- * delegate to a private {@link Jdbc} instance (built over {@link #dataSource}, so write-guard
+ * delegate to a private {@link Jdbc} instance (built over the constructor's data source, so write-guard
  * behaviour is the same). New code should prefer holding a {@link Jdbc} field directly over
  * extending this class. These deliberately do NOT decide the exception policy (log level,
  * wrap-vs-swallow, message text) — that varies per call site across the repositories (some
@@ -45,11 +45,9 @@ import java.util.Optional;
  */
 public abstract class JdbcSupport {
 
-    protected final DataSource dataSource;
     private final Jdbc jdbc;
 
     protected JdbcSupport( final DataSource dataSource ) {
-        this.dataSource = dataSource;
         this.jdbc = new Jdbc( dataSource );
     }
 

@@ -482,10 +482,6 @@ public final class TextUtil {
         return PageSections.getSection( pagedata, section );
     }
 
-    private static char toHex( final int nibble ) {
-        return HEX_DIGITS.charAt( nibble & 0xF );
-    }
-
     /**
      * Generate a random String suitable for use as a temporary password.
      *

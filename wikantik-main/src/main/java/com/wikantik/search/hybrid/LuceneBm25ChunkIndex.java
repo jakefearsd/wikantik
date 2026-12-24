@@ -219,9 +219,9 @@ public final class LuceneBm25ChunkIndex {
      * @return true when the index is now current; false when it could not be brought current (the caller reloads)
      */
     public boolean applyDelta( final Collection< UUID > changedChunkIds ) {
-        if ( store == null ) return true;   // in-list (test) instance: nothing to catch up from
-        return LuceneChunkIds.deltaTargets( "BM25", changedChunkIds, searcherManager, F_ID_HI, F_ID_LO,
-                store::allIds ).map( targets -> targets.isEmpty() || upsert( targets ) ).orElse( false );
+        return store == null   // in-list (test) instance: nothing to catch up from
+                || LuceneChunkIds.deltaTargets( "BM25", changedChunkIds, searcherManager, F_ID_HI, F_ID_LO,
+                        store::allIds ).map( targets -> targets.isEmpty() || upsert( targets ) ).orElse( false );
     }
 
     /**

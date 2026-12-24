@@ -40,28 +40,21 @@ import com.wikantik.page.subsystem.PageSubsystemBridge;
 import com.wikantik.knowledge.chunking.ContentChunkRepository;
 import com.wikantik.knowledge.retrieval.ContributingChunkAssembler;
 import com.wikantik.api.pagegraph.ClusterPath;
-import com.wikantik.api.pagegraph.PageDescriptor;
-import com.wikantik.api.pagegraph.StructuralIndexService;
-import com.wikantik.pagegraph.subsystem.PageGraphSubsystemBridge;
 import com.wikantik.knowledge.retrieval.PageListEngine;
 import com.wikantik.knowledge.retrieval.RelatedPagesFinder;
 import com.wikantik.search.FrontmatterMetadataCache;
 import com.wikantik.search.SearchManager;
 import com.wikantik.search.hybrid.ChunkVectorIndex;
 import com.wikantik.search.hybrid.HybridSearchService;
-import com.wikantik.search.hybrid.ScoredChunk;
 import com.wikantik.util.WikiPageUrls;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**

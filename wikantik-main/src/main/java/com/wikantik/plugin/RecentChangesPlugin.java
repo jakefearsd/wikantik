@@ -29,7 +29,6 @@ import com.wikantik.api.core.Page;
 import com.wikantik.api.exceptions.PluginException;
 import com.wikantik.api.identity.IdentityDisplay;
 import com.wikantik.api.identity.PublicIdentity;
-import com.wikantik.api.plugin.Plugin;
 import com.wikantik.attachment.Attachment;
 import com.wikantik.api.managers.SystemPageRegistry;
 import com.wikantik.auth.identity.PublicIdentities;
@@ -68,7 +67,7 @@ import java.util.Map;
  *  Because the listing therefore depends on who is looking, the render is flagged
  *  {@link Context#VAR_VIEWER_SENSITIVE} and is never stored in the shared render caches.</p>
  */
-public class RecentChangesPlugin extends AbstractReferralPlugin implements Plugin {
+public class RecentChangesPlugin extends AbstractReferralPlugin {
 	
     private static final Logger LOG = LogManager.getLogger( RecentChangesPlugin.class );
     

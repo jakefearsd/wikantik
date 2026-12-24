@@ -171,8 +171,6 @@ public final class WikiEventManager {
      *
      *  @return A shared instance of the WikiEventManager
      */
-    @SuppressFBWarnings( value = "MS_EXPOSE_REP",
-            justification = "Returning the shared singleton is the defined contract of this method." )
     @SuppressWarnings( "PMD.SingletonClassReturningNewInstance" ) // `new` runs once on first call; subsequent calls return the cached instance via c_instance (set in the ctor).
     public static WikiEventManager getInstance() {
         WikiEventManager instance = c_instance;

@@ -88,12 +88,11 @@ public final class SitemapSourceConnector implements SourceConnector {
         boolean seen = false;
         for ( final String url : pageUrls ) {
             seen |= url.equals( from );
-            if ( !seen || visited.contains( url ) ) continue;
-            if ( config.sameHostOnly()
-                && WebConnectorSupport.hostOf( url, LOG, "sitemap" ).map( h -> !allowedHosts.contains( h ) ).orElse( true ) ) {
-                continue;
+            if ( seen && !visited.contains( url )
+                && ( !config.sameHostOnly()
+                    || WebConnectorSupport.hostOf( url, LOG, "sitemap" ).map( allowedHosts::contains ).orElse( false ) ) ) {
+                return true;
             }
-            return true;
         }
         return false;
     }

@@ -26,9 +26,9 @@ import org.jetbrains.annotations.NotNull;
 /** An Obsidian {@code ==highlight==}: inline content between two {@code ==} delimiters, rendered as {@code <mark>}. */
 public class Highlight extends Node implements DelimitedNode {
 
-    private BasedSequence openingMarker = BasedSequence.NULL;
-    private BasedSequence text = BasedSequence.NULL;
-    private BasedSequence closingMarker = BasedSequence.NULL;
+    private BasedSequence openingMarker;
+    private BasedSequence text;
+    private BasedSequence closingMarker;
 
     public Highlight( final BasedSequence openingMarker, final BasedSequence text, final BasedSequence closingMarker ) {
         super( openingMarker.baseSubSequence( openingMarker.getStartOffset(), closingMarker.getEndOffset() ) );

@@ -71,13 +71,8 @@ final class ConditionalGet {
             return false;
         }
 
-        //  HTTP 1.1 ETags go first
-        if( matchesETag( req, pageName, lastModified ) ) {
-            return true;
-        }
-
-        //  Next, try if-modified-since
-        return matchesIfModifiedSince( req, lastModified );
+        //  HTTP 1.1 ETags go first, then if-modified-since
+        return matchesETag( req, pageName, lastModified ) || matchesIfModifiedSince( req, lastModified );
     }
 
     private static boolean matchesETag( final HttpServletRequest req, final String pageName, final Date lastModified ) {

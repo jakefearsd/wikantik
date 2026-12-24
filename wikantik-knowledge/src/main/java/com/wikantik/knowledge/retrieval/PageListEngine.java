@@ -202,11 +202,9 @@ public final class PageListEngine {
         final List< String > required = f.tags().stream().filter( java.util.Objects::nonNull )
                 .map( InlineTagSyntax::normalise ).filter( t -> !t.isEmpty() ).toList();
         final List< String > fmTags = InlineTagSyntax.findableTags( stringList( meta.get( "tags" ) ), List.of() );
-        if ( fmTags.containsAll( required ) ) {
-            return true;
-        }
-        return InlineTagSyntax.findableTags( stringList( meta.get( "tags" ) ), inlineTagsOf( page ) )
-                .containsAll( required );
+        return fmTags.containsAll( required )
+                || InlineTagSyntax.findableTags( stringList( meta.get( "tags" ) ), inlineTagsOf( page ) )
+                        .containsAll( required );
     }
 
     /** The page's inline tags: the structural index's when it holds the page, else read off the body. */

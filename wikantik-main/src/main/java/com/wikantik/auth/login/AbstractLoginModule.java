@@ -53,8 +53,6 @@ public abstract class AbstractLoginModule implements LoginModule {
      */
     protected Collection< Principal > principals;
 
-    protected Map< String, ? > state;
-
     protected Subject subject;
 
     protected static final String NULL = "(null)";
@@ -133,7 +131,6 @@ public abstract class AbstractLoginModule implements LoginModule {
         principals = new HashSet<>();
         this.subject = subject;
         handler = callbackHandler;
-        state = sharedState;
         this.options = options;
         if ( subject == null ) {
             throw new IllegalStateException( "Subject cannot be null" );

@@ -156,7 +156,6 @@ public class DefaultReferenceManager implements PageFilter, com.wikantik.api.man
     private static final long serialVersionUID = ReferenceSnapshotStore.FORMAT_VERSION;
 
     private final transient PageManager pageManager;
-    private final transient AttachmentManager attachmentManager;
 
     /**
      *  Builds a new ReferenceManager with all dependencies injected directly.
@@ -173,7 +172,6 @@ public class DefaultReferenceManager implements PageFilter, com.wikantik.api.man
                                     final AttachmentManager attachmentManager ) {
         this.engine = newEngine;
         this.pageManager = pageManager;
-        this.attachmentManager = attachmentManager;
         final boolean matchEnglishPlurals = TextUtil.getBooleanProperty( newEngine.getWikiProperties(), Engine.PROP_MATCHPLURALS, false );
         index = new ReferenceIndex( pageManager, this::getFinalPageName, matchEnglishPlurals );
         attributeStore = new PageAttributeStore( () -> engine.getWorkDir() );
@@ -266,10 +264,6 @@ public class DefaultReferenceManager implements PageFilter, com.wikantik.api.man
     @Override
     public void destroy( final Engine engine ) {
         snapshots.destroy();
-    }
-
-    private String getHashFileName( final String pageName ) {
-        return attributeStore.hashFileName( pageName );
     }
 
     /**

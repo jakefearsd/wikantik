@@ -97,10 +97,7 @@ public final class ExportSelectionResolver {
         if ( selection.type().isPresent() && page.type() != selection.type().get() ) {
             return false;
         }
-        if ( selection.status().isPresent() && !statusMatches( page, selection.status().get(), catalog ) ) {
-            return false;
-        }
-        return true;
+        return selection.status().isEmpty() || statusMatches( page, selection.status().get(), catalog );
     }
 
     private boolean clusterMatches( final PageDescriptor page, final ExportSelection selection ) {

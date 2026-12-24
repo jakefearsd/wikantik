@@ -56,8 +56,6 @@ public class DefaultGroupManager implements GroupManager, Authorizer, WikiEventL
 
     protected Engine engine;
 
-    protected WikiEventListener groupListener;
-
     private GroupDatabase groupDatabase;
 
     /** Map with GroupPrincipals as keys, and Groups as values. Read without the lock; written under it. */

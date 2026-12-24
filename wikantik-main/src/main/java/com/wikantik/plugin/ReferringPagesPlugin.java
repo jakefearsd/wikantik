@@ -120,7 +120,7 @@ public class ReferringPagesPlugin extends AbstractReferralPlugin {
             }
 
             // If nothing was left after filtering or during search
-            if( links == null || links.isEmpty()) {
+            if( links.isEmpty()) {
                 wikitext = rb.getString( "referringpagesplugin.nobody" );
                 result.append( makeHTML( context, wikitext ) );
             } else  if( PARAM_SHOW_VALUE_COUNT.equals( show ) ) {

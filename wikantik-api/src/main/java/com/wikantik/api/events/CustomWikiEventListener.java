@@ -21,7 +21,6 @@ package com.wikantik.api.events;
 import com.wikantik.api.core.Engine;
 import com.wikantik.api.engine.Initializable;
 import com.wikantik.event.WikiEventListener;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import java.util.Collections;
 import java.util.List;
@@ -44,8 +43,6 @@ public interface CustomWikiEventListener< T > extends WikiEventListener, Initial
      * to strong-reference custom event listeners. A copy-on-write list, so listeners may be added while another
      * thread iterates a {@link #listeners()} view.
      */
-    @SuppressFBWarnings( value = "MS_OOI_PKGPROTECT",
-            justification = "Interface static mutable state is the registry for custom listeners; access is mediated by addListener/clearListeners/listeners()." )
     List< CustomWikiEventListener< ? > > LISTENERS = new CopyOnWriteArrayList<>();
 
     /**

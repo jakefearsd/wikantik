@@ -139,13 +139,13 @@ public record YouTubeVideo( String id, String title, int start, LocalDate upload
         final String scheme = uri.getScheme();
         final String host = uri.getHost();
         return host != null && scheme != null
-                && ( scheme.equalsIgnoreCase( "http" ) || scheme.equalsIgnoreCase( "https" ) )
+                && ( "http".equalsIgnoreCase( scheme ) || "https".equalsIgnoreCase( scheme ) )
                 && HOSTS.contains( host.toLowerCase( Locale.ROOT ) );
     }
 
     private static String candidateId( final URI uri ) {
         final String path = uri.getPath() == null ? "" : uri.getPath();
-        if( uri.getHost().equalsIgnoreCase( "youtu.be" ) ) {
+        if( "youtu.be".equalsIgnoreCase( uri.getHost() ) ) {
             return path.startsWith( "/" ) ? path.substring( 1 ) : path;
         }
         for( final String prefix : new String[] { "/shorts/", "/embed/" } ) {
@@ -153,7 +153,7 @@ public record YouTubeVideo( String id, String title, int start, LocalDate upload
                 return path.substring( prefix.length() );
             }
         }
-        return path.equals( "/watch" ) ? queryParam( uri.getRawQuery(), "v" ) : null;
+        return "/watch".equals( path ) ? queryParam( uri.getRawQuery(), "v" ) : null;
     }
 
     private static String queryParam( final String query, final String name ) {

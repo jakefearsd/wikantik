@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -85,7 +86,7 @@ public class McpFrontmatterValidationIT extends WithMcpTestSetup {
         // mentions 'audience' so the agent can identify and fix the offending field.
         final boolean hasViolationsList = entry.containsKey( "violations" );
         final boolean errorMentionsAudience = String.valueOf( entry.get( "error" ) )
-                .toLowerCase().contains( "audience" );
+                .toLowerCase( Locale.ROOT ).contains( "audience" );
         Assertions.assertTrue( hasViolationsList || errorMentionsAudience,
                 "Refusal must cite 'audience' in violations or error message: " + entry );
 

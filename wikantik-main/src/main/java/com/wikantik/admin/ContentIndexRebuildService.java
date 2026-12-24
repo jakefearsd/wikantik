@@ -95,7 +95,6 @@ public class ContentIndexRebuildService {
     private final SystemPageRegistry systemPages;
     private final LuceneReindexQueue lucene;
     private final ContentChunkRepository chunkRepo;
-    private final ContentChunker chunker;
     private final BooleanSupplier rebuildEnabled;
     private final long luceneDrainPollMs;
 
@@ -170,7 +169,6 @@ public class ContentIndexRebuildService {
         this.systemPages = systemPages;
         this.lucene = lucene;
         this.chunkRepo = chunkRepo;
-        this.chunker = chunker;
         this.rebuildEnabled = rebuildEnabled;
         this.luceneDrainPollMs = luceneDrainPollMs;
         this.chunkProjection = new ChunkProjectionStep( pages, systemPages, chunkRepo, chunker,

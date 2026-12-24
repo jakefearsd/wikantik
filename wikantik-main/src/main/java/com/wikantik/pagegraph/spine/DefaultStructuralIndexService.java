@@ -429,7 +429,7 @@ public class DefaultStructuralIndexService implements StructuralIndexService {
             return;
         }
         deferredRows.forget( pd.slug() );
-        PageCanonicalIdsDao.UpsertResult upsertResult = null;
+        PageCanonicalIdsDao.UpsertResult upsertResult;
         try {
             upsertResult = dao.upsert( pd.canonicalId(), pd.slug(), pd.title(),
                                        pd.type().asFrontmatterValue(), pd.cluster() );

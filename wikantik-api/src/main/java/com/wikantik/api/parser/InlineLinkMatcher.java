@@ -89,19 +89,18 @@ public final class InlineLinkMatcher {
             if ( close < 0 || close + 1 >= s.length() ) {
                 break;
             }
-            if ( s.charAt( close + 1 ) != '(' ) {
-                pos = close + 1; // every opener before this ] shares it, and fails the same way
-                continue;
+            if ( s.charAt( close + 1 ) == '(' ) {
+                final int paren = s.indexOf( ')', close + 2 );
+                if ( paren < 0 ) {
+                    break; // no ) anywhere to the right: nothing later can match either
+                }
+                start = open;
+                textEnd = close;
+                end = paren + 1;
+                cursor = end;
+                return true;
             }
-            final int paren = s.indexOf( ')', close + 2 );
-            if ( paren < 0 ) {
-                break; // no ) anywhere to the right: nothing later can match either
-            }
-            start = open;
-            textEnd = close;
-            end = paren + 1;
-            cursor = end;
-            return true;
+            pos = close + 1; // every opener before this ] shares it, and fails the same way
         }
         exhausted = true;
         start = -1;

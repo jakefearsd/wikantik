@@ -27,6 +27,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
+import java.util.Locale;
 
 import static com.codeborne.selenide.Selenide.$;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -51,7 +52,7 @@ public class InlineTagIT extends WithIntegrationTestSetup {
     static void seed() throws Exception {
         RestSeedHelper.writePage( INLINE, "Notes that mention #" + TAG + " in passing.\n\nAnd `#" + TAG + "x` in code.\n" );
         RestSeedHelper.writePageWithFrontmatter( FRONT,
-            "---\ntype: article\ntags: [" + TAG.toUpperCase() + "]\nsummary: A page whose tag is declared in its frontmatter\n---\nBody.\n" );
+            "---\ntype: article\ntags: [" + TAG.toUpperCase( Locale.ROOT ) + "]\nsummary: A page whose tag is declared in its frontmatter\n---\nBody.\n" );
     }
 
     @AfterAll

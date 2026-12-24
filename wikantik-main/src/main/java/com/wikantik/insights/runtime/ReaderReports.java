@@ -25,7 +25,6 @@ import com.wikantik.pagegraph.spine.PageCanonicalIdsDao;
 
 import javax.sql.DataSource;
 import java.time.Clock;
-import java.util.Optional;
 
 /** Builds the {@link ReaderReport} used by the admin REST endpoint and the admin MCP tool. */
 public final class ReaderReports {

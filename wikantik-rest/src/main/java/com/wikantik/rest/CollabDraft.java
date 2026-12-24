@@ -71,6 +71,17 @@ final class CollabDraft {
         String diff( String pageName, String from, String to );
     }
 
+    private static Map< String, Bucket > newBuckets() {
+        return new LinkedHashMap<>( 64, 0.75f, true ) {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            protected boolean removeEldestEntry( final Map.Entry< String, Bucket > eldest ) {
+                return size() > MAX_TRACKED;
+            }
+        };
+    }
+
     /** One participant's token bucket. */
     private static final class Bucket {
         double tokens = BURST;
@@ -84,14 +95,7 @@ final class CollabDraft {
     private final Differ differ;
     private final LongSupplier nanos;
     /** Access-ordered: the least recently asking participant is forgotten first. Guarded by itself. */
-    private final Map< String, Bucket > buckets = new LinkedHashMap<>( 64, 0.75f, true ) {
-        private static final long serialVersionUID = 1L;
-
-        @Override
-        protected boolean removeEldestEntry( final Map.Entry< String, Bucket > eldest ) {
-            return size() > MAX_TRACKED;
-        }
-    };
+    private final Map< String, Bucket > buckets = newBuckets();
 
     CollabDraft( final Differ differ, final LongSupplier nanos ) {
         this.differ = Objects.requireNonNull( differ, "differ" );

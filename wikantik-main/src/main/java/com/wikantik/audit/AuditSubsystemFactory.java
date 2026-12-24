@@ -18,7 +18,6 @@
  */
 package com.wikantik.audit;
 
-import java.util.function.BooleanSupplier;
 import javax.sql.DataSource;
 
 /** Builds the audit subsystem: JDBC repository, async service, and writer thread. */

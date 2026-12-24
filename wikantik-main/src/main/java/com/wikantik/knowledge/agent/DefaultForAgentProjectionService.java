@@ -320,7 +320,7 @@ public class DefaultForAgentProjectionService implements ForAgentProjectionServi
     private BodyAndFrontmatter loadBodyAndFrontmatter( final PageDescriptor d, final List< String > missing ) {
         Map< String, Object > frontmatter = Map.of();
         String body = "";
-        boolean tokenBearing = false;
+        boolean tokenBearing;
         try {
             final String raw = pageManager.getPureText( d.slug(), WikiProvider.LATEST_VERSION );
             tokenBearing = com.wikantik.api.livevalues.LiveValueExpander.hasToken( raw );

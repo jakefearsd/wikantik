@@ -20,7 +20,6 @@ package com.wikantik.providers;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import com.wikantik.InternalWikiException;
 import com.wikantik.api.core.Engine;
 import com.wikantik.api.core.Page;
 import com.wikantik.api.exceptions.NoRequiredPropertyException;
@@ -168,7 +167,7 @@ public class VersioningFileProvider extends AbstractFileProvider {
         }
         try {
             final File file = findPage( pageName );
-            if( file != null && file.exists() ) {
+            if( file.exists() ) {
                 final Properties props = versions.read( pageName );
                 final int latest = PageVersionProperties.latestVersionIn( props );
                 if( latest > 0 ) {
@@ -313,7 +312,7 @@ public class VersioningFileProvider extends AbstractFileProvider {
             int versionNumber = (latest > 0) ? latest : 1;
             final boolean firstUpdate = (versionNumber == 1);
 
-            if( oldFile != null && oldFile.exists() ) {
+            if( oldFile.exists() ) {
                 PageVersionArchive.archiveLiveVersion( page, oldFile, pageDir, versionNumber, latest, preflight );
                 // The live text just archived is version versionNumber; the text about to be written is the next.
                 versionNumber++;

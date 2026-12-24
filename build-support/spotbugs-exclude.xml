@@ -148,6 +148,21 @@
         <Bug pattern="SERVLET_PARAMETER,SERVLET_HEADER,SERVLET_QUERY_STRING,SERVLET_SERVER_NAME,SERVLET_CONTENT_TYPE,SERVLET_HEADER_USER_AGENT,SERVLET_HEADER_REFERER,COOKIE_USAGE"/>
     </Match>
 
+    <!-- The same kind of marker for Spring: it names every @RequestMapping
+         method (137), which is how all endpoints are declared (ADR-0014). -->
+    <Match>
+        <Class name="~com\.wikantik\..*"/>
+        <Bug pattern="SPRING_ENDPOINT"/>
+    </Match>
+
+    <!-- HttpController.otherMethod takes every HTTP method on purpose: it only
+         answers 405, 501 and OPTIONS for the methods an endpoint does not have. -->
+    <Match>
+        <Class name="com.wikantik.http.mvc.HttpController"/>
+        <Method name="otherMethod"/>
+        <Bug pattern="SPRING_CSRF_UNRESTRICTED_REQUEST_MAPPING"/>
+    </Match>
+
     <!-- Heuristic too noisy to be signal here (144 hits): flags any
          case-normalisation near a comparison. Wiki page-name handling
          case-normalises pervasively and intentionally. -->

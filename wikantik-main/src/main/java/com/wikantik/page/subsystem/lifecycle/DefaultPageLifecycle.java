@@ -264,7 +264,7 @@ public class DefaultPageLifecycle implements PageLifecycle {
             final Page latest = repository.getPage( name );
             guard.check( latest, storedText( name, PageProvider.LATEST_VERSION ) );
             final String oldText = storedText( name, page.getVersion() );
-            final boolean identical = oldText != null && oldText.equals( proposedText );
+            final boolean identical = oldText.equals( proposedText );
             if ( identical || !allowEmpty() && !repository.wikiPageExists( name, page.getVersion() ) && rawText.isBlank() ) {
                 return new SaveOutcome( latest, latest == null ? 0 : latest.getVersion(), true );
             }

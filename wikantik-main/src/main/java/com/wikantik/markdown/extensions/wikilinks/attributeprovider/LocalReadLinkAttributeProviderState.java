@@ -20,7 +20,6 @@ package com.wikantik.markdown.extensions.wikilinks.attributeprovider;
 
 import com.vladsch.flexmark.util.ast.Node;
 import com.vladsch.flexmark.util.html.MutableAttributes;
-import com.wikantik.api.core.Context;
 import com.wikantik.markdown.nodes.WikantikLink;
 import com.wikantik.parser.MarkupParser;
 
@@ -29,12 +28,6 @@ import com.wikantik.parser.MarkupParser;
  * {@link NodeAttributeProviderState} which sets the attributes for local read links.
  */
 public class LocalReadLinkAttributeProviderState implements NodeAttributeProviderState< WikantikLink > {
-
-    final Context wikiContext;
-
-    public LocalReadLinkAttributeProviderState( final Context wikiContext ) {
-        this.wikiContext = wikiContext;
-    }
 
     /**
      * {@inheritDoc}

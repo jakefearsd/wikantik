@@ -155,7 +155,7 @@ public class LivePreviewKeyboardIT extends WithIntegrationTestSetup {
         // Off the caret's line the markup is hidden: the chip is drawn, and the screen is not the source.
         $( "span.cm-lp-chip.cm-lp-chip-plugin" ).shouldBe( visible, WAIT );
         final String hiddenView = renderedLineText( from );
-        assertTrue( !hiddenView.equals( MIXED_LINE ) && !hiddenView.contains( "**" ),
+        assertTrue( !MIXED_LINE.equals( hiddenView ) && !hiddenView.contains( "**" ),
             "off the caret's line the markup should be hidden; the line showed [" + hiddenView + "]" );
 
         // The stops of the caret along the line: every document position, except those inside the link, which is one

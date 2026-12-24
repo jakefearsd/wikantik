@@ -80,7 +80,7 @@ public class EhcacheCachingManager implements CachingManager, Initializable {
         final boolean useCache = "true".equalsIgnoreCase( cacheEnabled );
         final String confLocation = resolveConfLocation( props );
         if( useCache ) {
-            final URL location = this.getClass().getResource( confLocation );
+            final URL location = EhcacheCachingManager.class.getResource( confLocation );
             LOG.info( "Reading ehcache configuration file from classpath on {}", location );
             if( location != null ) {
                 final XmlConfiguration xmlConfig = new XmlConfiguration( location );

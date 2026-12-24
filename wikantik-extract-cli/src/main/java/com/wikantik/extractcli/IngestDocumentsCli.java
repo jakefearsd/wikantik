@@ -152,7 +152,7 @@ public final class IngestDocumentsCli {
         int created = 0, updated = 0, unchanged = 0, failed = 0;
 
         final List<Path> files = new ArrayList<>();
-        try ( final var stream = Files.walk( dir ) ) {
+        try ( var stream = Files.walk( dir ) ) {
             stream.filter( Files::isRegularFile )
                   .filter( p -> isSupportedExtension( fileNameOrNull( p ) ) )
                   .forEach( files::add );
@@ -191,8 +191,7 @@ public final class IngestDocumentsCli {
     static boolean isSupportedExtension( final String filename ) {
         if ( filename == null ) { return false; }
         final int dot = filename.lastIndexOf( '.' );
-        if ( dot < 0 ) { return false; }
-        return SUPPORTED_EXTENSIONS.contains( filename.substring( dot ).toLowerCase( Locale.ROOT ) );
+        return dot >= 0 && SUPPORTED_EXTENSIONS.contains( filename.substring( dot ).toLowerCase( Locale.ROOT ) );
     }
 
     /** {@link Path#getFileName()} is nullable (root-like paths); returns null rather than throwing. */

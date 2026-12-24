@@ -76,9 +76,9 @@ import java.util.concurrent.ConcurrentHashMap;
  *  <p>
  *  {@inheritDoc}
  */
-@SuppressWarnings( { "PMD.SingleMethodSingleton", "PMD.SingletonClassReturningNewInstance" } )
+@SuppressWarnings( "PMD.SingleMethodSingleton" )
 // WikiEngine is one-per-ServletContext, not a global singleton: getInstance(...) overloads look up or create the
-// engine keyed on the context, and the "new" call PMD flags only runs when no engine is cached for that context.
+// engine keyed on the context, and only create one when none is cached for that context.
 public class WikiEngine implements Engine {
 
     private static final Logger LOG = LogManager.getLogger( WikiEngine.class );

@@ -236,16 +236,20 @@ public class PingSearchEnginesTool extends AbstractMcpTool {
             entry.put( "success", response.statusCode() >= 200 && response.statusCode() < 300 );
             entry.put( "status", response.statusCode() );
             entry.put( "urlsSubmitted", submitUrls.size() );
-        } catch ( final IOException | InterruptedException e ) {
-            LOG.info( "IndexNow ping failed for host={}: {}", extractHost( baseUrl ), e.getMessage() );
-            if ( e instanceof InterruptedException ) {
-                Thread.currentThread().interrupt();
-            }
-            entry.put( "success", false );
-            entry.put( "error", "IndexNow ping failed: " + e.getMessage() );
+        } catch ( final IOException e ) {
+            recordFailure( entry, baseUrl, e );
+        } catch ( final InterruptedException e ) {
+            Thread.currentThread().interrupt();
+            recordFailure( entry, baseUrl, e );
         }
 
         return entry;
+    }
+
+    private void recordFailure( final Map< String, Object > entry, final String baseUrl, final Exception e ) {
+        LOG.info( "IndexNow ping failed for host={}: {}", extractHost( baseUrl ), e.getMessage() );
+        entry.put( "success", false );
+        entry.put( "error", "IndexNow ping failed: " + e.getMessage() );
     }
 
     /** No HTML escaping: URLs carry {@code &} and {@code =}, and the endpoint reads plain JSON. */

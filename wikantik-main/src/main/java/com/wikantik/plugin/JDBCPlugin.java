@@ -42,7 +42,6 @@ import java.sql.SQLException;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
-import java.util.Set;
 import java.util.regex.Pattern;
 
 
@@ -363,25 +362,16 @@ public class JDBCPlugin implements Plugin {
         final String limitedSql = addResultLimit( sql, config.getDatabaseType(), maxResults );
 
         try ( Connection conn = config.getConnection();
-              PreparedStatement ps = prepareCapped( conn, limitedSql, maxResults );
-              ResultSet rs = ps.executeQuery() ) {
-
-            return JdbcResultTable.render( rs, showHeader );
+              PreparedStatement ps = conn.prepareStatement( limitedSql ) ) {
+            // A driver-side row cap. The textual limit added by addResultLimit is skipped when the author wrote a
+            // LIMIT of their own or the database type is unknown (JNDI DataSource), so this ceiling always holds.
+            if ( maxResults > 0 ) {
+                ps.setMaxRows( maxResults );
+            }
+            try ( ResultSet rs = ps.executeQuery() ) {
+                return JdbcResultTable.render( rs, showHeader );
+            }
         }
-    }
-
-    /**
-     * Prepares the statement with a driver-side row cap. The textual limit added by {@link #addResultLimit} is
-     * skipped when the author wrote a LIMIT of their own or the database type is unknown (JNDI DataSource), so
-     * this is the ceiling that always holds.
-     */
-    private static PreparedStatement prepareCapped( final Connection conn, final String sql, final int maxResults )
-            throws SQLException {
-        final PreparedStatement ps = conn.prepareStatement( sql );
-        if ( maxResults > 0 ) {
-            ps.setMaxRows( maxResults );
-        }
-        return ps;
     }
 
     /**

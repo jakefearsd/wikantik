@@ -188,7 +188,6 @@ final class EngineDivergenceRule implements OpportunityRule {
     /** Per-(page, engine) running totals accumulated while scanning page-rollup rows. */
     private static final class RollupAccumulator {
         private long impressions;
-        private long clicks;
         private double positionSum;
         private int positionCount;
 
@@ -197,7 +196,6 @@ final class EngineDivergenceRule implements OpportunityRule {
                 return; // a row with no position can't be attributed to a position bucket
             }
             impressions += row.impressions();
-            clicks += row.clicks();
             positionSum += row.position();
             positionCount++;
         }

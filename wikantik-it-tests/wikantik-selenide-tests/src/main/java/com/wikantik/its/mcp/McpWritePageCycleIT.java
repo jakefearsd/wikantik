@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -198,7 +199,7 @@ public class McpWritePageCycleIT extends WithMcpTestSetup {
                         Map.of( "slug", name, "content", "Doomed update." ) ),
                 "update_page without expectedContentHash must raise an MCP error" );
         Assertions.assertTrue( thrown.getResponseText() != null
-                        && thrown.getResponseText().toLowerCase().contains( "hash" ),
+                        && thrown.getResponseText().toLowerCase( Locale.ROOT ).contains( "hash" ),
                 "missing-hash error must cite hash: " + thrown.getResponseText() );
     }
 

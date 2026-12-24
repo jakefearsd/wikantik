@@ -91,7 +91,7 @@ final class PageWindow {
             if ( lineEnd < 0 ) {
                 lineEnd = text.length();
             }
-            if ( text.substring( lineStart, lineEnd ).strip().equals( "---" ) ) {
+            if ( "---".equals( text.substring( lineStart, lineEnd ).strip() ) ) {
                 return Math.min( text.length(), lineEnd + 1 );
             }
             lineStart = lineEnd + 1;

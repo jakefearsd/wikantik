@@ -272,7 +272,7 @@ public final class WikiEmbedRenderer {
         if ( Boolean.FALSE.equals( context.getVariable( Context.VAR_EXECUTE_PLUGINS ) ) ) {
             return Optional.empty();
         }
-        try ( EmbedRenderBudget.Scope scope = EmbedRenderBudget.open( context ) ) {
+        try ( EmbedRenderBudget.Scope _ = EmbedRenderBudget.open( context ) ) {
             context.setVariable( Context.VAR_VIEWER_SENSITIVE, Boolean.TRUE );
             final String key = String.join( "\u0001", currentStack( context ) ) + '\u0000' + target + '\u0000' + heading + '\u0000' + blockId;
             return EmbedRenderBudget.current( context ).render( key, () -> renderBlock( context, target, heading, blockId ) );

@@ -20,7 +20,6 @@ package com.wikantik.markdown.extensions.wikilinks.attributeprovider;
 
 import com.vladsch.flexmark.util.ast.Node;
 import com.vladsch.flexmark.util.html.MutableAttributes;
-import com.vladsch.flexmark.util.sequence.CharSubSequence;
 import com.wikantik.api.core.Context;
 import com.wikantik.api.core.ContextEnum;
 import com.wikantik.markdown.extensions.wikilinks.AbstractLinkState;
@@ -93,7 +92,7 @@ public class LocalLinkAttributeProviderState extends AbstractLinkState implement
 
     private void setReadOrEdit( final MutableAttributes attributes, final WikantikLink link, final boolean exists ) {
         if( exists ) {
-            new LocalReadLinkAttributeProviderState( wikiContext() ).setAttributes( attributes, link );
+            new LocalReadLinkAttributeProviderState().setAttributes( attributes, link );
         } else {
             new LocalEditLinkAttributeProviderState( wikiContext(), link.getWikiLink() ).setAttributes( attributes, link );
         }

@@ -40,6 +40,7 @@ import org.opensaml.xmlsec.keyinfo.KeyInfoSupport;
 import org.opensaml.xmlsec.signature.KeyInfo;
 import org.opensaml.xmlsec.signature.support.SignatureConstants;
 
+import javax.xml.XMLConstants;
 import javax.xml.transform.OutputKeys;
 import javax.xml.transform.Transformer;
 import javax.xml.transform.TransformerException;
@@ -201,7 +202,9 @@ final class SamlServiceProvider {
     private static void write( final EntityDescriptor entity, final Path file ) throws IOException, TransformerException {
         final Path directory = file.toAbsolutePath().getParent();
         Files.createDirectories( directory );
-        final Transformer indenting = TransformerFactory.newInstance().newTransformer();
+        final TransformerFactory transformers = TransformerFactory.newInstance();
+        transformers.setFeature( XMLConstants.FEATURE_SECURE_PROCESSING, true );
+        final Transformer indenting = transformers.newTransformer();
         indenting.setOutputProperty( OutputKeys.INDENT, "yes" );
         indenting.setOutputProperty( "{http://xml.apache.org/xslt}indent-amount", "4" );
         final StringWriter text = new StringWriter();

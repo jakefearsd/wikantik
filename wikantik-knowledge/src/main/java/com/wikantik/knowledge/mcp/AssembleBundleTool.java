@@ -201,7 +201,7 @@ public class AssembleBundleTool extends AbstractMcpTool {
     /** What the post-filter dropped, or null when retrieval did the scoping and there is nothing to count. */
     private Integer droppedCount( final AssembleBundleRequest req, final List< BundleSection > viewable,
                                   final List< BundleSection > inScope ) {
-        return clusterPrefilter ? null : Integer.valueOf( viewable.size() - inScope.size() );
+        return clusterPrefilter ? null : viewable.size() - inScope.size();
     }
 
     private ContextBundle assemble( final AssembleBundleRequest req ) {

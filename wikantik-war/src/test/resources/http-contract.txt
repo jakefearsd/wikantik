@@ -454,7 +454,7 @@ PUT /metrics HTTP/1.0
 PUT /api/health/drain HTTP/1.0
 == 404 [Cache-Control: private, X-Content-Type-Options: nosniff, Content-Type: application/json;charset=UTF-8, Content-Length: 102] 
 HEAD /attach/ContractPage
-== 200 [Cache-Control: private, Content-Type: application/xml;charset=UTF-8, Content-Length: 457] <?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"\n        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"\n        xmlns:news="http://www.google.com/schemas/sitemap-news/0.9">\n  <url>\n    <loc>http://wiki.test/test/wiki/ContractPage<... a5402b4c891d06c1
+== 200 [Cache-Control: private, Content-Type: application/xml;charset=UTF-8, Content-Length: 457] <?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"\n        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"\n        xmlns:news="http://www.google.com/schemas/sitemap-news/0.9">\n  <url>\n    <loc>http://wiki.test/test/wiki/ContractPage<... 354e4677d33fd15c
 GET /sitemap.xml
 GET /sitemap.xml;v=1
 GET /sitemap.xml?q=x&limit=1

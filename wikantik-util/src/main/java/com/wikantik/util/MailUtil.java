@@ -172,7 +172,7 @@ public final class MailUtil {
 
     static final String PROP_MAIL_STARTTLS           = "mail.smtp.starttls.enable";
 
-    private static String c_fromAddress;
+    private static volatile String c_fromAddress;
 
     /**
      *  Private constructor prevents instantiation.
@@ -253,17 +253,11 @@ public final class MailUtil {
     static void setSenderEmailAddress( final Session pSession, final Properties pProperties ) {
         if( c_fromAddress == null ) {
             // First, attempt to get the email address from the JNDI Mail Session.
-            if( pSession != null && c_useJndi ) {
-                c_fromAddress = pSession.getProperty( MailUtil.PROP_MAIL_SENDER );
-            }
+            final String fromSession = pSession != null && c_useJndi ? pSession.getProperty( PROP_MAIL_SENDER ) : null;
             // If unsuccessful, get the email address from the properties or default.
-            if( c_fromAddress == null ) {
-                c_fromAddress = pProperties.getProperty( PROP_MAIL_SENDER, DEFAULT_SENDER ).trim();
-                LOG.debug( "Attempt to get the sender's mail address from the JNDI mail session failed, will use \"{}" +
-                           "\" (configured via wikantik.properties or the internal default).", c_fromAddress );
-            } else {
-                LOG.debug( "Attempt to get the sender's mail address from the JNDI mail session was successful ({}).", c_fromAddress );
-            }
+            c_fromAddress = fromSession != null ? fromSession : pProperties.getProperty( PROP_MAIL_SENDER, DEFAULT_SENDER ).trim();
+            LOG.debug( "The sender's mail address is \"{}\", from {}.", c_fromAddress,
+                       fromSession != null ? "the JNDI mail session" : "wikantik.properties or the internal default" );
         }
     }
 
@@ -424,7 +418,7 @@ public final class MailUtil {
          * @return <code>PasswordAuthentication</code>.
          */
         @Override
-        public PasswordAuthentication getPasswordAuthentication() {
+        protected PasswordAuthentication getPasswordAuthentication() {
             if( BLANK.equals( pass ) ) {
                 return null;
             }

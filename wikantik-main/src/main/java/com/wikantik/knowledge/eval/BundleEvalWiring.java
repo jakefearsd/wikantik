@@ -21,6 +21,7 @@ package com.wikantik.knowledge.eval;
 import com.wikantik.api.bundle.BundleAssemblyService;
 import com.wikantik.knowledge.bundle.BundleHarnessAdapter;
 import com.wikantik.util.TextUtil;
+import org.apache.logging.log4j.Level;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -62,7 +63,7 @@ public final class BundleEvalWiring {
         final List< Path > extraCorpora = Arrays.stream( TextUtil.getStringProperty( props,
                 "wikantik.bundle.eval.extra_corpora", DEFAULT_EXTRA_CORPORA ).split( "," ) )
             .map( String::trim ).filter( x -> !x.isEmpty() ).map( Path::of ).toList();
-        final BundleEvalThresholds thresholds = loadThresholds( corpus );
+        final BundleEvalThresholds thresholds = loadThresholds( corpus, interval > 0 );
         final String configId = props == null ? "unknown"
             : props.getProperty( "wikantik.applicationName", "wikantik" );
         final BundleEvalScheduler scheduler = new BundleEvalScheduler(
@@ -72,14 +73,17 @@ public final class BundleEvalWiring {
         return scheduler;
     }
 
-    /** Loads thresholds from the sibling thresholds.properties next to the corpus; floors default to 0.0. */
-    private static BundleEvalThresholds loadThresholds( final String corpusCsv ) {
+    /**
+     * Loads thresholds from the sibling thresholds.properties next to the corpus; floors default to 0.0. A missing file
+     * is worth a warning only when the evaluation is {@code scheduled}.
+     */
+    private static BundleEvalThresholds loadThresholds( final String corpusCsv, final boolean scheduled ) {
         final Path p = Path.of( corpusCsv ).resolveSibling( "thresholds.properties" );
         final Properties t = new Properties();
         try ( var in = java.nio.file.Files.newInputStream( p ) ) {
             t.load( in );
         } catch ( final java.io.IOException e ) {
-            LOG.warn( "bundle-eval thresholds not loaded from {} ({}); using 0.0 floors", p, e.getMessage() );
+            LOG.log( scheduled ? Level.WARN : Level.DEBUG, "bundle-eval thresholds not loaded from {} ({}); using 0.0 floors", p, e.getMessage() );
         }
         return BundleEvalThresholds.fromProperties( t );
     }

@@ -110,11 +110,11 @@ public record PageListingSnapshot( Map< String, Entry > pages ) {
         try {
             final PageListingSnapshot loaded = GSON.fromJson( Files.readString( file, StandardCharsets.UTF_8 ),
                     PageListingSnapshot.class );
-            if ( loaded == null || loaded.pages() == null ) {
-                throw new JsonParseException( "no page map" );
+            if ( loaded == null ) {
+                throw new JsonParseException( "the file is empty" );
             }
             return Optional.of( loaded );
-        } catch ( final IOException | JsonParseException | NullPointerException e ) {
+        } catch ( final IOException | RuntimeException e ) { // Gson wraps what the record's constructor throws
             LogManager.getLogger( PageListingSnapshot.class ).warn( "The saved page listing {} cannot be read; the "
                     + "catch-up starts from the boot listing instead: {}", file, e.getMessage(), e );
             return Optional.empty();

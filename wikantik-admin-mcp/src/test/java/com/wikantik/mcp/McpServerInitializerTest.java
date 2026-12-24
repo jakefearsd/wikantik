@@ -196,6 +196,8 @@ class McpServerInitializerTest {
 
         assertFalse( McpServerInitializer.computeToolNameDrift( "read_page", java.util.Set.of( "read_page", "x_y" ) )
             .isEmpty(), "registered-but-unmentioned alone is drift" );
+        assertTrue( McpServerInitializer.computeToolNameDrift( "Use respond_to_thread.", java.util.Set.of( "respond_to_thread" ) )
+            .isEmpty(), "a registered tool is mentioned whatever its name starts with" );
         assertFalse( McpServerInitializer.computeToolNameDrift( "read_page get_ghost", java.util.Set.of( "read_page" ) )
             .isEmpty(), "mentioned-but-unregistered alone is drift" );
     }

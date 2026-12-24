@@ -30,6 +30,7 @@ import javax.naming.NamingException;
 import java.lang.reflect.Field;
 import java.util.Locale;
 import java.util.Properties;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -167,6 +168,42 @@ class MailUtilSendTest {
         MailUtil.setSenderEmailAddress( jndiSession, fallbackProps );
 
         assertEquals( "from-properties@wikantik.example", cachedFromAddress() );
+    }
+
+    /** Another mail being sent may be about to read the address, so it is never put back to null. */
+    @Test
+    void anAddressFoundMeanwhileIsNotTakenAway() throws Exception {
+        final Properties found = new Properties();
+        found.setProperty( MailUtil.PROP_MAIL_SENDER, "sender@wikantik.example" );
+        final Properties sessionProps = new Properties() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public String getProperty( final String key ) {
+                if( MailUtil.PROP_MAIL_SENDER.equals( key ) ) {
+                    MailUtil.setSenderEmailAddress( null, found ); // what the other mail does at this moment
+                }
+                return null;
+            }
+        };
+        final AtomicReference< String > seenByTheOther = new AtomicReference<>();
+        final Properties props = new Properties() {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public String getProperty( final String key, final String defaultValue ) {
+                try {
+                    seenByTheOther.set( cachedFromAddress() );
+                } catch( final ReflectiveOperationException e ) {
+                    throw new IllegalStateException( e );
+                }
+                return "sender@wikantik.example";
+            }
+        };
+
+        MailUtil.setSenderEmailAddress( Session.getInstance( sessionProps ), props );
+
+        assertEquals( "sender@wikantik.example", seenByTheOther.get() );
     }
 
     // --------- getStandaloneMailSession property mapping ------------------------------------------

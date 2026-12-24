@@ -61,7 +61,7 @@ public class McpServerInitializer implements ServletContextListener {
     // to the bridge here so it isn't GC'd between save/delete events. Without this,
     // REST-saved pages never reach the MCP client (mirrors the
     // StructuralIndexEventListener anchor in WikiEngine#initStructuralIndex).
-    @SuppressWarnings( "PMD.SingularField" ) // must stay a field: WikiEventManager keys listeners in a WeakHashMap, so a local would let this get GC'd
+    // Must stay a field: WikiEventManager keys listeners in a WeakHashMap, so a local would let this get GC'd.
     private WikiEventSubscriptionBridge subscriptionBridge;
 
     @Override
@@ -260,7 +260,7 @@ public class McpServerInitializer implements ServletContextListener {
         final java.util.Set< String > extras = new java.util.LinkedHashSet<>( mentioned );
         extras.removeAll( registered );
         final java.util.Set< String > missing = new java.util.LinkedHashSet<>( registered );
-        missing.removeAll( mentioned );
+        missing.removeAll( java.util.Arrays.asList( instructions.split( "\\W+" ) ) );
         return new ToolNameDrift( extras, missing );
     }
 

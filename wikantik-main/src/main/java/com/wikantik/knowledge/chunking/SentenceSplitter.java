@@ -51,7 +51,7 @@ final class SentenceSplitter {
                         && cur.length() > 0) {
                         chunks.add(cur.toString());
                         cur.setLength(0);
-                        LOG.warn("Single sentence exceeded max tokens ({}); falling back to whitespace split", maxTokens);
+                        LOG.debug("Single sentence exceeded max tokens ({}); falling back to whitespace split", maxTokens);
                     }
                     cur.append(token).append(' ');
                 }

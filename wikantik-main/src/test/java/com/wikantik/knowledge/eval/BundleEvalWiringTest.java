@@ -20,10 +20,14 @@ package com.wikantik.knowledge.eval;
 
 import com.wikantik.api.bundle.BundleAssemblyService;
 import com.wikantik.api.bundle.ContextBundle;
+import com.wikantik.testing.LogCapture;
+import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Properties;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
@@ -49,5 +53,19 @@ class BundleEvalWiringTest {
         assertNotNull( s );
         s.start();  // must be a no-op, no throw
         s.stop();
+    }
+
+    @Test
+    void missing_thresholds_are_worth_a_warning_only_when_the_evaluation_is_scheduled() {
+        final Properties p = new Properties();
+        p.setProperty( "wikantik.bundle.eval.corpus", "no/such/folder/queries.csv" );
+        try ( LogCapture log = new LogCapture( BundleEvalWiring.class, Level.DEBUG ) ) {
+            BundleEvalWiring.build( stubBundle(), null, p );
+            assertEquals( List.of(), log.at( Level.WARN ) );
+
+            p.setProperty( "wikantik.bundle.eval.interval.hours", "24" );
+            BundleEvalWiring.build( stubBundle(), null, p );
+            assertEquals( 1, log.at( Level.WARN ).size() );
+        }
     }
 }

@@ -111,6 +111,19 @@ class PageListingSnapshotTest {
         }
     }
 
+    /** Valid JSON, but not a listing. */
+    @Test
+    void loadIncompleteIsEmptyAndWarns( @TempDir final Path workDir ) throws IOException {
+        final Path file = workDir.resolve( "page-listing.json" );
+        for ( final String json : List.of( "{}", "{\"pages\":null}", "{\"pages\":{\"A\":null}}", "null" ) ) {
+            Files.writeString( file, json );
+            try ( LogCapture log = new LogCapture( PageListingSnapshot.class, Level.WARN ) ) {
+                assertTrue( PageListingSnapshot.load( file ).isEmpty(), json );
+                assertEquals( 1, log.at( Level.WARN ).size(), json );
+            }
+        }
+    }
+
     private static Page page( final String name, final int version, final long lastModified ) {
         final Page p = mock( Page.class );
         when( p.getName() ).thenReturn( name );

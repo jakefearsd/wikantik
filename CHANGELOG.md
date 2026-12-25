@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.11.2] - 2026-12-25
+
 - Fixed: with Keycloak as the identity provider, signing out after an idle hour or a restart of the wiki asked "Do you want to log out?", and a reader who left that page was signed in again by the next click on the sign-in button. The remember-me record now keeps the ID token of the sign-in (migration V107; not with Google directly), so the sign-out goes through at once. People who are signed in during the upgrade may see the question once more, for up to 12 hours.
 - Fixed: a table with a very long name or address in a cell ran underneath "On this page" at the right of the page. Such a name now breaks inside its cell, and a table that is still too wide scrolls sideways within the article.
 - Changed: the bundled privacy policy page announces the shared sign-in service and says that Google sign-in sets the "stay signed in" cookie too, for 12 hours.

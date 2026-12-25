@@ -14,6 +14,7 @@ import { renderMath } from '../utils/math';
 import { renderFences } from '../utils/fences/renderFences';
 import { hydrateYouTube, handleYouTubeClick } from '../utils/youtube';
 import { addCopyButtons } from '../utils/codeCopy';
+import { containWideTables } from '../utils/wideTables';
 import { highlightCodeBlocks, hasHighlightableCode } from '../utils/codeHighlight';
 import { useLowlight } from '../hooks/useLowlight';
 import { addHeadingAnchors } from '../utils/headingAnchors';
@@ -219,6 +220,12 @@ export default function PageView() {
   const [selection, setSelection] = useState(null); // {selector, rect} | {error} | null
   const [composerOpen, setComposerOpen] = useState(false);
   const [focusedThreadId, setFocusedThreadId] = useState(null);
+
+  // Keep wide tables inside the article column. A layout effect, so a wide table is never painted across the table of
+  // contents first. Idempotent; keyed on `page` like the passes below.
+  useLayoutEffect(() => {
+    if (page?.contentHtml) containWideTables(articleRef.current);
+  }, [page]);
 
   // Render LaTeX math expressions via KaTeX after page content is injected.
   // Depend on the `page` object reference (not the contentHtml string) so the

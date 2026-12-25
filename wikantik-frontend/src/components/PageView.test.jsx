@@ -804,6 +804,16 @@ describe('PageView comment integration', () => {
     await waitFor(() => expect(api.reopenCommentThread).toHaveBeenCalledWith('T1'));
   }, TEST_TIMEOUT);
 
+  it('puts a table of the page into a scroll container, so it cannot run under the table of contents', async () => {
+    api.getPage.mockImplementation(async () => ({
+      ...PAGE,
+      contentHtml: '<p>The quick brown fox jumps</p><table><tbody><tr><td>cell</td></tr></tbody></table>',
+    }));
+    const { container } = renderPageView();
+    expect(await screen.findByTestId('page-view')).toBeInTheDocument();
+    await waitFor(() => expect(container.querySelector('article > .table-scroll > table')).not.toBeNull());
+  }, TEST_TIMEOUT);
+
   // --- code-copy clipboard failure: #12 ----------------------------------------
 
   it('[#12] clipboard write failure in addCopyButtons shows an error toast', async () => {

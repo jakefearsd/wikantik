@@ -172,6 +172,27 @@
   background: var(--bg-sidebar);
 }
 
+/* Around each table of a page (utils/wideTables): one too wide for the column scrolls here instead of running under the
+   table of contents. The box reaches into the left gutter, or it would cut off the table's block-link buttons. */
+.article-prose .table-scroll {
+  overflow-x: auto;
+  margin: 0 0 var(--space-lg) -2.6rem;
+  padding-left: 2.6rem;
+}
+
+.article-prose .table-scroll > table {
+  margin-bottom: 0;
+}
+
+.article-prose .long-token {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 900px) {
+  /* No gutter here (see .block-anchor). */
+  .article-prose .table-scroll { margin-left: 0; padding-left: 0; }
+}
+
 /* Images */
 .article-prose img {
   max-width: 100%;

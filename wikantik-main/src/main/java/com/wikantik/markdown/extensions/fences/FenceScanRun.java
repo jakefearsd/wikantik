@@ -240,16 +240,22 @@ final class FenceScanRun {
         // A paragraph is only interrupted by what its own containers still match: a line that closed a blockquote
         // or list item (a lazy continuation line) starts blocks as if no paragraph were open.
         final int pos = lists.enter( line, from, isBlank( line, from ), prevParagraph && !lostBlockquote && !wasLazy, leadParagraph );
-        leadParagraph = lists.openedItem() || leadParagraph && ( wasParagraph || emptyItem && !lists.poppedItem() );
-        emptyItem = lists.openedItem() && isBlank( line, pos );
+        trackLeadParagraph( wasParagraph, isBlank( line, pos ) );
+        final boolean leftContainer = lostBlockquote || lists.poppedItem();
         // a text line that closed an item or blockquote the open paragraph lives in is a lazy continuation line:
         // the paragraph stays open, and still belongs to the closed container. A line that opens an item never is one:
         // its text starts a paragraph of that item
-        lazyNow = wasParagraph && !lists.openedItem() && ( lostBlockquote || lists.poppedItem() || wasLazy );
-        if ( lostBlockquote || lists.poppedItem() ) {
+        lazyNow = wasParagraph && !lists.openedItem() && ( leftContainer || wasLazy );
+        if ( leftContainer ) {
             prevParagraph = false;
         }
         return pos;
+    }
+
+    /** Sets {@link #leadParagraph} and {@link #emptyItem} for the line whose list items were just entered. */
+    private void trackLeadParagraph( final boolean wasParagraph, final boolean blankRest ) {
+        leadParagraph = lists.openedItem() || leadParagraph && ( wasParagraph || emptyItem && !lists.poppedItem() );
+        emptyItem = lists.openedItem() && blankRest;
     }
 
     /** Handles a non-blank line indented at most {@link FenceLines#MAX_FENCE_INDENT} past its containers. */

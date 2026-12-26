@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.11.3] - 2026-12-26
+
 - Security: libraries updated for published vulnerabilities: OWASP Java HTML Sanitizer 20261223.1 (a page with many unclosed `svg` tags could hold a request for many seconds), ROME 2.1.2 (the same for a crafted feed in a feed connector), dd-plist 1.32.0 (the same for a crafted file given to document ingest), Apache Tika 4.3.0 (CVE-2026-149058, only with Tesseract installed) and Jackson 2.23.1 and 3.3.1 (CVE-2026-142546, -142547, -142548, -150521).
 - Security: the Docker image installs Ubuntu's pending security updates when it is built and no longer contains `pebble`, which nothing used. The backup container uses the newest build of `postgres:19.0-alpine`.
 - Changed: the bundled privacy policy page describes the shared sign-in service as in use since 2026-12-25; it was announced as a coming change.

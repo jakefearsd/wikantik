@@ -67,6 +67,10 @@ final class FenceScanRun {
     private boolean prevParagraph;
     /** Whether the open paragraph was continued lazily, after the item or blockquote it began in had closed. */
     private boolean lazyParagraph;
+    /** Whether the open paragraph is the one its list item opened with. */
+    private boolean leadParagraph;
+    /** Whether the previous line opened a list item and held nothing else. */
+    private boolean emptyItem;
     /** Whether the line being processed lazily continues a paragraph whose item or blockquote it closed. */
     private boolean lazyNow;
     /** Position after the blockquote markers {@link #stripBlockquoteMarkers} last consumed. */
@@ -235,10 +239,13 @@ final class FenceScanRun {
         }
         // A paragraph is only interrupted by what its own containers still match: a line that closed a blockquote
         // or list item (a lazy continuation line) starts blocks as if no paragraph were open.
-        final int pos = lists.enter( line, from, isBlank( line, from ), prevParagraph && !lostBlockquote && !wasLazy );
+        final int pos = lists.enter( line, from, isBlank( line, from ), prevParagraph && !lostBlockquote && !wasLazy, leadParagraph );
+        leadParagraph = lists.openedItem() || leadParagraph && ( wasParagraph || emptyItem && !lists.poppedItem() );
+        emptyItem = lists.openedItem() && isBlank( line, pos );
         // a text line that closed an item or blockquote the open paragraph lives in is a lazy continuation line:
-        // the paragraph stays open, and still belongs to the closed container
-        lazyNow = wasParagraph && ( lostBlockquote || lists.poppedItem() || wasLazy );
+        // the paragraph stays open, and still belongs to the closed container. A line that opens an item never is one:
+        // its text starts a paragraph of that item
+        lazyNow = wasParagraph && !lists.openedItem() && ( lostBlockquote || lists.poppedItem() || wasLazy );
         if ( lostBlockquote || lists.poppedItem() ) {
             prevParagraph = false;
         }

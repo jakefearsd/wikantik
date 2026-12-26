@@ -70,6 +70,16 @@ class RenderedFenceScannerTabTest {
         "1.\t```mermaid\nA-->B\n```\n",
         "- a\n\t\t```mermaid\nA-->B\n```\n",
         "- a\n  \t```mermaid\nA-->B\n```\n",
+        // the item that closes a quote starts its own paragraph, so the "-" below it underlines a heading, not a nested item
+        "> a\n- text\n  - \n    ```mermaid\n  A-->B\n    ```\n",
+        // Flexmark: any ordered number interrupts the paragraph an item opens with, but no other paragraph
+        "- text\n  2. ```mermaid\n     A-->B\n     ```\n",
+        "> a\n- text\n  2. ```mermaid\n     A-->B\n     ```\n",
+        "- text\n\n  more\n  2. ```mermaid\n     A-->B\n     ```\n",
+        "text\n2. ```mermaid\n   A-->B\n   ```\n",
+        "- \n  text\n  2. ```mermaid\n     A-->B\n     ```\n",
+        "- \ntext\n2. ```mermaid\n   A-->B\n   ```\n",     // the text is outside the empty item
+        "  >  A-->B\n-  text\n   - \n\t\t>  ~~~mermaid\n\t  ```\n\t  ~~~mermaid\n",
     } )
     void scannerAgreesWithFlexmark( final String md ) {
         assertEquals( flexmarkFences( md ), scanned( md ), md.replace( "\t", "\\t" ) );

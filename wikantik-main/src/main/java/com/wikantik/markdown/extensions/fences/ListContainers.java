@@ -36,6 +36,8 @@ final class ListContainers {
     private int cols;
     /** Whether the line being processed closed a list item. */
     private boolean poppedItem;
+    /** Whether the line being processed opened a list item. */
+    private boolean openedItem;
 
     /** Content columns of the innermost open item, 0 when none. */
     int topCols() {
@@ -57,15 +59,26 @@ final class ListContainers {
         return poppedItem;
     }
 
-    /** Pops finished list items, strips the container indent and consumes any (nested) list markers; returns the new position. */
-    int enter( final String line, final int from, final boolean blank, final boolean inParagraph ) {
+    /** Whether the line last passed to {@link #enter} opened a list item. */
+    boolean openedItem() {
+        return openedItem;
+    }
+
+    /**
+     * Pops finished list items, strips the container indent and consumes any (nested) list markers; returns the new
+     * position. {@code leadParagraph}: the open paragraph is the one its item opened with.
+     */
+    int enter( final String line, final int from, final boolean blank, final boolean inParagraph, final boolean leadParagraph ) {
         final int ind = countSpaces( line, from, Integer.MAX_VALUE );
         poppedItem = !blank && popFinished( ind );
-        // an item that is empty, or ordered but not numbered 1, cannot interrupt a paragraph of the container it
-        // continues; a line that closed an item is a sibling or an outer item, not an interruption
+        // an empty item cannot interrupt a paragraph of the container it continues, nor can an ordered one not
+        // numbered 1, unless the paragraph is the one its item opened with (as Flexmark has it); a line that closed an item is a sibling or an outer item, not an interruption
         final boolean interrupting = inParagraph && !blank && !poppedItem;
         cols = topCols();
-        return consumeMarkers( line, from + Math.min( ind, cols ), interrupting );
+        final int start = from + Math.min( ind, cols );
+        final int pos = consumeMarkers( line, start, interrupting, leadParagraph );
+        openedItem = pos > start;
+        return pos;
     }
 
     /** Pops the items the line is dedented out of; whether it popped any. */
@@ -79,7 +92,7 @@ final class ListContainers {
     }
 
     /** Consumes list markers (possibly nested on one line), pushing each item's columns. */
-    private int consumeMarkers( final String line, final int from, final boolean interruptingAtStart ) {
+    private int consumeMarkers( final String line, final int from, final boolean interruptingAtStart, final boolean anyNumber ) {
         int pos = from;
         boolean interrupting = interruptingAtStart;
         while ( true ) {
@@ -93,7 +106,7 @@ final class ListContainers {
             }
             int sp = countSpaces( line, m, Integer.MAX_VALUE );
             final boolean emptyRest = isBlank( line, m );
-            if ( interrupting && ( emptyRest || notNumberedOne( line, pos + rel, m ) ) ) {
+            if ( interrupting && ( emptyRest || !anyNumber && notNumberedOne( line, pos + rel, m ) ) ) {
                 break;
             }
             interrupting = false;

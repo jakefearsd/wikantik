@@ -22,8 +22,10 @@ import java.time.Duration;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.*;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Set;
@@ -793,5 +795,37 @@ class TikaSourceExtractorTest {
         assertEquals( null, parser.seen.get().get( org.apache.tika.metadata.TikaCoreProperties.RESOURCE_NAME_KEY ) );
         assertEquals( null, parser.seen.get().get( org.apache.tika.metadata.HttpHeaders.CONTENT_TYPE ) );
         assertEquals( 0, parser.seen.get().size(), "no keys at all: " + java.util.Arrays.toString( parser.seen.get().names() ) );
+    }
+
+    /**
+     * GHSA-2w5w-r4rc-9c47 (dd-plist, through Tika): arrays that each name the next one twice double the work at every
+     * level. Tika goes by the bytes, so the declared text/plain does not keep a binary property list out, and the
+     * innermost array is empty, so there is no text for the write limit to count.
+     */
+    @Test
+    void aPropertyListOfRepeatedReferencesDoesNotRunAway() {
+        final int depth = 40;
+        final ByteArrayOutputStream plist = new ByteArrayOutputStream();
+        plist.writeBytes( "bplist00".getBytes( StandardCharsets.US_ASCII ) );
+        final byte[] offsets = new byte[ depth + 1 ];
+        for ( int i = 0; i < depth; i++ ) {
+            offsets[ i ] = (byte) plist.size();
+            plist.writeBytes( new byte[] { (byte) 0xA2, (byte) ( i + 1 ), (byte) ( i + 1 ) } );
+        }
+        offsets[ depth ] = (byte) plist.size();
+        plist.writeBytes( new byte[] { (byte) 0xA0 } );
+        final int offsetTable = plist.size();
+        plist.writeBytes( offsets );
+        // Trailer: 6 unused bytes, offset size, reference size, then object count, top object and table offset as longs.
+        plist.writeBytes( ByteBuffer.allocate( 32 ).put( 6, (byte) 1 ).put( 7, (byte) 1 ).putLong( 8, depth + 1L )
+                .putLong( 24, offsetTable ).array() );
+        final TikaSourceExtractor extractor = new TikaSourceExtractor( 100_000, 20 );
+        assertTimeoutPreemptively( Duration.ofSeconds( 10 ), () -> {
+            try {
+                extractor.extract( new ByteArrayInputStream( plist.toByteArray() ), "text/plain", "notes.txt" );
+            } catch ( final ExtractionException e ) {
+                assertFalse( e.getCause() instanceof TimeoutException, "refusing the file is fine, running into the timeout is not" );
+            }
+        } );
     }
 }

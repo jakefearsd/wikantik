@@ -18,6 +18,7 @@
  */
 package com.wikantik.connectors.web;
 
+import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -57,5 +58,12 @@ class FeedParserTest {
     @Test void skipsBlankLinkAndMalformedIsSafe() {
         assertTrue( parse( "" ).isEmpty() );
         assertTrue( parse( "not a feed <<<" ).isEmpty() );
+    }
+
+    /** GHSA-6jcg-859m-wrqf: Rome's repair of malformed XML rescanned the text for every bracket, 14 s for this feed. */
+    @Test void anUnescapedOpenerBeforeManyBracketsCostsOnePass() {
+        String rss = "<?xml version='1.0'?><rss version='2.0'><channel><title>x</title><item><description>x<"
+            + "[".repeat( 400_000 ) + "</description></item></channel></rss>";
+        assertTimeoutPreemptively( Duration.ofSeconds( 5 ), () -> parse( rss ) );
     }
 }

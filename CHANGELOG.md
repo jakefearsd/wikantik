@@ -6,6 +6,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Security: libraries updated for published vulnerabilities: OWASP Java HTML Sanitizer 20261223.1 (a page with many unclosed `svg` tags could hold a request for many seconds), ROME 2.1.2 (the same for a crafted feed in a feed connector), dd-plist 1.32.0 (the same for a crafted file given to document ingest), Apache Tika 4.3.0 (CVE-2026-149058, only with Tesseract installed) and Jackson 2.23.1 and 3.3.1 (CVE-2026-142546, -142547, -142548, -150521).
+- Security: the Docker image installs Ubuntu's pending security updates when it is built and no longer contains `pebble`, which nothing used. The backup container uses the newest build of `postgres:19.0-alpine`.
+
 ## [2.11.2] - 2026-12-25
 
 - Fixed: with Keycloak as the identity provider, signing out after an idle hour or a restart of the wiki asked "Do you want to log out?", and a reader who left that page was signed in again by the next click on the sign-in button. The remember-me record now keeps the ID token of the sign-in (migration V107; not with Google directly), so the sign-out goes through at once. People who are signed in during the upgrade may see the question once more, for up to 12 hours.

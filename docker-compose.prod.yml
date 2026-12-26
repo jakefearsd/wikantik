@@ -92,7 +92,7 @@ services:
 
   backup:
     # Pinned; keep at the db service's minor version or newer.
-    image: postgres:19.0-alpine@sha256:5486f5ec5895b1865a92723024e364ed90d09f3def5380251a0523df50608baa
+    image: postgres:19.0-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
     restart: unless-stopped
     logging: *default-logging
     depends_on:

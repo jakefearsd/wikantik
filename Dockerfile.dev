@@ -2,7 +2,10 @@
 # docker/entrypoint.sh unpacks it. Same Java as the Dockerfile; Tomcat and the PostgreSQL driver are in the WAR.
 FROM eclipse-temurin:25-jdk
 
-RUN apt-get update && apt-get install -y --no-install-recommends curl unzip \
+# See the Dockerfile for the upgrade and for pebble.
+RUN apt-get update && apt-get upgrade -y \
+    && apt-get install -y --no-install-recommends curl unzip \
+    && rm -f /usr/bin/pebble \
     && rm -rf /var/lib/apt/lists/*
 
 # Create Wikantik directories

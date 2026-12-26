@@ -18,6 +18,8 @@
  */
 package com.wikantik.parser.markdown;
 
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+import java.time.Duration;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -116,5 +118,12 @@ class WikantikHtmlSanitizerTest {
     void keepsTheMarkElementOfAHighlight() {
         assertEquals( "<p>a <mark>b <strong>c</strong></mark></p>",
                 WikantikHtmlSanitizer.sanitize( "<p>a <mark>b <strong>c</strong></mark></p>" ) );
+    }
+
+    /** GHSA-3473-5gxv-83qc: each li start tag walked every unclosed svg before it, so this page took over ten seconds. */
+    @Test
+    void unclosedSvgTagsBeforeListItemsCostOnePass() {
+        final String html = "<svg>".repeat( 128_000 ) + "<li>".repeat( 128_000 );
+        assertTimeoutPreemptively( Duration.ofSeconds( 5 ), () -> WikantikHtmlSanitizer.sanitize( html ) );
     }
 }

@@ -13,7 +13,12 @@ FROM eclipse-temurin:25-jdk AS runtime
 RUN java --list-modules > /tmp/modules && grep -q '^jdk\.jfr@' /tmp/modules \
     && grep -q '^jdk\.incubator\.vector@' /tmp/modules && rm /tmp/modules
 
-RUN apt-get update && apt-get install -y --no-install-recommends curl unzip postgresql-client \
+# Ubuntu publishes fixes more often than the base image is rebuilt, hence the upgrade. A cached layer keeps the packages
+# of the day it was built: use `bin/container.sh build --no-cache` for the newest. pebble is a service manager in
+# Ubuntu's base image that nothing here runs; it only brings its own Go library to patch.
+RUN apt-get update && apt-get upgrade -y \
+    && apt-get install -y --no-install-recommends curl unzip postgresql-client \
+    && rm -f /usr/bin/pebble \
     && rm -rf /var/lib/apt/lists/*
 
 # Marks every Wikantik image, local builds included, so that bin/prune-releases.sh

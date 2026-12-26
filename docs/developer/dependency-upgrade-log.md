@@ -693,3 +693,27 @@ PostgreSQL 19.0 was published 2026-11-19, so it passes the two-week rule. Spec: 
 - `nimbus-jose-jwt` 10.11 and `oauth2-oidc-sdk` 11.39 are pinned in the root pom now. pac4j brought them; Spring Security names older ones.
 - OpenSAML stays at 5.2.3. It is not on Maven Central; `wikantik-main` and the sso IT module name the Shibboleth repository themselves, which
   pac4j's pom did before.
+
+## CVE pass over libraries and containers — 2026-12-25
+
+Scanned with Grype 0.124.0 (images), OSV.dev (386 Maven and all npm packages) and `npm audit`. OSV and npm reported **nothing**; every library
+finding below came from the projects' own advisories (`gh api repos/<owner>/<repo>/security-advisories`) or release notes, days ahead of OSV. Check
+those on each pass. All were taken under 14 days old because they fix published vulnerabilities.
+
+| Library | From | To | Why | Reachable here |
+|---|---|---|---|---|
+| owasp-java-html-sanitizer | 20261110.1 | 20261223.1 | GHSA-3473-5gxv-83qc | yes, by an editor (`WikantikHtmlSanitizerTest`) |
+| rome | 2.1.0 | 2.1.2 | GHSA-6jcg-859m-wrqf, GHSA-96wx-979f-754j, GHSA-7cmw-86c8-37jg | the first, by a feed a connector reads (`FeedParserTest`); not the critical XXE, which is in `Atom10Parser.parseEntry` |
+| dd-plist (Tika) | 1.30 | 1.32.0, pinned | GHSA-2w5w-r4rc-9c47, GHSA-39xg-4gf5-2xjc | yes, by a file given to ingest: Tika goes by the bytes, not the declared type (`TikaSourceExtractorTest`) |
+| tika | 4.2.0 | 4.3.0 | CVE-2026-149058 | only where Tesseract is installed; the image has none |
+| jackson 2 / 3 | 2.23.0 / 3.3.0 | 2.23.1 / 3.3.1 | CVE-2026-142546, -142547, -142548, -150521 | not analysed |
+
+Containers: the Dockerfiles run `apt-get upgrade` and drop `pebble`. The backup sidecar takes the 2026-12-17 build of `postgres:19.0-alpine`.
+
+Open, with nothing to move to yet:
+- PlantUML GHSA-qvxr-98g9-329w (`!include` past the ALLOWLIST and INTERNET profiles): fixed in 1.2026.11, but `plantuml-mit` stops at 1.2026.10. We force
+  SANDBOX, which the advisory does not name.
+- `caddy:2.11.9-alpine` is the newest build of the newest release. Its High findings in busybox, OpenSSL, zlib and curl are packages the static `caddy`
+  binary does not use; those in the Go 1.27.3 it was built with need a new build from the project.
+- `pgvector/pgvector:0.8.7-pg19` (Debian 12) is the newest build of that version, and 1.0.0 on Debian 12 scans the same. Staying on Debian 12 is
+  deliberate (collation). 29 High findings have a Debian fix that only a rebuild of the image picks up.

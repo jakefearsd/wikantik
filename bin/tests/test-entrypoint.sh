@@ -116,6 +116,9 @@ ok "baseline properties carry no opt-in blocks"
 for f in Dockerfile Dockerfile.dev; do
     if grep -vE '^[[:space:]]*#' "${REPO_ROOT}/${f}" | grep -qiE 'tomcat|postgresql-[0-9$]|repo1.maven'; then fail "${f} brings its own Tomcat or driver"; fi
     grep -q '^FROM eclipse-temurin:25-jdk' "${REPO_ROOT}/${f}" || fail "${f} is not based on eclipse-temurin:25-jdk"
+    # The base image is rebuilt less often than Ubuntu publishes fixes, so the build applies them itself.
+    grep -qE '^RUN apt-get update && apt-get upgrade -y' "${REPO_ROOT}/${f}" || fail "${f} does not apply Ubuntu's security updates"
+    grep -q 'rm -f /usr/bin/pebble' "${REPO_ROOT}/${f}" || fail "${f} keeps pebble, a Go program of the Ubuntu base that nothing here runs"
 done
 ok "neither image brings its own Tomcat or PostgreSQL driver"
 

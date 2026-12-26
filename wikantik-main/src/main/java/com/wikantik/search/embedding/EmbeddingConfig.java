@@ -80,14 +80,15 @@ public record EmbeddingConfig(
 
     /** Conservative hardware profile: the bundled CPU embedder. The default. */
     public static final String  PROFILE_CPU = "cpu";
-    /** GPU inference host: batching is worth ~6x, measured. */
+    /** GPU inference host whose throughput was measured to rise with the batch size; not every GPU does. */
     public static final String  PROFILE_GPU = "gpu";
     public static final String  DEFAULT_PROFILE = PROFILE_CPU;
     /**
-     * Batch size the {@link #PROFILE_GPU} profile supplies as its DEFAULT. Measured as the
-     * throughput knee on the GPU inference host: 9.5 ms/item at 64, versus 59.9 ms/item
-     * one-at-a-time. 128/256/512 all came in at ~9.8-10.0 ms/item, so larger batches buy
-     * nothing and only widen the timeout window a single failure throws away.
+     * Batch size the {@link #PROFILE_GPU} profile supplies as its DEFAULT. It was the
+     * throughput knee on an earlier GPU, since replaced: 9.5 ms/item at 64, versus 59.9 ms/item
+     * one-at-a-time, and no better at 128/256/512. It is not a rule for GPUs: a Quadro P6000 measured
+     * on 2026-12-26 ran at ~35 ms/item for every batch from 10 to 128, and batch 64 held a search
+     * query for ~1.9 s against ~0.2 s at batch 10.
      */
     public static final int     GPU_BATCH_SIZE = 64;
     /** @see EmbeddingIndexService#DEFAULT_COMMIT_BATCH_SIZE */

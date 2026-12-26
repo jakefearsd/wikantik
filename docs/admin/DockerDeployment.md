@@ -68,9 +68,11 @@ project name `repo` when deployed with `bin/remote.sh`):
 | `backup` | `postgres:19.x-alpine`, pinned by digest | Scheduled `pg_dump` and page-tree tarball |
 
 The production stack bundles no embedder. In the reference deployment, embeddings come from
-a separate Ollama compose project on the same host (on the iGPU, published on `:11434`). The
-prod overlay maps `host.docker.internal` to the host, and `.env.prod` sets
-`WIKANTIK_EMBEDDING_BASE_URL=http://host.docker.internal:11434`. Any other embedder that serves
+an Ollama container of their own on a GPU host (`nvidiagpuembedder`, on `inference.lan:11435`);
+`.env.prod` sets `WIKANTIK_EMBEDDING_BASE_URL=http://inference.lan:11435`. Do not share an Ollama
+that also serves chat models: loading one there held a search for 49 s, against a 2 s limit. The
+stand-by is the embedder on `docker2.lan:11434`. For an embedder on the wiki's own host, the prod
+overlay maps `host.docker.internal` to the host. Any other embedder that serves
 the same model works too; after switching, force a full re-embed
 (`POST /admin/content/reindex-embeddings`), because vectors from different hardware are close
 but not identical. If the embedding endpoint is unreachable the query embedder fails closed
@@ -349,8 +351,8 @@ container is the container itself) unless overridden via `WIKANTIK_EMBEDDING_BAS
 (§1) or a
 `wikantik-custom.properties` override. The container needs network reach to whichever
 endpoint is in effect, only if hybrid retrieval is in use. Production sets
-`WIKANTIK_EMBEDDING_BASE_URL` in `.env.prod` to the on-host embedder
-(`http://host.docker.internal:11434`); the prod overlay bundles no embedding sidecar (§4).
+`WIKANTIK_EMBEDDING_BASE_URL` in `.env.prod` to the embedder on the GPU host
+(`http://inference.lan:11435`); the prod overlay bundles no embedding sidecar (§4).
 
 ## 2. Data persistence
 
@@ -524,7 +526,7 @@ including embeddings: the prod overlay has no embedding sidecar.
 | Service | Status | Endpoint |
 |---|---|---|
 | **PostgreSQL + pgvector** | Bundled (`db` service) | `db:5432` (internal) |
-| **Ollama — embeddings** | External: an Ollama on the same host in the reference deployment (its own compose project; not bundled, no `depends_on`, so the wiki fails closed to BM25 if it is unreachable) | Set `WIKANTIK_EMBEDDING_BASE_URL` in `.env` to a name that resolves from the container: `http://host.docker.internal:11434` for an Ollama on the Docker host, or another embedder such as `http://<embedder-host>:11434`. The `ini/wikantik.properties` default `http://localhost:11434` is the container itself. The embedder must serve the model named by `wikantik.search.embedding.model` |
+| **Ollama — embeddings** | External: an Ollama container on a GPU host in the reference deployment (its own compose project; not bundled, no `depends_on`, so the wiki fails closed to BM25 if it is unreachable) | Set `WIKANTIK_EMBEDDING_BASE_URL` in `.env` to a name that resolves from the container: `http://host.docker.internal:11434` for an Ollama on the Docker host, or another embedder such as `http://<embedder-host>:11434`. The `ini/wikantik.properties` default `http://localhost:11434` is the container itself. The embedder must serve the model named by `wikantik.search.embedding.model` |
 | **TLS terminator / reverse proxy** | External, optional | `RemoteIpValve` reads the client IP from `PROXY_REMOTE_IP_HEADER` (default `CF-Connecting-IP`; set to `X-Forwarded-For` for Caddy/nginx/ALB/GCLB — see the env-var table in §1) |
 
 The baked-in default for `wikantik.search.embedding.backend` is `ollama` (the only value), so the container must

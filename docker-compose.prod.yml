@@ -60,13 +60,12 @@ services:
     # cache.
     environment:
       WIKANTIK_JVM_MAX_RAM_PERCENTAGE: "50"
-    # Embeddings come from radeongpuembedder (../radeongpuembedder), a separate
-    # compose project on the same host publishing Ollama on :11434 and running on
-    # the iGPU. Linux Docker does not define host.docker.internal on its own; this
-    # maps it to the host so .env.prod can say
-    # WIKANTIK_EMBEDDING_BASE_URL=http://host.docker.internal:11434. Pointing that
-    # variable at another embedder (e.g. http://inference.lan:11434) needs no change
-    # here, but every stored vector must then be re-embedded.
+    # Embeddings come from nvidiagpuembedder on inference.lan:11435 since 2026-12-26
+    # (WIKANTIK_EMBEDDING_BASE_URL in .env.prod); the stand-by is docker2.lan:11434.
+    # Changing embedders needs no change here, but every stored vector must then be
+    # re-embedded. The mapping below lets .env.prod name an embedder on this host as
+    # http://host.docker.internal:11434 (none runs here now); Linux Docker does not
+    # define that name on its own.
     extra_hosts:
       - "host.docker.internal:host-gateway"
     deploy:

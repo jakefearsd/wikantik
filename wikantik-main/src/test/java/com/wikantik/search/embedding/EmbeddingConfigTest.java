@@ -77,7 +77,7 @@ class EmbeddingConfigTest {
 
     @Test
     void gpuProfileRaisesTheBatchSizeDefault() {
-        // Measured against the GPU inference host: batch 64 is the throughput knee
+        // Measured on an earlier GPU, since replaced: batch 64 is the throughput knee
         // (9.5 ms/item vs 59.9 sequential); 128+ gains nothing and only widens the
         // timeout exposure.
         final Properties p = new Properties();

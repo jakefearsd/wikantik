@@ -9,13 +9,13 @@ summary: 'How wiki.wikantik.com handles your data: what it collects, which cooki
   it sets, who else sees it, and how to delete your account.'
 canonical_id: 01KQ0P44TRZS26YNJNHK32EFF1
 status: active
-date: '2026-11-25'
+date: '2026-12-26'
 type: reference
 cluster: wikantik-development
 ---
 # Privacy Policy
 
-**Effective:** 2026-11-25
+**Effective:** 2026-12-26
 
 This is the privacy policy for **wiki.wikantik.com**, the public Wikantik wiki. I run it: Jacob Fear, [jakefear@gmail.com](mailto:jakefear@gmail.com). Wikantik is the wiki software; this policy covers this site and the contact form on the www.wikantik.com marketing site. If you run your own copy of Wikantik, this policy says nothing about your copy.
 
@@ -63,9 +63,9 @@ I do not build a personal profile, and because the identifier rotates monthly, v
 | Name | Set when | What it does | Lifetime |
 |---|---|---|---|
 | `JSESSIONID` | You load a wiki page or sign in | Keeps your session, including being signed in | Until you close the browser; the server drops an idle session after 60 minutes. Secure, HttpOnly, SameSite=Lax |
-| `WikantikUID` | You sign in with a password (not with Google) | The "stay signed in" cookie: a random ID, with the server remembering which login name it belongs to, so you are signed back in after a server restart or a session timeout | 14 days, or until you sign out. Secure, HttpOnly, SameSite=Lax |
+| `WikantikUID` | You sign in | The "stay signed in" cookie: a random ID, with the server remembering which login name it belongs to, so you are signed back in after a server restart or a session timeout | 14 days after a password sign-in, 12 hours after a Google sign-in, or until you sign out. Secure, HttpOnly, SameSite=Lax |
 
-This site has the "stay signed in" feature turned on, so `WikantikUID` is set every time you sign in with a password.
+This site has the "stay signed in" feature turned on, so `WikantikUID` is set every time you sign in.
 
 There are no analytics, advertising or cross-site tracking cookies. The site also keeps a few things in your browser's own storage, which is not sent to the server: your theme and editor settings, which panels are open, your recent searches and recently viewed pages, unsaved editor drafts, and whether Google sign-in is offered. Your browser's settings let you clear all of it.
 
@@ -75,7 +75,9 @@ There are no analytics, advertising or cross-site tracking cookies. The site als
 
 **Google Fonts.** The page design uses fonts that your browser downloads from Google (fonts.googleapis.com and fonts.gstatic.com) after the page has loaded. Google receives your IP address, your browser details and the address of the page you are on. If you block those requests, the wiki still works, with your browser's fallback fonts. See [Google's privacy policy](https://policies.google.com/privacy).
 
-**Google sign-in (only if you choose it).** The wiki asks Google for your basic profile and email address. It reads three things from the answer: your Google account's unique ID (to recognise you next time), your email address and your name. It creates your account from them: login name and email are your email address. Your display name starts as your Google name; if another account already uses that name a number is added, and if Google gives no usable name the wiki uses a neutral one such as "Member 3". You can change it at any time on your preferences page. The wiki never uses your email address as a display name. It does not read your contacts, mail, calendar or files, and I use the information only to sign you in and run your account. Google learns that you signed in to this wiki. If you never choose Google sign-in, nothing is sent to Google except the fonts above.
+**Google sign-in (only if you choose it).** Google sign-in goes through a sign-in service that I run (see the next paragraph). The service asks Google for your basic profile and email address, and the wiki gets three things from the answer: your Google account's unique ID (to recognise you next time), your email address and your name. The wiki creates your account from them: login name and email are your email address. Your display name starts as your Google name; if another account already uses that name a number is added, and if Google gives no usable name the wiki uses a neutral one such as "Member 3". You can change it at any time on your preferences page. The wiki never uses your email address as a display name. It does not read your contacts, mail, calendar or files, and I use the information only to sign you in and run your account. Google learns that you signed in through my sign-in service. If you never choose Google sign-in, nothing is sent to Google except the fonts above.
+
+**The sign-in service: one account for the wiki and the blog.** Since 2026-12-25, Google sign-in goes through a sign-in service that I run on my own servers, at auth.wikantik.com. The wiki uses it now and the blog follows; one account in that service is then used across both sites. The service receives those three things from Google (your Google account's unique ID, your email address and your name), stores them, and passes them to the site you sign in to. It sets its own cookies to keep you signed in there, and logs sign-ins, including your IP address, for 90 days. With your "stay signed in" cookie the wiki also keeps the service's signed confirmation of your sign-in, which holds the same three things, and uses it only to sign you out; it is deleted when you sign out, or in a clean-up after the cookie has expired. Wiki accounts from before the move stay the same. Deleting your wiki account does not delete your entry in the sign-in service; write to me about that.
 
 **Email.** The only email the wiki can send is a password-reset message to the address on the account. The production wiki currently has no outgoing mail service configured, so it sends no email at all. If I turn that on, mail will go through an outside mail provider and I will name it here.
 
@@ -116,7 +118,7 @@ This site is not directed at children under 13, and I do not knowingly collect t
 
 ## Changes
 
-When I change this policy I will update the effective date at the top, and the page history is public. 2026-10-13: rewritten from a generic template to describe what the wiki actually does. 2026-10-14: other people now see your display name instead of your login name, and display names are unique. 2026-11-25: added reader analytics (self-hosted, cookieless).
+When I change this policy I will update the effective date at the top, and the page history is public. 2026-10-13: rewritten from a generic template to describe what the wiki actually does. 2026-10-14: other people now see your display name instead of your login name, and display names are unique. 2026-11-25: added reader analytics (self-hosted, cookieless). 2026-12-22: announced the shared sign-in for the wiki and the blog. 2026-12-24: corrected the "stay signed in" cookie, which a Google sign-in sets too. 2026-12-26: Google sign-in now goes through the sign-in service, and added what the wiki keeps to sign you out.
 
 ## Contact
 

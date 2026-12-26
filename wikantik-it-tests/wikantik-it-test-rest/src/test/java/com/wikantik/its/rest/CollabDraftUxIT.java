@@ -144,6 +144,7 @@ public class CollabDraftUxIT extends WithIntegrationTestSetup {
         use( janneBrowser );
         EditWikiPage.open( PAGE );
         awaitLive();
+        recordToasts();
 
         // Alice opens the publish dialog: the server diff, the metadata change and both contributors; nothing is published yet.
         use( aliceBrowser );
@@ -165,7 +166,7 @@ public class CollabDraftUxIT extends WithIntegrationTestSetup {
 
         // janne's open editor says who published.
         use( janneBrowser );
-        $( ".wk-toast-message" ).shouldBe( visible, WAIT ).shouldHave( text( "Published by " + ALICE ), WAIT );
+        awaitRecordedToast( "Published by " + ALICE );
     }
 
     @Test
@@ -248,6 +249,32 @@ public class CollabDraftUxIT extends WithIntegrationTestSetup {
             Selenide.sleep( 200 );
         }
         throw new AssertionError( "draft_active never became true for " + PAGE + "; last read: " + last );
+    }
+
+    /** Keeps the text of every toast the current browser shows from now on: one closes itself after 5 s, while the test may be busy in the other browser. */
+    private static void recordToasts() {
+        Selenide.executeJavaScript( """
+            window.__toasts = [];
+            const note = () => document.querySelectorAll('.wk-toast-message').forEach(e => {
+              if (!window.__toasts.includes(e.textContent)) window.__toasts.push(e.textContent);
+            });
+            note();
+            new MutationObserver(note).observe(document.body, { childList: true, subtree: true, characterData: true });
+            """ );
+    }
+
+    /** Waits until a toast recorded since {@link #recordToasts()} contains {@code expected}. */
+    private static void awaitRecordedToast( final String expected ) {
+        final long deadline = System.currentTimeMillis() + WAIT.toMillis();
+        String seen = "";
+        while ( System.currentTimeMillis() < deadline ) {
+            seen = String.valueOf( (Object) Selenide.executeJavaScript( "return (window.__toasts || ['not recording']).join(' | ');" ) );
+            if ( seen.contains( expected ) ) {
+                return;
+            }
+            Selenide.sleep( 200 );
+        }
+        throw new AssertionError( "no toast \"" + expected + "\"; seen: " + seen );
     }
 
     private static void clearEditorMode() {

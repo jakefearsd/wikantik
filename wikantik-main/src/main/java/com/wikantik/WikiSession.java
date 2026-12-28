@@ -73,6 +73,9 @@ public final class WikiSession implements Session {
     @SuppressWarnings( "PMD.UnusedPrivateField" ) // Held for upcoming event-registration work; wiring lands in the next auth refactor.
     private final AuthenticationManager authenticationManager;
 
+    /** Set only by {@link #agentReaderSession}, before the session is handed out. */
+    private boolean agentReader;
+
     private String antiCsrfToken;
     private String status            = ANONYMOUS;
 
@@ -441,6 +444,28 @@ public final class WikiSession implements Session {
             .register( session );
 
         return session;
+    }
+
+    /**
+     * A guest session for reading on behalf of a coding agent. It is a guest in every respect but one: the
+     * private-cluster rule does not hide pages from it when the permission asked for is {@code view}
+     * ({@code com.wikantik.auth.PrivateClusterAccess}). A page's own access rules still apply to it as to any guest.
+     *
+     * <p>Hand it out only for a caller whose API key covers {@code ApiKeyService.Scope.MCP_AGENT}, and never bind it to
+     * a request or an HTTP session.</p>
+     *
+     * @param engine the wiki engine
+     * @return a new agent-reader session
+     */
+    public static Session agentReaderSession( final Engine engine ) {
+        final WikiSession session = ( WikiSession ) guestSession( engine );
+        session.agentReader = true;
+        return session;
+    }
+
+    /** @return whether this session came from {@link #agentReaderSession} */
+    public boolean isAgentReader() {
+        return agentReader;
     }
 
     /**

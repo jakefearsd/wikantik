@@ -122,7 +122,7 @@ public class ListPagesByFilterTool extends AbstractMcpTool {
                 Optional.ofNullable( (String) arguments.get( "updated_since" ) ).map( Instant::parse ),
                 arguments.get( "limit" ) instanceof Number n ? n.intValue() : 100,
                 Optional.ofNullable( (String) arguments.get( "cursor" ) ) );
-        // Guest view-ACL: the MCP surface has no caller identity, so only publicly-viewable pages are returned (see PageViewGate).
+        // View gate: only pages this caller may view are returned (see PageViewGate).
         // The limit counts pages the caller may see, so hidden pages must not use up its slots: walk the index in
         // canonical-id order, past hidden pages, until `limit` visible ones are collected or the index is exhausted.
         final List< PageDescriptor > filtered = new ArrayList<>();

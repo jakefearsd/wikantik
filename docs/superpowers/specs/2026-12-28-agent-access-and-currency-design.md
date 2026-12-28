@@ -79,10 +79,11 @@ clusters included. The existing ranking then gives:
 `SELF_SERVICE_SCOPES` does not change, so only an admin can create or rotate an `mcp_agent` key. A migration adds the
 value to `api_keys_scope_chk`. The admin key page and an admin's own key page offer the scope.
 
-**A-2. What the scope opens.** Only the private-cluster rule is skipped. A page's own `[{ALLOW ...}]` rules are still
-judged as for a guest, so locking a page individually remains the way to keep it from agents. This needs one new check
-on `AuthorizationManager` that runs the same decision without the private-cluster step; the rule itself stays in
-`PrivateClusterGate`.
+**A-2. What the scope opens.** Only the private-cluster rule is skipped, and only for viewing. A page's own
+`[{ALLOW ...}]` rules are still judged as for a guest, so locking a page individually remains the way to keep it from
+agents. The view is a session: a guest session marked as an agent reader, for which `PrivateClusterAccess` waives the
+rule. (Changed while planning: a separate check on `AuthorizationManager` would have missed the keyword search inside
+`retrieve_context`, which filters by session before the tools' own check runs.)
 
 **A-3. Choosing the view per call.** `KnowledgeMcpInitializer` builds the tool list twice from the same services: once
 with the guest gate and once with the agent gate. For each call it picks the list from the key in the transport
@@ -136,7 +137,8 @@ per page version. A note already present in the served text is not repeated.
 
 - `assemble_bundle`: a section gains `notes: [...]`, left out when there are none.
 - `get_briefing` and the markdown of `/api/briefing`: the note is printed above the section text. A section marked
-  `Superseded by` shows only its heading and note, which also frees budget.
+  `Superseded by` shows only its heading and note. The budget still counts its full text while sections are chosen,
+  because the JSON form sends that text; the room saved goes to pinned pages and pointers.
 
 **B-3. Dates.** `assemble_bundle` pages gain `edited` and, when there is one, `verified`. A briefing section heading
 shows the same: `(… @ v103, edited 2026-12-27, verified 2026-10-24)`. The computed `confidence` label is not shown: a

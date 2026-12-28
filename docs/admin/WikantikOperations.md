@@ -439,8 +439,10 @@ One account holds at most 4 seats in a session, which bounds the script's editor
 
 ### 1.12 Private clusters
 
-A private cluster hides every page in it from everyone except administrators and the groups you name. Use it for
-content that must stay out of search engines and agent retrieval, such as host pages and incident runbooks.
+A private cluster hides every page in it from everyone except administrators, the groups you name, and coding agents
+that hold an `mcp_agent` key. Use it for content that must stay out of search engines and away from the public but that
+your own agents need, such as host pages and incident runbooks. For a page no agent may read, add an `[{ALLOW ...}]`
+rule to the page itself.
 
 Settings (`wikantik-custom.properties`; both ship blank, so a fresh install is unaffected):
 
@@ -454,7 +456,8 @@ wikantik.access.privateClusters.viewers =
 - A page is private when any of its `cluster:` memberships is a listed cluster or a sub-cluster of one. The cluster's
   hub page is private too. The cluster comes from the page's stored frontmatter, so a new page is private from its
   first save.
-- Every page action (view, edit, comment, rename, delete, upload) needs Admin or a viewer group. The rule sits in
+- Every page action (view, edit, comment, rename, delete, upload) needs Admin or a viewer group; an `mcp_agent` key
+  may view, and nothing else. The rule sits in
   `DefaultAuthorizationManager` (gate class `com.wikantik.auth.PrivateClusterGate`), so it applies on every surface.
 - A page's own `[{ALLOW ...}]` rules can only narrow access further. They cannot re-open a private page.
 - Public pages that link to a private page keep the link. Readers outside the viewer set get a 404 on it.
@@ -472,7 +475,10 @@ curl -s -u "${login}:${password}" http://localhost:8080/admin/ontology/status | 
 
 - The admin MCP (`/wikantik-admin-mcp`) bypasses page permissions, so writers such as jakemon's runbook publisher keep
   working, and an admin can still read the pages there.
-- The knowledge MCP and every public surface hide private pages from callers who are not viewers: pages, `?format=`,
+- On the knowledge MCP and `/api/briefing`, a key of scope `mcp_agent` or wider (`mcp_admin` and `all` included) reads
+  private pages; it can view them, never change them. See
+  [ApiKeys.md](ApiKeys.md#coding-agents-the-mcp_agent-scope).
+- For every other caller who is not a viewer, the knowledge MCP and every public surface hide private pages: pages, `?format=`,
   search, sitemap and news sitemap, feeds, `/api/changes`, the Page Graph, structure, ontology/SPARQL, bundle and
   briefing.
 - Page history and diff follow the cluster of the **latest** version. A page moved out of a private cluster exposes

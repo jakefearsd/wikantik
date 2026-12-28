@@ -36,11 +36,19 @@ STATE_FILE="$STATE_DIR/$SESSION_ID.done"
 : > "$STATE_FILE"   # mark BEFORE fetching: a broken wiki must not retry every prompt
 
 AUTH_ARGS=()
-[ -n "${WIKANTIK_BASIC_AUTH:-}" ] && AUTH_ARGS=(-u "$WIKANTIK_BASIC_AUTH")
+AUTH_CONFIG=""
+if [ -n "${WIKANTIK_API_KEY:-}" ]; then
+    # An mcp_agent key: the briefing then includes private clusters. It goes to curl on stdin (--config -), because
+    # command-line arguments are visible to every user of the machine.
+    AUTH_ARGS=(--config -)
+    AUTH_CONFIG="header = \"Authorization: Bearer $WIKANTIK_API_KEY\""
+elif [ -n "${WIKANTIK_BASIC_AUTH:-}" ]; then
+    AUTH_ARGS=(-u "$WIKANTIK_BASIC_AUTH")
+fi
 
 # ${AUTH_ARGS[@]+...} guard: plain "${AUTH_ARGS[@]}" on an empty array is an
 # "unbound variable" error under set -u on bash < 4.4 (incl. macOS stock bash 3.2).
-RESP=$(curl -fsS --max-time 10 ${AUTH_ARGS[@]+"${AUTH_ARGS[@]}"} -G "${WIKANTIK_BASE_URL%/}/api/briefing" \
+RESP=$(printf '%s\n' "$AUTH_CONFIG" | curl -fsS --max-time 10 ${AUTH_ARGS[@]+"${AUTH_ARGS[@]}"} -G "${WIKANTIK_BASE_URL%/}/api/briefing" \
     --data-urlencode "pins=${WIKANTIK_BRIEFING_PINS:-}" \
     --data-urlencode "clusters=${WIKANTIK_BRIEFING_CLUSTERS:-}" \
     --data-urlencode "prompt=$PROMPT" \

@@ -351,6 +351,22 @@ class SelfApiKeysResourceTest {
     }
 
     @Test
+    void nonAdminCannotMintAgentScope() throws Exception {
+        final SelfApiKeysResource servlet = newServlet();
+        final StringWriter out = new StringWriter();
+        final HttpServletResponse response = mockResponse( out );
+
+        servlet.doPost( postRequest( null, "{\"label\":\"x\",\"scope\":\"mcp_agent\"}" ), response );
+
+        verify( response ).setStatus( HttpServletResponse.SC_FORBIDDEN );
+        final String message = com.google.gson.JsonParser.parseString( out.toString() )
+                .getAsJsonObject().get( "message" ).getAsString();
+        assertTrue( message.endsWith( "you may create keys with scope mcp_read, tools" ),
+                "403 must name exactly the scopes the caller may mint: " + message );
+        verify( mockService, never() ).generate( anyString(), any(), any(), anyString() );
+    }
+
+    @Test
     void nonAdminCannotMintAllScope() throws Exception {
         final SelfApiKeysResource servlet = newServlet();
         final HttpServletResponse response = mockResponse( new StringWriter() );
@@ -442,6 +458,20 @@ class SelfApiKeysResourceTest {
     @Test
     void nonAdminRotateOfPrivilegedKeyIsRefusedAndKeyKept() throws Exception {
         when( mockService.findById( 7 ) ).thenReturn( Optional.of( rec( 7, "alice", "ci", ApiKeyService.Scope.MCP_ADMIN ) ) );
+        final SelfApiKeysResource servlet = newServlet();
+        final StringWriter out = new StringWriter();
+        final HttpServletResponse response = mockResponse( out );
+
+        servlet.doPost( postRequest( "/7/rotate", null ), response );
+
+        verify( response ).setStatus( HttpServletResponse.SC_FORBIDDEN );
+        verify( mockService, never() ).revoke( anyInt(), anyString() );
+        verify( mockService, never() ).generate( anyString(), any(), any(), anyString() );
+    }
+
+    @Test
+    void nonAdminRotateOfAgentKeyIsRefusedAndKeyKept() throws Exception {
+        when( mockService.findById( 7 ) ).thenReturn( Optional.of( rec( 7, "alice", "ci", ApiKeyService.Scope.MCP_AGENT ) ) );
         final SelfApiKeysResource servlet = newServlet();
         final StringWriter out = new StringWriter();
         final HttpServletResponse response = mockResponse( out );

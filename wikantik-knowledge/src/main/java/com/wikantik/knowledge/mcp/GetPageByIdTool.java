@@ -110,7 +110,7 @@ public class GetPageByIdTool extends AbstractMcpTool {
         if ( found.isEmpty() ) {
             return McpToolUtils.errorResult( KnowledgeMcpUtils.GSON, "no page for canonical_id " + canonicalId );
         }
-        // Guest view-ACL: the MCP surface has no caller identity, so only publicly-viewable pages are returned (see PageViewGate).
+        // View gate: only pages this caller may view are returned (see PageViewGate).
         if ( !viewGate.canView( found.get().slug() ) ) {
             return McpToolUtils.errorResult( KnowledgeMcpUtils.GSON, "no page for canonical_id " + canonicalId );
         }

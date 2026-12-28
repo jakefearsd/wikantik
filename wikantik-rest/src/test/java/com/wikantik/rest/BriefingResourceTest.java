@@ -170,6 +170,31 @@ class BriefingResourceTest {
         assertTrue( sw.toString().startsWith( "# Wiki context briefing" ) );
     }
 
+    /* a briefing made for an agent key may hold private pages, so no shared cache may keep it */
+    @Test
+    void aKeyedBriefingIsNotCacheable() throws Exception {
+        final BriefingAssemblyService svc = mock( BriefingAssemblyService.class );
+        when( svc.assemble( any( BriefingRequest.class ) ) ).thenReturn( new ContextBriefing( null, List.of(),
+                BundleCoverage.empty(), List.of(), List.of(), 4000, 0 ) );
+        final BriefingResource resource = new BriefingResource( null ) {
+            @Override protected BriefingAssemblyService briefingService() { return svc; }
+            @Override protected java.util.Set< String > filterViewable(
+                    final HttpServletRequest r, final java.util.Collection< String > names ) {
+                return new java.util.HashSet<>( names );
+            }
+        };
+        final HttpServletRequest keyed = req( "A", null, null, null, null, "md" );
+        when( keyed.getAttribute( com.wikantik.auth.apikeys.ApiKeyPrincipalRequest.ATTR_API_KEY_RECORD ) ).thenReturn(
+                new com.wikantik.auth.apikeys.ApiKeyService.Record( 1, "h", "alice", "k",
+                        com.wikantik.auth.apikeys.ApiKeyService.Scope.MCP_AGENT, java.time.Instant.EPOCH, "a", null, null, null, false ) );
+        for ( final HttpServletRequest request : List.of( keyed, req( "A", null, null, null, null, "md" ) ) ) {
+            final HttpServletResponse resp = mock( HttpServletResponse.class );
+            when( resp.getWriter() ).thenReturn( new PrintWriter( new StringWriter() ) );
+            resource.doGet( request, resp );
+            verify( resp, org.mockito.Mockito.times( request == keyed ? 1 : 0 ) ).setHeader( "Cache-Control", "private, no-store" );
+        }
+    }
+
     /* (d) service null -> 503 */
     @Test
     void serviceUnavailable_returns_503() throws Exception {

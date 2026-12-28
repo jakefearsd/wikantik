@@ -24,6 +24,7 @@ import com.wikantik.api.briefing.BriefingRequest;
 import com.wikantik.api.briefing.ContextBriefing;
 import com.wikantik.api.briefing.ScopeMode;
 import com.wikantik.api.pagegraph.StructuralIndexService;
+import com.wikantik.knowledge.currency.PageCurrency;
 import com.wikantik.api.querylog.ActorType;
 import com.wikantik.api.querylog.QueryLogService;
 import com.wikantik.api.querylog.SourceSurface;
@@ -73,6 +74,7 @@ public class GetBriefingTool extends AbstractMcpTool {
     /** Null when no structural index is wired: the hint line then only points to list_clusters. */
     private final ClusterLookup clusterLookup;
     private final BundleAssemblyService bundleService;
+    private final PageCurrency currency;
 
     public GetBriefingTool( final BriefingAssemblyService service,
                             final Supplier< QueryLogService > queryLog,
@@ -96,6 +98,18 @@ public class GetBriefingTool extends AbstractMcpTool {
                             final PageViewGate viewGate,
                             final StructuralIndexService structuralIndex,
                             final BundleAssemblyService bundleService ) {
+        this( service, queryLog, briefingLog, viewGate, structuralIndex, bundleService, PageCurrency.NONE );
+    }
+
+    /** @param currency the change notes and dates shown with the retrieved sections */
+    public GetBriefingTool( final BriefingAssemblyService service,
+                            final Supplier< QueryLogService > queryLog,
+                            final Supplier< BriefingLogService > briefingLog,
+                            final PageViewGate viewGate,
+                            final StructuralIndexService structuralIndex,
+                            final BundleAssemblyService bundleService,
+                            final PageCurrency currency ) {
+        this.currency = currency;
         this.bundleService = bundleService;
         this.clusterLookup = structuralIndex == null ? null : new ClusterLookup( structuralIndex );
         this.service = service;
@@ -181,8 +195,7 @@ public class GetBriefingTool extends AbstractMcpTool {
 
         final ContextBriefing briefing = service.assemble( request );
 
-        // Guest view-ACL: the MCP surface has no caller identity, so only publicly-viewable pages
-        // are returned. Pointers are gated too — dropping a restricted page's title, not just its
+        // View gate: only pages this caller may view are returned. Pointers are gated too — dropping a restricted page's title, not just its
         // body (404-hiding semantics, see PageViewGate). A dropped-restricted pin gets the same
         // "unknown pin" warning a nonexistent pin would, so the two are indistinguishable
         // (see BriefingAclGate).
@@ -207,8 +220,9 @@ public class GetBriefingTool extends AbstractMcpTool {
                     BriefingLogEntries.retrievalHitCount( briefing ), briefing.retrievalCoverage().confidence(), null );
         }
 
+        final PageCurrency known = currency.snapshot();
         final Function< ContextBriefing, String > render = b -> {
-            final String md = MarkdownBriefingRenderer.render( b );
+            final String md = MarkdownBriefingRenderer.render( b, known );
             return clusters.isEmpty() && !b.sections().isEmpty() ? withClusterHint( md, b ) : md;
         };
         final ContextBriefing served = BriefingBudgetFitter.fit( gated, render );

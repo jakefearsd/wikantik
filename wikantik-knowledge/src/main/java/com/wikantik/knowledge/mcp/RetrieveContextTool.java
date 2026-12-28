@@ -19,6 +19,7 @@
 package com.wikantik.knowledge.mcp;
 
 import com.wikantik.api.bundle.BundleCoverage;
+import com.wikantik.api.core.Context;
 import com.wikantik.api.knowledge.ContextQuery;
 import com.wikantik.api.knowledge.ContextRetrievalService;
 import com.wikantik.api.knowledge.PageListFilter;
@@ -35,6 +36,7 @@ import org.apache.logging.log4j.Logger;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
@@ -51,6 +53,7 @@ public class RetrieveContextTool extends AbstractMcpTool {
     private final PageViewGate viewGate;
     private final double strongSimilarity;
     private final double partialSimilarity;
+    private final Supplier< Context > searchContext;
 
     public RetrieveContextTool( final ContextRetrievalService service ) {
         this( service, PageViewGate.ALLOW_ALL );
@@ -62,6 +65,17 @@ public class RetrieveContextTool extends AbstractMcpTool {
 
     public RetrieveContextTool( final ContextRetrievalService service, final PageViewGate viewGate,
                                 final double strongSimilarity, final double partialSimilarity ) {
+        this( service, viewGate, strongSimilarity, partialSimilarity, () -> null );
+    }
+
+    /**
+     * @param searchContext the context whose session the keyword search filters by, so a page the gate would let
+     *                      through is not dropped before the gate sees it; a null context searches as a guest
+     */
+    public RetrieveContextTool( final ContextRetrievalService service, final PageViewGate viewGate,
+                                final double strongSimilarity, final double partialSimilarity,
+                                final Supplier< Context > searchContext ) {
+        this.searchContext = searchContext;
         this.service = service;
         this.viewGate = viewGate == null ? PageViewGate.ALLOW_ALL : viewGate;
         this.strongSimilarity = strongSimilarity;
@@ -170,8 +184,9 @@ public class RetrieveContextTool extends AbstractMcpTool {
             final int chunksPerPage = McpToolUtils.getInt( arguments, "chunksPerPage", 3 );
             final PageListFilter filter = parseFilter( arguments );
             final ContextQuery q = new ContextQuery( query, maxPages, chunksPerPage, filter, true );
-            final RetrievalResult result = service.retrieve( q );
-            // Guest view-ACL: the MCP surface has no caller identity, so only publicly-viewable pages are returned (see PageViewGate).
+            final Context context = searchContext.get();
+            final RetrievalResult result = context == null ? service.retrieve( q ) : service.retrieve( q, context );
+            // View gate: only pages this caller may view are returned (see PageViewGate).
             final List< RetrievedPage > filtered = result.pages().stream()
                     .filter( p -> viewGate.canView( p.name() ) )
                     .map( this::withViewableRelated )

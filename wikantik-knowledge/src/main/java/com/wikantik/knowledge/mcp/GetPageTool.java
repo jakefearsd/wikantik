@@ -110,7 +110,7 @@ public class GetPageTool extends AbstractMcpTool {
         if ( page == null ) {
             return notFound( pageName );
         }
-        // Guest view-ACL: the MCP surface has no caller identity, so only publicly-viewable pages are returned (see PageViewGate).
+        // View gate: only pages this caller may view are returned (see PageViewGate).
         if ( !viewGate.canView( pageName ) ) {
             return notFound( pageName );
         }

@@ -69,8 +69,9 @@ The MCP shape is grouped by page:
   "query": "...",
   "coverage": { "confidence": "strong", "topSimilarity": 0.612 },
   "pages": [
-    { "slug": "HybridRetrieval", "version": 7, "title": "Hybrid Retrieval",
-      "sections": [ { "heading": ["How fusion works"], "score": 0.612, "text": "..." } ] }
+    { "slug": "HybridRetrieval", "version": 7, "edited": "2026-12-27", "verified": "2026-10-24", "title": "Hybrid Retrieval",
+      "sections": [ { "heading": ["How fusion works"], "score": 0.612,
+                      "notes": ["Changed by SA-87 (2026-12-26): ..."], "text": "..." } ] }
   ],
   "nearest": [ { "slug": "...", "heading": "..." } ],
   "hint": "3 of 4 sections are from HybridRetrieval; read_pages may be cheaper",
@@ -78,7 +79,29 @@ The MCP shape is grouped by page:
 }
 ```
 
-`title`, `nearest`, `hint` and `scope` appear only when they apply. Pages come in the rank order of their best section. `title` is the page title, emitted once when every returned section of the page shares it as the first heading element; `heading` then omits it. `title` plus `heading` is the section's full heading path, so slug + `version` + that path pins a section. Carriage returns are stripped from `text`. `scope.outOfScopeDropped` is deprecated and present only while the cluster post-filter is in use (`wikantik.bundle.cluster_prefilter.enabled = false`).
+`edited`, `verified`, `title`, `notes`, `nearest`, `hint` and `scope` appear only when they apply. Pages come in the rank order of their best section. `title` is the page title, emitted once when every returned section of the page shares it as the first heading element; `heading` then omits it. `title` plus `heading` is the section's full heading path, so slug + `version` + that path pins a section. Carriage returns are stripped from `text`. `scope.outOfScopeDropped` is deprecated and present only while the cluster post-filter is in use (`wikantik.bundle.cluster_prefilter.enabled = false`).
+
+### Change notes and dates
+
+A section that has been replaced or partly changed since it was written says so when its author put a note directly
+under the heading:
+
+```markdown
+## SA-86: Production embeds on inference
+
+> **Changed by SA-87** (2026-12-26): the stand-by embedder moved.
+```
+
+`Changed by` means part of the section no longer holds; `Superseded by` means none of it does. The note covers the
+section and its sub-sections, on any page, and a block quote anywhere else is ordinary text.
+
+- `assemble_bundle` lists the notes that cover a section in `notes`, unless its text already shows them.
+- A briefing in markdown (`get_briefing`, `/api/briefing?format=md`) prints them above the section. A superseded section
+  is its heading and note only.
+- Both show the days (UTC) the page was last `edited` and, when somebody has confirmed it, `verified`.
+- Ranking does not change, and neither does the JSON of `/api/bundle` and `/api/briefing`.
+
+### Coverage and how many sections come back
 
 How many sections come back depends on coverage:
 
@@ -88,7 +111,7 @@ How many sections come back depends on coverage:
 | `partial` | up to 3 | Coverage is recounted on the 3 kept. |
 | `weak` | none | `nearest` lists up to 3 `{slug, heading}` pointers; `heading` is the leaf heading, for `read_pages`. |
 
-`maxSections` replaces the ceiling of 6 and is not cut to 3 for `partial`; it never returns sections for `weak` unless `includeWeak` is true. Without `maxSections` the tool asks the service for 12 and cuts to 6, so sections the guest cannot view are refilled. The gate decides on the viewable, in-scope list and labels what it returns: if the cut to 3 leaves only weak sections, the response is the weak shape. A weak response reports the coverage of the sections it decided on (the first 6, or the 3 kept after a partial cut). `nearest` is built after the view gate, so it never names a page the caller cannot view.
+`maxSections` replaces the ceiling of 6 and is not cut to 3 for `partial`; it never returns sections for `weak` unless `includeWeak` is true. Without `maxSections` the tool asks the service for 12 and cuts to 6, so sections the caller cannot view are refilled. The gate decides on the viewable, in-scope list and labels what it returns: if the cut to 3 leaves only weak sections, the response is the weak shape. A weak response reports the coverage of the sections it decided on (the first 6, or the 3 kept after a partial cut). `nearest` is built after the view gate, so it never names a page the caller cannot view.
 
 `hint` appears when at least 3 sections are returned and one page supplies at least half of them (the first page on a tie): `<k> of <n> sections are from <slug>; read_pages may be cheaper`.
 

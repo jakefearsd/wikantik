@@ -48,6 +48,7 @@ needed.
 | `WIKANTIK_BRIEFING_PINS` | No | Comma-separated list of page names to always include (`pins` query param). |
 | `WIKANTIK_BRIEFING_CLUSTERS` | No | Comma-separated list of clusters to include (`clusters` query param). |
 | `WIKANTIK_BRIEFING_BUDGET` | No | Token/size budget passed through to the `budget` query param. |
+| `WIKANTIK_API_KEY` | No | An API key of scope `mcp_agent` (or wider): the briefing then includes the pages of private clusters. Wins over `WIKANTIK_BASIC_AUTH`. Set it in your own environment, never in a committed settings file. |
 | `WIKANTIK_BASIC_AUTH` | No | `user:pass` for HTTP Basic auth, passed to `curl -u` when the wiki requires it. |
 
 The user's first prompt text is forwarded as the `prompt` query param so the

@@ -20,6 +20,9 @@ package com.wikantik.knowledge.mcp;
 
 import com.wikantik.api.bundle.BundleSection;
 import com.wikantik.api.bundle.CitationHandle;
+import com.wikantik.knowledge.chunking.ChangeNotes;
+import com.wikantik.knowledge.chunking.ChangeNotes.Note;
+import com.wikantik.knowledge.currency.PageCurrency;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -36,7 +39,8 @@ final class AssembleBundleWire {
 
     /** The page-grouped wire: pages in first-rank order, plain Java values only. */
     static Map< String, Object > grouped( final String query, final BundleGate.Outcome outcome, final boolean citeFull,
-                                          final List< String > clusters, final Integer outOfScopeDropped ) {
+                                          final List< String > clusters, final Integer outOfScopeDropped,
+                                          final PageCurrency currency ) {
         final Map< String, Object > out = new LinkedHashMap<>();
         out.put( "query", query );
         final Map< String, Object > coverage = new LinkedHashMap<>();
@@ -46,7 +50,7 @@ final class AssembleBundleWire {
         final Map< String, List< BundleSection > > byPage = groupByPage( outcome.sections() );
         final List< Object > pages = new ArrayList<>();
         for ( final Map.Entry< String, List< BundleSection > > e : byPage.entrySet() ) {
-            pages.add( page( e.getKey(), e.getValue(), citeFull ) );
+            pages.add( page( e.getKey(), e.getValue(), citeFull, currency ) );
         }
         out.put( "pages", pages );
         if ( !outcome.nearest().isEmpty() ) {
@@ -76,20 +80,22 @@ final class AssembleBundleWire {
     }
 
     private static Map< String, Object > page( final String slug, final List< BundleSection > sections,
-                                               final boolean citeFull ) {
+                                               final boolean citeFull, final PageCurrency currency ) {
         final Map< String, Object > page = new LinkedHashMap<>();
         page.put( "slug", slug );
         final CitationHandle first = sections.get( 0 ).citation();
         if ( first != null ) {
             page.put( "version", first.version() );
         }
+        currency.edited( slug ).ifPresent( day -> page.put( "edited", day.toString() ) );
+        currency.verified( slug ).ifPresent( day -> page.put( "verified", day.toString() ) );
         final String title = sharedTitle( sections );
         if ( title != null ) {
             page.put( "title", title );
         }
         final List< Object > out = new ArrayList<>();
         for ( final BundleSection s : sections ) {
-            out.add( section( s, title != null, citeFull ) );
+            out.add( section( s, title != null, citeFull, currency ) );
         }
         page.put( "sections", out );
         return page;
@@ -113,12 +119,16 @@ final class AssembleBundleWire {
     }
 
     private static Map< String, Object > section( final BundleSection s, final boolean dropTitle,
-                                                  final boolean citeFull ) {
+                                                  final boolean citeFull, final PageCurrency currency ) {
         final Map< String, Object > m = new LinkedHashMap<>();
         final List< String > path = s.headingPath();
         m.put( "heading", new ArrayList<>( dropTitle ? path.subList( 1, path.size() ) : path ) );
         m.put( "score", round3( s.score() ) );
         final String text = stripCr( s.text() );
+        final List< String > notes = ChangeNotes.notIn( text, currency.notes( s.slug(), path ) ).stream().map( Note::text ).toList();
+        if ( !notes.isEmpty() ) {
+            m.put( "notes", notes );
+        }
         m.put( "text", text );
         if ( citeFull ) {
             m.put( "canonicalId", s.canonicalId() );

@@ -20,6 +20,8 @@ package com.wikantik.auth;
 
 import com.wikantik.HttpMockFactory;
 import com.wikantik.TestEngine;
+import com.wikantik.WikiContext;
+import com.wikantik.WikiSession;
 import com.wikantik.WikiSessionTest;
 import com.wikantik.api.core.Attachment;
 import com.wikantik.api.core.Page;
@@ -46,6 +48,7 @@ import java.util.Set;
 import static com.wikantik.TestEngine.with;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -219,6 +222,48 @@ class PrivateClusterAuthorizationTest {
         assertEquals( Set.of( PUBLIC ), auth.filterViewable( outsider, List.of( PUBLIC, PRIVATE ) ) );
         assertEquals( Set.of( PUBLIC, PRIVATE ), auth.filterViewable( viewer, List.of( PUBLIC, PRIVATE ) ) );
         assertEquals( Set.of( PUBLIC, PRIVATE ), auth.filterViewable( admin, List.of( PUBLIC, PRIVATE ) ) );
+    }
+
+    @Test
+    void anAgentReaderViewsPrivatePagesAndTheirSubClusters() throws Exception {
+        engine.saveText( PRIVATE, "---\ntitle: Nas\ncluster: remote-host-management/backups\n---\nBody.\n" );
+        final Session agent = WikiSession.agentReaderSession( engine );
+
+        assertTrue( auth.isPermitted( agent, view( PRIVATE ) ) );
+        assertTrue( auth.isPermitted( agent, view( PUBLIC ) ) );
+        assertEquals( Set.of( PUBLIC, PRIVATE ), auth.filterViewable( agent, List.of( PUBLIC, PRIVATE ) ) );
+        assertFalse( auth.isPermitted( WikiSession.guestSession( engine ), view( PRIVATE ) ), "a plain guest still sees nothing" );
+    }
+
+    @Test
+    void anAgentReaderOnlyReadsPrivatePages() throws Exception {
+        engine.saveText( PRIVATE, PRIVATE_FM + "LAN addresses.\n" );
+        final Session agent = WikiSession.agentReaderSession( engine );
+
+        for ( final String action : List.of( "comment", "edit", "modify", "upload", "rename", "delete" ) ) {
+            assertFalse( auth.isPermitted( agent, permission( PRIVATE, action ) ), action );
+        }
+        assertFalse( agent.isAuthenticated(), "an agent reader is a guest, not a login" );
+    }
+
+    @Test
+    void aPagesOwnRuleStillKeepsAnAgentReaderOut() throws Exception {
+        engine.saveText( PRIVATE, PRIVATE_FM + "[{ALLOW view Admin}]\n\nLAN addresses.\n" );
+        final Session agent = WikiSession.agentReaderSession( engine );
+
+        assertFalse( auth.isPermitted( agent, view( PRIVATE ) ), "a locked page in a private cluster" );
+        assertEquals( Set.of( PUBLIC ), auth.filterViewable( agent, List.of( PUBLIC, PRIVATE ) ) );
+
+        engine.saveText( PRIVATE, "---\ntitle: Router\ncluster: wikantik-development\n---\n[{ALLOW view Admin}]\n\nLocked.\n" );
+        assertFalse( auth.isPermitted( agent, view( PRIVATE ) ), "a locked page outside any private cluster" );
+    }
+
+    @Test
+    void aContextForAnAgentReaderCarriesThatSession() throws Exception {
+        final Session agent = WikiSession.agentReaderSession( engine );
+        final Page page = engine.getManager( PageManager.class ).getPage( PUBLIC );
+
+        assertSame( agent, WikiContext.forSession( engine, page, agent ).getWikiSession() );
     }
 
     @Test

@@ -21,6 +21,7 @@ package com.wikantik.rest;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.wikantik.WikiEngine;
+import com.wikantik.WikiSession;
 import com.wikantik.api.briefing.BriefingAssemblyService;
 import com.wikantik.api.briefing.BriefingItem;
 import com.wikantik.api.briefing.BriefingLogService;
@@ -34,11 +35,16 @@ import com.wikantik.api.querylog.ActorType;
 import com.wikantik.api.querylog.QueryLogService;
 import com.wikantik.api.querylog.SourceSurface;
 import com.wikantik.api.spi.Wiki;
+import com.wikantik.auth.apikeys.ApiKeyPrincipalRequest;
+import com.wikantik.auth.apikeys.ApiKeyService;
+import com.wikantik.auth.permissions.PermissionFilter;
 import com.wikantik.knowledge.briefing.BriefingAclGate;
 import com.wikantik.knowledge.briefing.BriefingBudgetFitter;
 import com.wikantik.knowledge.briefing.BriefingLogEntries;
 import com.wikantik.knowledge.briefing.BriefingWarnings;
 import com.wikantik.knowledge.briefing.MarkdownBriefingRenderer;
+import com.wikantik.knowledge.currency.PageCurrency;
+import com.wikantik.livevalues.LiveValuesLookup;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
@@ -49,6 +55,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -71,6 +78,9 @@ public class BriefingResource extends RestServletBase {
     /** Every query parameter this endpoint reads; anything else is reported in the briefing's warnings. */
     private static final Set< String > KNOWN_PARAMETERS =
             Set.of( "pins", "clusters", "prompt", "budget", "scope_mode", "format" );
+
+    /** Holds only a cache, so two first requests building one each is harmless. */
+    private volatile PageCurrency currency;
 
     public BriefingResource( final Engine engine ) {
         super( engine );
@@ -102,9 +112,32 @@ public class BriefingResource extends RestServletBase {
         return getEngine() instanceof WikiEngine we ? we.briefingLogService() : null;
     }
 
+    /** What is known about how current the shown pages are. Built on first use, when the engine's services exist. */
+    private PageCurrency currency() {
+        final com.wikantik.WikiSubsystems subs = getSubsystems();
+        if ( currency == null && subs != null ) {
+            currency = PageCurrency.of( subs.page().pages(), subs.pageGraph().structuralIndexService(),
+                    () -> LiveValuesLookup.of( getEngine() ) );
+        }
+        return currency == null ? PageCurrency.NONE : currency;
+    }
+
     /** Infers the caller's {@link ActorType} from the request's auth. Test-overridable. */
     protected ActorType actorType( final HttpServletRequest req ) {
         return RetrievalActorClassifier.classify( req, Wiki.session().find( getEngine(), req ) );
+    }
+
+    /** The verified key {@link BriefingApiKeyFilter} let through (it covers {@code mcp_agent}), or null for any other caller. */
+    private static ApiKeyService.Record agentKey( final HttpServletRequest req ) {
+        return req.getAttribute( ApiKeyPrincipalRequest.ATTR_API_KEY_RECORD ) instanceof ApiKeyService.Record key
+                && key.scope().matches( ApiKeyService.Scope.MCP_AGENT ) ? key : null;
+    }
+
+    /** As the base class, but an agent key also views private clusters (never a page whose own rule keeps guests out). */
+    @Override
+    protected Set< String > filterViewable( final HttpServletRequest req, final Collection< String > pageNames ) {
+        return agentKey( req ) == null ? super.filterViewable( req, pageNames )
+                : new PermissionFilter( getEngine() ).filterViewableQuietly( WikiSession.agentReaderSession( getEngine() ), pageNames );
     }
 
     /** Comma-split helper: blank/absent -> empty list; trims and drops empty tokens. */
@@ -212,12 +245,17 @@ public class BriefingResource extends RestServletBase {
                         bundleRescore() ), parameterNames( req ), KNOWN_PARAMETERS );
 
         // The markdown form is trimmed to its budget; the briefing log records the briefing as served.
+        final PageCurrency known = currency().snapshot();
         final ContextBriefing served = "md".equals( format )
-                ? BriefingBudgetFitter.fit( gated, MarkdownBriefingRenderer::render ) : gated;
+                ? BriefingBudgetFitter.fit( gated, b -> MarkdownBriefingRenderer.render( b, known ) ) : gated;
         resp.setStatus( 200 );
+        if ( agentKey( req ) != null ) {
+            // This answer may hold private pages: no shared cache may keep it for the next, anonymous caller.
+            resp.setHeader( "Cache-Control", "private, no-store" );
+        }
         if ( "md".equals( format ) ) {
             resp.setContentType( "text/markdown; charset=UTF-8" );
-            resp.getWriter().write( MarkdownBriefingRenderer.render( served ) );
+            resp.getWriter().write( MarkdownBriefingRenderer.render( served, known ) );
         } else {
             resp.setContentType( "application/json; charset=UTF-8" );
             resp.getWriter().write( BRIEFING_GSON.toJson( gated ) );

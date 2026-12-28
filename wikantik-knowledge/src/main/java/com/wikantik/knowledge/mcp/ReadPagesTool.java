@@ -186,8 +186,7 @@ public class ReadPagesTool extends AbstractMcpTool {
         final Map< String, Object > entry = new LinkedHashMap<>();
         entry.put( "slug", slug );
         // Guest view-ACL: a restricted page is hidden as not_found — indistinguishable from a
-        // missing page — and its body is never read. The MCP surface has no caller identity, so
-        // it can only return publicly-viewable content (see PageViewGate).
+        // missing page — and its body is never read (see PageViewGate).
         if ( !viewGate.canView( slug ) ) {
             return failed( entry, "not_found" );
         }
@@ -200,7 +199,7 @@ public class ReadPagesTool extends AbstractMcpTool {
             if ( page == null ) {
                 return failed( entry, "not_found" );
             }
-            // Every caller here is a guest (see PageViewGate), so access-rule directives — which name people
+            // No caller here may edit (see PageViewGate), so access-rule directives — which name people
             // by login — are never returned, nor are comments (read-only keys never write the text back).
             final String text = LiveFrontmatter.expandRawText( ReaderText.withoutComments(
                     AclDirectiveText.strip( pageManager.getPureText( slug, PageProvider.LATEST_VERSION ) ) ),

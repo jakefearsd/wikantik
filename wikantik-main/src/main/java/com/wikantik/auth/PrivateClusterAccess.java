@@ -18,6 +18,7 @@
  */
 package com.wikantik.auth;
 
+import com.wikantik.WikiSession;
 import com.wikantik.api.core.Page;
 import com.wikantik.api.core.Session;
 import org.apache.logging.log4j.LogManager;
@@ -70,16 +71,21 @@ final class PrivateClusterAccess {
             current = PrivateClusterGate.fromProperties( settings, managers.pageManager() );
             gate = current;
             if ( current.enabled() ) {
-                LOG.info( "Private clusters {} are hidden from all but administrators and groups {}",
+                LOG.info( "Private clusters {} are hidden from all but administrators, groups {} and mcp_agent keys",
                         current.privateClusters(), current.viewerGroups() );
             }
         }
         return current;
     }
 
-    /** True when {@code page} is in a private cluster and the session holds none of the viewer groups. */
-    boolean hides( final AuthorizationManager owner, final Session session, final Page page ) {
-        if( page == null ) {
+    /**
+     * True when {@code page} is in a private cluster and the session holds none of the viewer groups. A coding agent's
+     * session ({@link WikiSession#isAgentReader()}) is let in to view, and only to view.
+     *
+     * @param viewOnly the permission being decided is {@code view} and nothing more
+     */
+    boolean hides( final AuthorizationManager owner, final Session session, final Page page, final boolean viewOnly ) {
+        if( page == null || viewOnly && session instanceof WikiSession wikiSession && wikiSession.isAgentReader() ) {
             return false;
         }
         final PrivateClusterGate current = gate();

@@ -358,7 +358,7 @@
       "pattern": "/api/briefing",
       "summary": "Assembles a session-start briefing from pinned pages, clusters and an optional prompt, within a token budget.",
       "auth": "anonymous",
-      "authNote": "pages the caller may not view are dropped; a restricted pin gets the same unknown pin warning as a missing one",
+      "authNote": "pages the caller may not view are dropped; a restricted pin gets the same unknown pin warning as a missing one; a bearer API key of scope mcp_agent or wider also gets the pages of private clusters, and any other bearer token is refused",
       "rateTier": "standard",
       "params": [
         {
@@ -532,6 +532,14 @@
         {
           "status": 400,
           "when": "format is not json or md."
+        },
+        {
+          "status": 401,
+          "when": "The bearer token is not a valid API key."
+        },
+        {
+          "status": 403,
+          "when": "The API key's scope does not cover mcp_agent."
         },
         {
           "status": 500,

@@ -166,7 +166,7 @@
           <p>The rules name people by login, so their text is removed from what readers without <code>edit</code> on the page can see: the page API, <code>?format=</code> output, diffs, vault exports and <code>/tools/get_page</code>. Chunks, embeddings, the search index and the agent projection never contain them.</p>
 
           <h2 id="private-clusters">Private clusters</h2>
-          <p>Set <code>wikantik.access.privateClusters</code> to a list of cluster paths and every page in those clusters, sub-clusters and each cluster's hub page included, becomes visible only to administrators and to the groups named in <code>wikantik.access.privateClusters.viewers</code>. It applies to every page action, not just viewing.</p>
+          <p>Set <code>wikantik.access.privateClusters</code> to a list of cluster paths and every page in those clusters, sub-clusters and each cluster's hub page included, becomes visible only to administrators and to the groups named in <code>wikantik.access.privateClusters.viewers</code>. It applies to every page action, not just viewing. Your own coding agents can be let in to read, and only to read, with an <code>mcp_agent</code> key on the knowledge MCP and session briefings.</p>
           <ul>
             <li><strong>One gate.</strong> The rule lives in a single class, <code>PrivateClusterGate</code>, inside the authorization manager, so it applies on every surface: pages, <code>?format=</code>, search, sitemap and feeds, <code>/api/changes</code>, the Page Graph, structure, ontology and SPARQL, context bundles and briefings.</li>
             <li><strong>A page ACL can only narrow further.</strong> It cannot re-open a private page.</li>
@@ -183,7 +183,7 @@
           <p>The access control model is applied at every surface:</p>
           <ul>
             <li><strong>UI</strong> — the React SPA checks permissions before rendering edit controls; the server also enforces them independently.</li>
-            <li><strong>REST API (<code>/api/*</code>)</strong> — every endpoint calls <code>checkPagePermission()</code> with the authenticated principal before performing any operation. The REST surface uses a session or HTTP Basic login; it does not accept API keys.</li>
+            <li><strong>REST API (<code>/api/*</code>)</strong> — every endpoint calls <code>checkPagePermission()</code> with the authenticated principal before performing any operation. The REST surface uses a session or HTTP Basic login; API keys work on two endpoints only: attachments (<code>mcp_admin</code>) and session briefings (<code>mcp_agent</code>).</li>
             <li><strong>Admin surface (<code>/admin/*</code>)</strong> — protected by <code>AdminAuthFilter</code>, which requires <code>AllPermission</code> (membership of the <code>Admin</code> group) or a scoped admin grant for that one area.</li>
             <li><strong>Retrieval and agent surfaces</strong> — the knowledge MCP, <code>/api/bundle</code>, briefings and search run candidates through the same view gate, so a page a caller cannot see never reaches an agent's context.</li>
           </ul>
@@ -192,11 +192,12 @@
           <p>Programmatic callers use API keys, SHA-256 hashed at rest and shown once. Each key carries a scope, and the narrowest one that does the job is the right one:</p>
           <ul>
             <li><code>mcp_read</code> — <code>/knowledge-mcp</code> only, read-only.</li>
-            <li><code>mcp_admin</code> — the full admin MCP at <code>/wikantik-admin-mcp</code>, and <code>/knowledge-mcp</code> too. The MCP scopes are a hierarchy: <code>mcp_read</code> sits inside <code>mcp_admin</code>, never the reverse.</li>
+            <li><code>mcp_agent</code> — the same, plus the pages of private clusters, and session briefings; read-only.</li>
+            <li><code>mcp_admin</code> — the full admin MCP at <code>/wikantik-admin-mcp</code>, and <code>/knowledge-mcp</code> too. The MCP scopes are a hierarchy: <code>mcp_read</code> sits inside <code>mcp_agent</code>, which sits inside <code>mcp_admin</code>, never the reverse.</li>
             <li><code>tools</code> — the OpenAPI <code>/tools/*</code> endpoints only.</li>
             <li><code>all</code> — every key-protected surface.</li>
           </ul>
-          <p>Non-administrators can mint only <code>tools</code> and <code>mcp_read</code> keys; <code>mcp_admin</code> and <code>all</code> are issued by an administrator. Key issuance and revocation are written to the <a href="/enterprise/audit-log.html">audit log</a>. The older <code>mcp</code> scope name is still accepted as an alias for <code>mcp_admin</code>, and every use of it is logged as a warning.</p>
+          <p>Non-administrators can mint only <code>tools</code> and <code>mcp_read</code> keys; <code>mcp_agent</code>, <code>mcp_admin</code> and <code>all</code> are issued by an administrator. Key issuance and revocation are written to the <a href="/enterprise/audit-log.html">audit log</a>. The older <code>mcp</code> scope name is still accepted as an alias for <code>mcp_admin</code>, and every use of it is logged as a warning.</p>
 
           <h2 id="people-are-shown-by-display-name">People are shown by display name</h2>
           <p>Public identity is the display name. Login names (an email address under Google sign-in) are shown only to their owner and to administrators, and authorship is stored by login but resolved to a display name on every reader surface, the public ontology included. Display names are unique and cannot impersonate a login, role or group. When an account is deleted its content shows "former member", and the login cannot be registered again.</p>

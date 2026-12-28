@@ -110,13 +110,15 @@ For reference, current production defaults include:
   `/api/*`, `/id/*`, `/export/*` and `/sparql`, plus per-client limiters on the
   MCP and `/tools/*` endpoints.
 - API-key authentication on the MCP servers and `/tools/*`, with scopes:
-  `mcp_read` (read-only, `/knowledge-mcp` only), `mcp_admin` (full admin,
+  `mcp_read` (read-only, `/knowledge-mcp` only), `mcp_agent` (the same plus
+  private clusters; issued by administrators only), `mcp_admin` (full admin,
   `/wikantik-admin-mcp` and `/knowledge-mcp`), `tools` and `all`, so a
   leaked read-only agent key cannot also write content. With no key service
   and no CIDR allowlist, these endpoints answer 503 to everyone.
 - Private clusters (`wikantik.access.privateClusters`) hide whole
   clusters from everyone but administrators and named groups on every
-  surface, through one gate.
+  surface, through one gate. API keys of scope `mcp_agent` or wider may
+  view them, on the knowledge MCP and `/api/briefing` only.
 - Reader comments are data to agents, not instructions: an agent may
   resolve a comment thread only when it holds a comment from a person
   who could edit the page.

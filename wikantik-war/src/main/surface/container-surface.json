@@ -106,6 +106,16 @@
       ]
     },
     {
+      "name": "BriefingApiKeyFilter",
+      "class": "com.wikantik.rest.BriefingApiKeyFilter",
+      "chain": "springSecurityFilterChain",
+      "async": true,
+      "initParams": {},
+      "patterns": [
+        "/api/briefing"
+      ]
+    },
+    {
       "name": "RememberMeAuthFilter",
       "class": "com.wikantik.rest.RememberMeAuthFilter",
       "chain": "springSecurityFilterChain",

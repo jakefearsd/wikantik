@@ -87,6 +87,24 @@ class KnowledgeMcpInitializerTest {
         }
     }
 
+    /** Without an agent session an agent key must still get an answer, and never more than a guest's. */
+    @Test
+    void toolViews_serveAgentsTheGuestToolsWhenTheAgentSessionCannotBeBuilt() {
+        final WikiEngine engine = mock( WikiEngine.class );
+        final com.wikantik.api.pagegraph.StructuralIndexService index = mock( com.wikantik.api.pagegraph.StructuralIndexService.class );
+        try ( final MockedStatic< WikiSession > sessions = mockStatic( WikiSession.class ) ) {
+            sessions.when( () -> WikiSession.agentReaderSession( engine ) )
+                    .thenThrow( new IllegalStateException( "no agent session" ) );
+
+            final ToolViews views = KnowledgeMcpInitializer.toolViews( engine, null, KnowledgeToolDeps.builder().structuralIndex( index ) );
+
+            assertFalse( views.guest().isEmpty() );
+            for ( final com.wikantik.mcp.tools.McpTool tool : views.guest() ) {
+                org.junit.jupiter.api.Assertions.assertSame( tool, views.pick( tool.name(), CallerView.AGENT ) );
+            }
+        }
+    }
+
     // -----------------------------------------------------------------------
     // contextDestroyed — shutdown must be null-safe and must never propagate.
     // -----------------------------------------------------------------------

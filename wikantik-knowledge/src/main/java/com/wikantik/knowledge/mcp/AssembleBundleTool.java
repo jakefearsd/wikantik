@@ -22,6 +22,7 @@ import com.wikantik.api.bundle.BundleAssemblyService;
 import com.wikantik.api.bundle.BundleOptions;
 import com.wikantik.api.bundle.BundleSection;
 import com.wikantik.api.pagegraph.StructuralIndexService;
+import com.wikantik.knowledge.currency.PageCurrency;
 import com.wikantik.api.bundle.ContextBundle;
 import com.wikantik.api.bundle.RetrievalMode;
 import com.wikantik.api.querylog.ActorType;
@@ -60,8 +61,10 @@ public class AssembleBundleTool extends AbstractMcpTool {
     private static final String DESCRIPTION = "PRIMARY tool for answering a question from the wiki: ranked, "
             + "de-duplicated, version-pinned wiki sections to ground your answer on. Ground your answer ONLY in the "
             + "returned text and cite it as slug @ version. Does NOT synthesize an answer. Returns {query, coverage: "
-            + "{confidence, topSimilarity}, pages: [{slug, version, title, sections: [{heading, score, text}]}], "
-            + "nearest, hint, scope}; title, nearest, hint and scope appear only when they apply. Pages come in the "
+            + "{confidence, topSimilarity}, pages: [{slug, version, edited, verified, title, sections: [{heading, score, notes, text}]}], "
+            + "nearest, hint, scope}; edited, verified, title, notes, nearest, hint and scope appear only when they apply. "
+            + "'notes' says what has replaced (Superseded by) or partly changed (Changed by) a section since it was "
+            + "written: where the two disagree, follow the note. Pages come in the "
             + "rank order of their best section; title + heading is the section's full heading path. How many "
             + "sections you get depends on coverage: strong or unknown up to 6, partial up to 3, weak none \u2014 "
             + "instead 'nearest' lists up to 3 {slug, heading} pointers (pass heading to read_pages); refine the "
@@ -83,6 +86,7 @@ public class AssembleBundleTool extends AbstractMcpTool {
     private final ClusterLookup clusterLookup;
     /** True: {@code clusters} is applied inside retrieval; false: by over-fetching a pool and dropping afterwards. */
     private final boolean clusterPrefilter;
+    private final PageCurrency currency;
 
     public AssembleBundleTool( final BundleAssemblyService service,
                                final Supplier< QueryLogService > queryLog ) {
@@ -107,6 +111,17 @@ public class AssembleBundleTool extends AbstractMcpTool {
                                final PageViewGate viewGate,
                                final StructuralIndexService structuralIndex,
                                final boolean clusterPrefilter ) {
+        this( service, queryLog, viewGate, structuralIndex, clusterPrefilter, PageCurrency.NONE );
+    }
+
+    /** @param currency the change notes and dates shown with what is returned */
+    public AssembleBundleTool( final BundleAssemblyService service,
+                               final Supplier< QueryLogService > queryLog,
+                               final PageViewGate viewGate,
+                               final StructuralIndexService structuralIndex,
+                               final boolean clusterPrefilter,
+                               final PageCurrency currency ) {
+        this.currency = currency;
         this.clusterPrefilter = clusterPrefilter;
         this.service = service;
         this.queryLog = queryLog;
@@ -172,7 +187,7 @@ public class AssembleBundleTool extends AbstractMcpTool {
             return McpToolUtils.errorResult( McpToolUtils.SHARED_GSON, e.getMessage() );
         }
         final ContextBundle bundle = assemble( req );
-        // Guest view-ACL: the MCP surface has no caller identity, so only publicly-viewable pages are returned (see PageViewGate).
+        // View gate: only pages this caller may view are returned (see PageViewGate).
         final List< BundleSection > viewable = bundle.sections().stream()
                 .filter( s -> viewGate.canView( s.slug() ) )
                 .collect( Collectors.toList() );
@@ -181,7 +196,8 @@ public class AssembleBundleTool extends AbstractMcpTool {
                 req.includeWeak(), req.requestedMax(), service::coverageFor );
         logQuery( req, outcome );
         return McpToolUtils.jsonTextResult( McpToolUtils.SHARED_GSON, AssembleBundleWire.grouped( bundle.query(),
-                outcome, req.citeFull(), req.clusters(), droppedCount( req, viewable, inScope ) ) );
+                outcome, req.citeFull(), req.clusters(), droppedCount( req, viewable, inScope ),
+                currency.snapshot() ) );
     }
 
     private AssembleBundleRequest validated( final Map< String, Object > arguments ) {

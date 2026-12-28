@@ -26,6 +26,7 @@ import com.google.gson.JsonParser;
 import com.wikantik.api.bundle.BundleCoverage;
 import com.wikantik.api.bundle.BundleSection;
 import com.wikantik.api.bundle.CitationHandle;
+import com.wikantik.knowledge.currency.PageCurrency;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -57,7 +58,7 @@ class AssembleBundleWireTest {
 
     private static JsonObject wire( final BundleGate.Outcome o, final boolean citeFull ) {
         return JsonParser.parseString( KnowledgeMcpUtils.GSON.toJson(
-            AssembleBundleWire.grouped( "q", o, citeFull, List.of(), 0 ) ) ).getAsJsonObject();
+            AssembleBundleWire.grouped( "q", o, citeFull, List.of(), 0, PageCurrency.NONE ) ) ).getAsJsonObject();
     }
 
     private static JsonObject wire( final List< BundleSection > sections ) {
@@ -123,7 +124,7 @@ class AssembleBundleWireTest {
     @Test
     void defaultOmitsCitationFields() {
         final String json = KnowledgeMcpUtils.GSON.toJson( AssembleBundleWire.grouped( "q",
-            outcome( List.of( sec( "A", List.of( "T", "X" ), "x" ) ) ), false, List.of(), 0 ) );
+            outcome( List.of( sec( "A", List.of( "T", "X" ), "x" ) ) ), false, List.of(), 0, PageCurrency.NONE ) );
         for ( final String banned : List.of( "canonicalId", "spanSha256", "\"url\"", "citation", "headingPath" ) ) {
             assertFalse( json.contains( banned ), banned );
         }
@@ -226,7 +227,7 @@ class AssembleBundleWireTest {
         final BundleGate.Outcome o = outcome( List.of( sec( "A", List.of( "X" ), "x" ) ) );
         assertFalse( wire( o, false ).has( "scope" ) );
         final JsonObject scope = JsonParser.parseString( KnowledgeMcpUtils.GSON.toJson(
-            AssembleBundleWire.grouped( "q", o, false, List.of( "c1" ), 4 ) ) ).getAsJsonObject().getAsJsonObject( "scope" );
+            AssembleBundleWire.grouped( "q", o, false, List.of( "c1" ), 4, PageCurrency.NONE ) ) ).getAsJsonObject().getAsJsonObject( "scope" );
         assertEquals( List.of( "c1" ), strings( scope.get( "clusters" ) ) );
         assertEquals( 4, scope.get( "outOfScopeDropped" ).getAsInt() );
     }
@@ -250,7 +251,7 @@ class AssembleBundleWireTest {
         final Map< String, Object > map = AssembleBundleWire.grouped( "q", new BundleGate.Outcome(
             List.of( sec( "A", List.of( "T", "X" ), "x" ), sec( "A", List.of( "T", "Y" ), "y" ), sec( "B", List.of(), "b" ) ),
             new BundleCoverage( 3, 2, 0.8, BundleCoverage.STRONG ), List.of( new BundleGate.Pointer( "S", null ) ) ),
-            true, List.of( "c" ), 1 );
+            true, List.of( "c" ), 1, PageCurrency.NONE );
         assertPlain( map );
         assertNotNull( new ObjectMapper().writeValueAsString( map ) );
     }
@@ -259,8 +260,33 @@ class AssembleBundleWireTest {
     void nullDroppedCountOmitsTheKey() {
         final BundleGate.Outcome o = outcome( List.of( sec( "A", List.of( "X" ), "x" ) ) );
         final JsonObject scope = JsonParser.parseString( KnowledgeMcpUtils.GSON.toJson(
-            AssembleBundleWire.grouped( "q", o, false, List.of( "c1" ), null ) ) ).getAsJsonObject().getAsJsonObject( "scope" );
+            AssembleBundleWire.grouped( "q", o, false, List.of( "c1" ), null, PageCurrency.NONE ) ) ).getAsJsonObject().getAsJsonObject( "scope" );
         assertEquals( List.of( "clusters" ), new ArrayList<>( scope.keySet() ) );
         assertEquals( List.of( "c1" ), strings( scope.get( "clusters" ) ) );
+    }
+
+    @Test
+    void aSectionCarriesItsChangeNotesAndItsPageItsDates() {
+        final com.wikantik.api.core.Page page = org.mockito.Mockito.mock( com.wikantik.api.core.Page.class );
+        org.mockito.Mockito.when( page.getLastModified() ).thenReturn(
+            java.util.Date.from( java.time.Instant.parse( "2026-12-27T10:00:00Z" ) ) );
+        final com.wikantik.api.managers.PageManager pages = org.mockito.Mockito.mock( com.wikantik.api.managers.PageManager.class );
+        org.mockito.Mockito.when( pages.getPageWithoutMetadata( org.mockito.ArgumentMatchers.eq( "Log" ),
+            org.mockito.ArgumentMatchers.anyInt() ) ).thenReturn( page );
+        org.mockito.Mockito.when( pages.getPureText( org.mockito.ArgumentMatchers.eq( "Log" ),
+            org.mockito.ArgumentMatchers.anyInt() ) ).thenReturn( "# T\n\n## A\n\n> **Changed by SA-87**: moved.\n\nBody.\n\n## B\n\nFine.\n" );
+        final JsonObject w = JsonParser.parseString( KnowledgeMcpUtils.GSON.toJson( AssembleBundleWire.grouped( "q",
+            outcome( List.of( sec( "Log", List.of( "T", "A" ), "A later part." ),
+                sec( "Log", List.of( "T", "A" ), "> **Changed by SA-87**: moved.\n\nBody." ),
+                sec( "Log", List.of( "T", "B" ), "Fine." ) ) ), false, List.of(), 0,
+            PageCurrency.of( pages, null, () -> null ) ) ) ).getAsJsonObject();
+
+        final JsonObject log = pages( w ).get( 0 ).getAsJsonObject();
+        assertEquals( "2026-12-27", log.get( "edited" ).getAsString() );
+        assertFalse( log.has( "verified" ) );
+        final JsonArray sections = log.getAsJsonArray( "sections" );
+        assertEquals( List.of( "Changed by SA-87: moved." ), strings( sections.get( 0 ).getAsJsonObject().get( "notes" ) ) );
+        assertFalse( sections.get( 1 ).getAsJsonObject().has( "notes" ), "the text already shows it" );
+        assertFalse( sections.get( 2 ).getAsJsonObject().has( "notes" ) );
     }
 }

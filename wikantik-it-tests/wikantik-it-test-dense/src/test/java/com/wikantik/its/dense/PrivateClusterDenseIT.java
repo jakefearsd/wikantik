@@ -57,6 +57,11 @@ class PrivateClusterDenseIT {
     private static final String BASE = System.getProperty( "it-wikantik.base.url" );
     private static final String PRIVATE_PAGE = "DenseCyclePrivate";
     private static final String PUBLIC_PAGE = "DenseCyclePublic";
+    /** In the private cluster too, but its own rule keeps every guest out, coding agents included. */
+    private static final String LOCKED_PAGE = "DenseCycleLocked";
+    private static final String SUB_PAGE = "DenseCycleSub";
+    private static final String PRIVATE_TAG = "zzprivatetag";
+    private static final String LOCKED_MARKER = "zzdenselockedmarker192";
     private static final String MARKER = "zzdenseprivmarker192";
     private static final String QUERY = "how do I stop my bike squealing when I slow down";
     private static final long INDEX_BUDGET_MS = 120_000L;
@@ -75,9 +80,13 @@ class PrivateClusterDenseIT {
                 .header( "Content-Type", "application/json" ).header( "Accept", "application/json" )
                 .POST( HttpRequest.BodyPublishers.ofString( "{\"username\":\"janne\",\"password\":\"myP@5sw0rd\"}" ) ) );
         assertEquals( 200, login.statusCode(), "admin login: " + login.body() );
-        put( PRIVATE_PAGE, "---\ncluster: it-private\nsummary: private bicycle brake notes\n---\n" + BODY
+        put( PRIVATE_PAGE, "---\ncluster: it-private\ntags: [" + PRIVATE_TAG + "]\nsummary: private bicycle brake notes\n---\n" + BODY
                 + "\nThe private reference code is " + MARKER + ".\n" );
-        put( PUBLIC_PAGE, "---\nsummary: bicycle brake notes\n---\n" + BODY + "\nSee also [" + PRIVATE_PAGE + "](" + PRIVATE_PAGE + ").\n" );
+        put( SUB_PAGE, "---\ncluster: it-private/bikes\nsummary: private sub-cluster notes\n---\nSpare parts are in the shed.\n" );
+        put( LOCKED_PAGE, "---\ncluster: it-private\nsummary: locked bicycle brake notes\n---\n[{ALLOW view Admin}]\n\n" + BODY
+                + "\nThe locked reference code is " + LOCKED_MARKER + ".\n" );
+        put( PUBLIC_PAGE, "---\nsummary: bicycle brake notes\n---\n"
+                + BODY.replace( "\n\n", "\n\n> **Superseded by DenseCycleNew** (2026-12-28): rim brakes.\n\n" ) + "\nSee also [" + PRIVATE_PAGE + "](" + PRIVATE_PAGE + ").\n" );
     }
 
     @Test
@@ -117,6 +126,124 @@ class PrivateClusterDenseIT {
         assertHidden( "mcp get_briefing", mcp.call( "get_briefing", Map.of( "clusters", List.of( "it-private" ),
                 "pins", List.of( PRIVATE_PAGE ), "prompt", QUERY ) ) );
         assertHidden( "mcp get_page", mcp.call( "get_page", Map.of( "slug", PRIVATE_PAGE ) ) );
+    }
+
+    /** The same wiki through three keys and none: only a key covering {@code mcp_agent} opens the private cluster. */
+    @Test
+    void anAgentKeyReadsPrivateClustersEverywhereAndNoOtherKeyDoes() throws Exception {
+        final String q = URLEncoder.encode( QUERY, StandardCharsets.UTF_8 );
+        await( "the private page never appeared in an admin bundle", () -> get( admin, "/api/bundle?q=" + q ).body(),
+                body -> body.contains( PRIVATE_PAGE ) );
+
+        final McpSession agent = new McpSession( "knowledge-mcp", mintKey( "mcp_agent" ) );
+        final McpSession reader = new McpSession( "knowledge-mcp", mintKey( "mcp_read" ) );
+        final String canonicalId = JsonParser.parseString( get( admin, "/api/pages/" + PRIVATE_PAGE ).body() ).getAsJsonObject()
+                .getAsJsonObject( "metadata" ).get( "canonical_id" ).getAsString();
+        final Map< String, Map< String, Object > > calls = new java.util.LinkedHashMap<>();
+        calls.put( "read_pages", Map.of( "slugs", List.of( PRIVATE_PAGE ) ) );
+        calls.put( "get_page", Map.of( "slug", PRIVATE_PAGE ) );
+        calls.put( "retrieve_context", Map.of( "query", MARKER ) );
+        calls.put( "assemble_bundle", Map.of( "query", QUERY, "includeWeak", true, "maxSections", 12 ) );
+        calls.put( "get_briefing", Map.of( "clusters", List.of( "it-private" ), "prompt", QUERY ) );
+        calls.put( "list_pages_by_filter", Map.of( "cluster", "it-private" ) );
+        calls.put( "get_page_neighbors", Map.of( "slug", PUBLIC_PAGE ) );
+        calls.put( "get_page_for_agent", Map.of( "canonical_id", canonicalId ) );
+        calls.put( "get_page_by_id", Map.of( "canonical_id", canonicalId ) );
+        calls.put( "list_pages", Map.of( "cluster", "it-private" ) );
+        for ( final Map.Entry< String, Map< String, Object > > call : calls.entrySet() ) {
+            // Interleaved on purpose: neither caller's view may stick to the tool.
+            final String asAgent = agent.call( call.getKey(), call.getValue() );
+            final String asReader = reader.call( call.getKey(), call.getValue() );
+            assertTrue( withoutQuery( asAgent ).contains( PRIVATE_PAGE ), "the agent key misses the private page in " + call.getKey() + ": " + asAgent );
+            assertFalse( asAgent.contains( "\"exists\":false" ) || asAgent.contains( "not_found" ), call.getKey() + ": " + asAgent );
+            assertFalse( asAgent.contains( LOCKED_MARKER ) || asAgent.contains( LOCKED_PAGE ),
+                    call.getKey() + " shows a locked page to an agent: " + asAgent );
+            if ( !"read_pages".equals( call.getKey() ) ) {
+                assertHidden( "mcp_read " + call.getKey(), asReader );
+            }
+        }
+        assertTrue( agent.call( "read_pages", Map.of( "slugs", List.of( PRIVATE_PAGE ) ) ).contains( MARKER ) );
+        assertTrue( reader.call( "read_pages", Map.of( "slugs", List.of( PRIVATE_PAGE ) ) ).contains( "not_found" ) );
+        assertTrue( agent.call( "read_pages", Map.of( "slugs", List.of( LOCKED_PAGE ) ) ).contains( "not_found" ) );
+        assertTrue( agent.call( "read_pages", Map.of( "slugs", List.of( SUB_PAGE ) ) ).contains( "Spare parts" ) );
+        assertTrue( reader.call( "read_pages", Map.of( "slugs", List.of( SUB_PAGE ) ) ).contains( "not_found" ) );
+
+        // Listings and counts name nothing private to the reader.
+        for ( final Map.Entry< String, Map< String, Object > > listing : Map.< String, Map< String, Object > >of(
+                "list_clusters", Map.of(), "list_tags", Map.of( "min_pages", 1 ), "list_metadata_values", Map.of( "field", "cluster" ) ).entrySet() ) {
+            final String expected = "list_tags".equals( listing.getKey() ) ? PRIVATE_TAG : "it-private";
+            assertTrue( agent.call( listing.getKey(), listing.getValue() ).contains( expected ), "agent " + listing.getKey() );
+            final String asReader = reader.call( listing.getKey(), listing.getValue() );
+            assertFalse( asReader.contains( expected ), "mcp_read " + listing.getKey() + ": " + asReader );
+        }
+
+        // The session-start briefing.
+        final String path = "/api/briefing?clusters=it-private&pins=" + PRIVATE_PAGE + "&prompt=" + q + "&format=md";
+        final HttpResponse< String > keyed = briefing( path, mintKey( "mcp_agent" ) );
+        assertEquals( 200, keyed.statusCode(), keyed.body() );
+        assertTrue( keyed.body().contains( MARKER ), "the keyed briefing holds the private page: " + keyed.body() );
+        assertFalse( keyed.body().contains( LOCKED_MARKER ), keyed.body() );
+        assertEquals( "private, no-store", keyed.headers().firstValue( "Cache-Control" ).orElse( "(none)" ) );
+        assertEquals( 403, briefing( path, mintKey( "mcp_read" ) ).statusCode() );
+        assertEquals( 401, briefing( path, "wkk_not-a-key" ).statusCode() );
+        assertHidden( "a briefing without a key, after a keyed one", get( anonymous, path ).body() );
+    }
+
+    /** The key of each request decides, not the session it arrives in, also when two keys use one session at once. */
+    @Test
+    void twoKeysInOneMcpSessionNeverShareAView() throws Exception {
+        final McpSession agent = new McpSession( "knowledge-mcp", mintKey( "mcp_agent" ) );
+        final McpSession reader = agent.withKey( mintKey( "mcp_read" ) );
+        final Map< String, Object > args = Map.of( "slugs", List.of( PRIVATE_PAGE ) );
+        final java.util.concurrent.Callable< Integer > readerLoop = () -> {
+            int refused = 0;
+            for ( int i = 0; i < 25; i++ ) {
+                final String body = reader.call( "read_pages", args );
+                assertFalse( body.contains( MARKER ), body );
+                refused += body.contains( "not_found" ) ? 1 : 0;
+            }
+            return refused;
+        };
+        final java.util.concurrent.FutureTask< Integer > other = new java.util.concurrent.FutureTask<>( readerLoop );
+        new Thread( other, "mcp-reader" ).start();
+        for ( int i = 0; i < 25; i++ ) {
+            final String body = agent.call( "read_pages", args );
+            assertTrue( body.contains( MARKER ), body );
+        }
+        assertEquals( 25, other.get( 60, java.util.concurrent.TimeUnit.SECONDS ), "every call of the reader was answered not_found" );
+    }
+
+    private static HttpResponse< String > briefing( final String path, final String key ) throws Exception {
+        return send( HttpClient.newHttpClient(), HttpRequest.newBuilder( URI.create( BASE + path ) )
+                .header( "Authorization", "Bearer " + key ).GET() );
+    }
+
+    private static String mintKey( final String scope ) throws Exception {
+        final HttpResponse< String > minted = send( admin, HttpRequest.newBuilder( URI.create( BASE + "/api/self/apikeys" ) )
+                .header( "Content-Type", "application/json" ).header( "Accept", "application/json" )
+                .POST( HttpRequest.BodyPublishers.ofString( "{\"label\":\"dense-it\",\"scope\":\"" + scope + "\"}" ) ) );
+        assertEquals( 201, minted.statusCode(), "mint " + scope + ": " + minted.body() );
+        return JsonParser.parseString( minted.body() ).getAsJsonObject().get( "token" ).getAsString();
+    }
+
+    /** The answer without the caller's own echoed query, which must not count as the page being found. */
+    private static String withoutQuery( final String raw ) {
+        return raw.replace( MARKER, "" );
+    }
+
+    /** A note under a heading reaches whoever is served the section: in the bundle, and instead of it in the briefing. */
+    @Test
+    void aSupersededSectionSaysSo() throws Exception {
+        final String q = URLEncoder.encode( QUERY, StandardCharsets.UTF_8 );
+        await( "the public page never appeared in a bundle", () -> get( anonymous, "/api/bundle?q=" + q ).body(),
+                body -> body.contains( PUBLIC_PAGE ) );
+        final String bundle = new McpSession( "knowledge-mcp" ).call( "assemble_bundle",
+                Map.of( "query", QUERY, "includeWeak", true, "maxSections", 12 ) );
+        assertTrue( bundle.contains( "\"edited\":\"" ), bundle );
+        assertTrue( bundle.contains( "Superseded by DenseCycleNew" ), bundle );
+        final String briefing = get( anonymous, "/api/briefing?prompt=" + q + "&format=md" ).body();
+        assertTrue( briefing.contains( "> Superseded by DenseCycleNew (2026-12-28): rim brakes." ), briefing );
+        assertFalse( briefing.contains( "caliper pistons" ), "the superseded text is left out: " + briefing );
     }
 
     // ------------------------------------------------------------------ assertions
@@ -222,17 +349,34 @@ class PrivateClusterDenseIT {
     /** A minimal streamable-HTTP MCP session: initialize, notifications/initialized, then tools/call. */
     private static final class McpSession {
         private final String endpoint;
+        private final String key;
         private final String sessionId;
         private int nextId = 1;
 
         McpSession( final String endpoint ) throws Exception {
+            this( endpoint, null );
+        }
+
+        McpSession( final String endpoint, final String key ) throws Exception {
             this.endpoint = endpoint;
+            this.key = key;
             final HttpResponse< String > init = post( null, rpc( "initialize", Map.of(
                     "protocolVersion", "2025-03-26", "capabilities", Map.of(),
                     "clientInfo", Map.of( "name", "wikantik-it-private-cluster-dense", "version", "1.0.0" ) ) ) );
             assertEquals( 200, init.statusCode(), "mcp initialize: " + init.body() );
             sessionId = init.headers().firstValue( "Mcp-Session-Id" ).orElse( null );
             post( sessionId, "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}" );
+        }
+
+        private McpSession( final McpSession same, final String key ) {
+            this.endpoint = same.endpoint;
+            this.sessionId = same.sessionId;
+            this.key = key;
+        }
+
+        /** This MCP session, its requests sent with another key. */
+        McpSession withKey( final String otherKey ) {
+            return new McpSession( this, otherKey );
         }
 
         String call( final String tool, final Map< String, Object > args ) throws Exception {
@@ -262,6 +406,9 @@ class PrivateClusterDenseIT {
                     .header( "Content-Type", "application/json" )
                     .header( "Accept", "application/json, text/event-stream" )
                     .POST( HttpRequest.BodyPublishers.ofString( json ) );
+            if ( key != null ) {
+                b.header( "Authorization", "Bearer " + key );
+            }
             if ( session != null ) {
                 b.header( "Mcp-Session-Id", session );
             }

@@ -18,6 +18,7 @@
  */
 package com.wikantik.knowledge.mcp;
 
+import com.wikantik.knowledge.currency.PageCurrency;
 import com.wikantik.agentreports.AgentReportService;
 import com.wikantik.api.agent.ForAgentProjectionService;
 import com.wikantik.api.briefing.BriefingAssemblyService;
@@ -58,6 +59,7 @@ final class KnowledgeToolDeps {
     private final Supplier< QueryLogService > queryLog;
     private final Supplier< BriefingLogService > briefingLog;
     private final PageViewGate viewGate;
+    private final Supplier< com.wikantik.api.core.Context > searchContext;
     private final Supplier< PublicIdentity > publicIdentity;
     private final Supplier< ReferenceManager > referenceManager;
     private final Predicate< String > draftActive;
@@ -66,6 +68,7 @@ final class KnowledgeToolDeps {
     private final double strongSimilarity;
     private final double partialSimilarity;
     private final boolean clusterPrefilter;
+    private final PageCurrency currency;
 
     private KnowledgeToolDeps( final Builder b ) {
         this.ctxService = b.ctxService;
@@ -79,6 +82,7 @@ final class KnowledgeToolDeps {
         this.queryLog = java.util.Objects.requireNonNullElse( b.queryLog, () -> null );
         this.briefingLog = java.util.Objects.requireNonNullElse( b.briefingLog, () -> null );
         this.viewGate = java.util.Objects.requireNonNullElse( b.viewGate, PageViewGate.ALLOW_ALL );
+        this.searchContext = java.util.Objects.requireNonNullElse( b.searchContext, () -> null );
         this.publicIdentity = java.util.Objects.requireNonNullElse( b.publicIdentity, () -> null );
         this.referenceManager = java.util.Objects.requireNonNullElse( b.referenceManager, () -> null );
         this.draftActive = java.util.Objects.requireNonNullElse( b.draftActive, p -> false );
@@ -87,6 +91,7 @@ final class KnowledgeToolDeps {
         this.strongSimilarity = b.strongSimilarity;
         this.partialSimilarity = b.partialSimilarity;
         this.clusterPrefilter = b.clusterPrefilter;
+        this.currency = java.util.Objects.requireNonNullElse( b.currency, PageCurrency.NONE );
     }
 
     static Builder builder() {
@@ -104,6 +109,8 @@ final class KnowledgeToolDeps {
     Supplier< QueryLogService > queryLog() { return queryLog; }
     Supplier< BriefingLogService > briefingLog() { return briefingLog; }
     PageViewGate viewGate() { return viewGate; }
+    /** The context keyword search runs under; a null context means a guest. Goes with {@link #viewGate()}. */
+    Supplier< com.wikantik.api.core.Context > searchContext() { return searchContext; }
     Supplier< PublicIdentity > publicIdentity() { return publicIdentity; }
     Supplier< ReferenceManager > referenceManager() { return referenceManager; }
     Predicate< String > draftActive() { return draftActive; }
@@ -112,6 +119,7 @@ final class KnowledgeToolDeps {
     double strongSimilarity() { return strongSimilarity; }
     double partialSimilarity() { return partialSimilarity; }
     boolean clusterPrefilter() { return clusterPrefilter; }
+    PageCurrency currency() { return currency; }
 
     static final class Builder {
         private ContextRetrievalService ctxService;
@@ -125,6 +133,7 @@ final class KnowledgeToolDeps {
         private Supplier< QueryLogService > queryLog;
         private Supplier< BriefingLogService > briefingLog;
         private PageViewGate viewGate;
+        private Supplier< com.wikantik.api.core.Context > searchContext;
         private Supplier< PublicIdentity > publicIdentity;
         private Supplier< ReferenceManager > referenceManager;
         private Predicate< String > draftActive;
@@ -133,6 +142,7 @@ final class KnowledgeToolDeps {
         private double strongSimilarity = com.wikantik.api.bundle.BundleCoverage.DEFAULT_STRONG_SIMILARITY;
         private double partialSimilarity = com.wikantik.api.bundle.BundleCoverage.DEFAULT_PARTIAL_SIMILARITY;
         private boolean clusterPrefilter;
+        private PageCurrency currency;
 
         Builder clusterPrefilter( final boolean v ) { this.clusterPrefilter = v; return this; }
 
@@ -141,6 +151,7 @@ final class KnowledgeToolDeps {
             this.partialSimilarity = partial;
             return this;
         }
+        Builder currency( final PageCurrency v ) { this.currency = v; return this; }
         Builder agentReports( final Supplier< AgentReportService > v ) { this.agentReports = v; return this; }
         Builder ctxService( final ContextRetrievalService v ) { this.ctxService = v; return this; }
         Builder pageManager( final PageManager v ) { this.pageManager = v; return this; }
@@ -153,6 +164,7 @@ final class KnowledgeToolDeps {
         Builder queryLog( final Supplier< QueryLogService > v ) { this.queryLog = v; return this; }
         Builder briefingLog( final Supplier< BriefingLogService > v ) { this.briefingLog = v; return this; }
         Builder viewGate( final PageViewGate v ) { this.viewGate = v; return this; }
+        Builder searchContext( final Supplier< com.wikantik.api.core.Context > v ) { this.searchContext = v; return this; }
         Builder publicIdentity( final Supplier< PublicIdentity > v ) { this.publicIdentity = v; return this; }
         Builder draftActive( final Predicate< String > v ) { this.draftActive = v; return this; }
         Builder referenceManager( final Supplier< ReferenceManager > v ) { this.referenceManager = v; return this; }

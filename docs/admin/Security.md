@@ -185,7 +185,8 @@ administrators are unaffected. The content-intelligence shipper uses this; see
 `wikantik.access.privateClusters` lists cluster paths whose pages only administrators and the groups in
 `wikantik.access.privateClusters.viewers` may see or touch, for every action and on every surface: pages, raw
 content, search, sitemap, feeds, the change feed, the Page Graph, ontology/SPARQL, bundles, briefings and the
-knowledge MCP. One gate (`PrivateClusterGate`, inside `DefaultAuthorizationManager`) enforces it, and a page's own
+knowledge MCP. The one exception is viewing with an API key of scope `mcp_agent` or wider, on the knowledge MCP and
+`/api/briefing` only. One gate (`PrivateClusterGate`, inside `DefaultAuthorizationManager`) enforces it, and a page's own
 ACL can only narrow access further. The admin MCP bypasses it by design. Both settings ship blank. Changing them
 needs a restart and an ontology rebuild; the runbook is
 [WikantikOperations section 1.12](WikantikOperations.md#112-private-clusters).
@@ -445,22 +446,28 @@ override. Set `wikantik.cookieAssertions=false` if you do not want the feature.
 ### API keys and agent access
 
 API keys are SHA-256 hashed; only the hash is stored and the plaintext is shown once.
-`ApiKeyService.Scope` has four values:
+`ApiKeyService.Scope` has five values:
 
 | Scope | Wire value | Reaches |
 |---|---|---|
 | `MCP_READ` | `mcp_read` | `/knowledge-mcp` only (read-only) |
+| `MCP_AGENT` | `mcp_agent` | `/knowledge-mcp` and `/api/briefing`, private clusters included (read-only) |
 | `MCP_ADMIN` | `mcp_admin` | `/wikantik-admin-mcp` and `/knowledge-mcp` (full admin) |
 | `TOOLS` | `tools` | `/tools/*` only |
 | `ALL` | `all` | every key-protected surface; the default when an administrator's `POST` omits `scope` (a non-admin self-service `POST` defaults to `mcp_read`) |
 
-The MCP scopes are a rank hierarchy (`mcp_read` is contained in `mcp_admin`); `tools` is
+The MCP scopes are a rank hierarchy (`mcp_read` is contained in `mcp_agent`, which is contained in `mcp_admin`); `tools` is
 separate. Before 2.4.54 the full-admin scope was named `mcp`; that name is still accepted as an
 alias and keys stored under it remain full-admin (see
 [Legacy `mcp` scope name](ApiKeys.md#legacy-mcp-scope-name)).
 Prefer the narrowest scope. Non-administrators can self-mint only `tools` and
-`mcp_read` keys; `mcp_admin` and `all` keys are issued by an administrator at `/admin/apikeys`. The `/api/*` REST surface uses session or Basic
-authentication and does not accept API keys.
+`mcp_read` keys; `mcp_agent`, `mcp_admin` and `all` keys are issued by an administrator at `/admin/apikeys`. The
+`/api/*` REST surface uses session or Basic authentication. It accepts API keys in two places: `/api/attachments/*`
+(`mcp_admin`) and `/api/briefing` (`mcp_agent`).
+
+An `mcp_agent` key opens private clusters to whoever holds it. Keep it in the agent's own environment, never in a
+committed file, and revoke it when the machine or the agent goes. Give a page its own `[{ALLOW ...}]` rule when no
+agent may read it.
 
 `/knowledge-mcp` and the other MCP and tools endpoints also fail closed. If there is no
 DB-backed API key service (no datasource), no CIDR allowlist (`mcp.access.allowedCidrs`,

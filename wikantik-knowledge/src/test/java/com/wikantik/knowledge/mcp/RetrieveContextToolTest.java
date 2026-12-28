@@ -86,6 +86,20 @@ class RetrieveContextToolTest {
         assertEquals( List.of( "retrieval" ), q.filter().tags() );
     }
 
+    /** Keyword search filters by session inside the service, before the tool's gate sees a page. */
+    @Test
+    void anAgentSearchPassesItsOwnContextToTheService() {
+        final ContextRetrievalService svc = mock( ContextRetrievalService.class );
+        final com.wikantik.api.core.Context agent = mock( com.wikantik.api.core.Context.class );
+        when( svc.retrieve( any( ContextQuery.class ), org.mockito.ArgumentMatchers.same( agent ) ) )
+            .thenReturn( new RetrievalResult( "q", List.of(), 0 ) );
+
+        new RetrieveContextTool( svc, PageViewGate.ALLOW_ALL, 0.55, 0.4, () -> agent ).execute( Map.of( "query", "q" ) );
+
+        verify( svc ).retrieve( any( ContextQuery.class ), org.mockito.ArgumentMatchers.same( agent ) );
+        verify( svc, org.mockito.Mockito.never() ).retrieve( any( ContextQuery.class ) );
+    }
+
     @Test
     void execute_returnsErrorOnBlankQuery() {
         final RetrieveContextTool t = new RetrieveContextTool( mock( ContextRetrievalService.class ) );

@@ -335,7 +335,7 @@ Example response:
 
 Assembles a session-start briefing from pinned pages, clusters and an optional prompt, within a token budget.
 
-**Auth:** `anonymous` (pages the caller may not view are dropped; a restricted pin gets the same unknown pin warning as a missing one). **Rate tier:** `standard`. **Served by:** `BriefingResource`, mapped at `/api/briefing`.
+**Auth:** `anonymous` (pages the caller may not view are dropped; a restricted pin gets the same unknown pin warning as a missing one; a bearer API key of scope mcp_agent or wider also gets the pages of private clusters, and any other bearer token is refused). **Rate tier:** `standard`. **Served by:** `BriefingResource`, mapped at `/api/briefing`.
 
 **Parameters**
 
@@ -383,6 +383,8 @@ Assembles a session-start briefing from pinned pages, clusters and an optional p
 | 400 | budget is not an integer (invalid budget). |
 | 400 | scope_mode is not prefer or strict. |
 | 400 | format is not json or md. |
+| 401 | The bearer token is not a valid API key. |
+| 403 | The API key's scope does not cover mcp_agent. |
 | 500 | Briefing assembly failed. |
 | 503 | The briefing assembly service is unavailable. |
 
@@ -2844,7 +2846,7 @@ None.
 | `keys` | object[] | The caller's active keys. |
 | `keys[].id` | integer | Key id. |
 | `keys[].label` | string | Free-text label given at creation; may be absent. |
-| `keys[].scope` | string | Scope wire name: mcp_read, mcp_admin, tools or all. |
+| `keys[].scope` | string | Scope wire name: mcp_read, mcp_agent, mcp_admin, tools or all. |
 | `keys[].legacyScope` | boolean | True when the key still carries the pre-2.4.54 'mcp' scope name. |
 | `keys[].createdAt` | string | ISO-8601 creation time. |
 | `keys[].lastUsedAt` | string | ISO-8601 time of last use; absent when never used. |
@@ -2860,14 +2862,14 @@ None.
 
 Creates an API key bound to the caller's own account. The plaintext token is in the response once and cannot be retrieved later. Success is HTTP 201.
 
-**Auth:** `session` (A session cookie or HTTP Basic credentials. The keys belong to the caller; a bearer API key cannot manage keys. Without administrator rights only the scopes tools and mcp_read may be minted; mcp_admin and all need AllPermission.). **Rate tier:** `standard`. **Served by:** `SelfApiKeyOps`, mapped at `/api/self/apikeys`.
+**Auth:** `session` (A session cookie or HTTP Basic credentials. The keys belong to the caller; a bearer API key cannot manage keys. Without administrator rights only the scopes tools and mcp_read may be minted; mcp_agent, mcp_admin and all need AllPermission.). **Rate tier:** `standard`. **Served by:** `SelfApiKeyOps`, mapped at `/api/self/apikeys`.
 
 **Parameters**
 
 | Name | In | Required | Default | Description |
 |---|---|---|---|---|
 | `label` | body | no |  | Free-text label shown in the key list. |
-| `scope` | body | no | `mcp_read (all for administrators)` | One of mcp_read, mcp_admin, tools, all. The legacy name 'mcp' is still accepted as mcp_admin. |
+| `scope` | body | no | `mcp_read (all for administrators)` | One of mcp_read, mcp_agent, mcp_admin, tools, all. The legacy name 'mcp' is still accepted as mcp_admin. |
 
 **Response fields**
 
@@ -2875,7 +2877,7 @@ Creates an API key bound to the caller's own account. The plaintext token is in 
 |---|---|---|
 | `id` | integer | Key id. |
 | `label` | string | Free-text label given at creation; may be absent. |
-| `scope` | string | Scope wire name: mcp_read, mcp_admin, tools or all. |
+| `scope` | string | Scope wire name: mcp_read, mcp_agent, mcp_admin, tools or all. |
 | `legacyScope` | boolean | True when the key still carries the pre-2.4.54 'mcp' scope name. |
 | `createdAt` | string | ISO-8601 creation time. |
 | `lastUsedAt` | string | ISO-8601 time of last use; absent when never used. |
@@ -2910,7 +2912,7 @@ Revokes one of the caller's keys and issues a new one with the same label and sc
 |---|---|---|
 | `id` | integer | Key id. |
 | `label` | string | Free-text label given at creation; may be absent. |
-| `scope` | string | Scope wire name: mcp_read, mcp_admin, tools or all. |
+| `scope` | string | Scope wire name: mcp_read, mcp_agent, mcp_admin, tools or all. |
 | `legacyScope` | boolean | True when the key still carries the pre-2.4.54 'mcp' scope name. |
 | `createdAt` | string | ISO-8601 creation time. |
 | `lastUsedAt` | string | ISO-8601 time of last use; absent when never used. |

@@ -3,11 +3,11 @@ import { api } from '../api/client';
 import RevealedTokenModal from './apikeys/RevealedTokenModal';
 import { useAuth } from '../hooks/useAuth';
 
-// The server lets only administrators self-mint the admin-surface scopes (mcp_admin, all);
+// The server lets only administrators self-mint mcp_agent, mcp_admin and all;
 // everyone else may mint tools and mcp_read. Mirror that here so the picker never
 // offers a scope the server will refuse.
 const SELF_SERVICE_SCOPES = ['tools', 'mcp_read'];
-const ADMIN_SCOPES = ['tools', 'mcp_read', 'mcp_admin', 'all'];
+const ADMIN_SCOPES = ['tools', 'mcp_read', 'mcp_agent', 'mcp_admin', 'all'];
 const EMPTY_KEY_FORM = { label: '', scope: 'tools' };
 
 /**

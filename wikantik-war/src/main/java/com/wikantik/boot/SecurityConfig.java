@@ -30,6 +30,7 @@ import com.wikantik.http.filter.STSFilter;
 import com.wikantik.http.filter.XRobotsTagFilter;
 import com.wikantik.rest.AdminAuthFilter;
 import com.wikantik.rest.AttachmentApiKeyFilter;
+import com.wikantik.rest.BriefingApiKeyFilter;
 import com.wikantik.rest.BasicAuthFilter;
 import com.wikantik.rest.MustChangePasswordFilter;
 import com.wikantik.rest.RememberMeAuthFilter;
@@ -94,6 +95,8 @@ class SecurityConfig {
         // Bearer keys on attachments. Straight after BasicAuthFilter and before the cookie-based filters, which a key
         // request must not depend on.
         final ChainedFilter attachmentKey = ChainedFilter.of( "AttachmentApiKeyFilter", new AttachmentApiKeyFilter() );
+        // Bearer keys on the session-start briefing; the same place, for the same reason.
+        final ChainedFilter briefingKey = ChainedFilter.of( "BriefingApiKeyFilter", new BriefingApiKeyFilter() );
         // Restores a session from the remember-me cookie. After BasicAuthFilter, because explicit credentials win;
         // before AdminAuthFilter.
         final ChainedFilter rememberMe = ChainedFilter.of( "RememberMeAuthFilter", new RememberMeAuthFilter() );
@@ -109,6 +112,7 @@ class SecurityConfig {
         final ChainedFilter reader = ChainedFilter.of( "WikiAuthenticationFilter", new WikiAuthenticationFilter() );
         return new SecurityChains(
                 chain( "/api/attachments/*", basic, attachmentKey, rememberMe, mustChange, reader ),
+                chain( "/api/briefing", basic, briefingKey, rememberMe, mustChange, reader ),
                 chain( "/api/*", basic, rememberMe, mustChange, reader ),
                 chain( "/admin/*", basic, rememberMe, mustChange, admin, reader ),
                 chain( "/scim/v2/*", scim, reader ),

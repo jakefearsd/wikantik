@@ -149,7 +149,7 @@ final class AccessDecider {
         final Page page = managers.pageManager().getPageWithoutMetadata( pageName, PageProvider.LATEST_VERSION );
         // The private-cluster rule comes before the page's own rules, so a page rule can only narrow it (the
         // effective access is the intersection). AllPermission and the bootstrap admin returned above.
-        if( privateClusters.hides( owner, session, page ) ) {
+        if( privateClusters.hides( owner, session, page, PagePermission.VIEW_ACTION.equals( pagePerm.getActions() ) ) ) {
             return new Decision( false, "private-cluster" );
         }
         final Acl acl = ( page == null ) ? null : managers.aclManager().getPermissions( page );
@@ -207,7 +207,7 @@ final class AccessDecider {
             // Deliberately skips the frontmatter parse: this page is used only for
             // ACL/permission checks below, never for page variables.
             final Page page = managers.pageManager().getPageWithoutMetadata( name, PageProvider.LATEST_VERSION );
-            if ( blanketView && page != null && !privateClusters.hides( owner, session, page ) && hasNoAcl( page ) ) {
+            if ( blanketView && page != null && !privateClusters.hides( owner, session, page, true ) && hasNoAcl( page ) ) {
                 out.add( name );
             } else if ( owner.isPermitted( session, viewPermission( page, name ) ) ) {
                 out.add( name );

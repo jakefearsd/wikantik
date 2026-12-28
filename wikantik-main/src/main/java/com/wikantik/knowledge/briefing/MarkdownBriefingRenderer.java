@@ -23,6 +23,9 @@ import com.wikantik.api.briefing.ContextBriefing;
 import com.wikantik.api.bundle.BundleCoverage;
 import com.wikantik.api.bundle.BundleSection;
 import com.wikantik.api.bundle.CitationHandle;
+import com.wikantik.knowledge.chunking.ChangeNotes;
+import com.wikantik.knowledge.chunking.ChangeNotes.Note;
+import com.wikantik.knowledge.currency.PageCurrency;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -33,8 +36,8 @@ import java.util.Map;
  * Renders a {@link ContextBriefing} to injection-ready markdown: a coverage summary followed by
  * retrieval-driven sections, standing (full-content) context, the contracts the project cites, the
  * out-of-scope pages found elsewhere in the wiki (grouped by cluster), budget-trimmed pointers, and
- * any assembly warnings. Every heading is omitted when it would be empty. Pure function — no I/O, no
- * dependencies beyond the api types.
+ * any assembly warnings. Every heading is omitted when it would be empty. A retrieved section carries what the
+ * {@link PageCurrency} given knows about it: its dates in the heading and its change notes above the text.
  */
 public final class MarkdownBriefingRenderer {
 
@@ -48,7 +51,12 @@ public final class MarkdownBriefingRenderer {
         return render( BriefingBudgetFitter.fit( briefing, MarkdownBriefingRenderer::render ) );
     }
 
+    /** Without change notes and dates. */
     public static String render( final ContextBriefing briefing ) {
+        return render( briefing, PageCurrency.NONE );
+    }
+
+    public static String render( final ContextBriefing briefing, final PageCurrency currency ) {
         final StringBuilder sb = new StringBuilder();
         sb.append( "# Wiki context briefing\n" );
         final Tiers tiers = Tiers.of( briefing.items() );
@@ -57,8 +65,8 @@ public final class MarkdownBriefingRenderer {
         if ( !briefing.sections().isEmpty() ) {
             sb.append( "\n## Task-relevant sections\n" );
             for ( final BundleSection section : briefing.sections() ) {
-                sb.append( '\n' ).append( sectionHeading( section ) ).append( "\n\n" )
-                    .append( section.text() ).append( '\n' );
+                sb.append( '\n' ).append( sectionHeading( section, currency ) ).append( "\n\n" );
+                appendSectionBody( sb, section, currency.notes( section.slug(), section.headingPath() ) );
             }
         }
 
@@ -73,6 +81,16 @@ public final class MarkdownBriefingRenderer {
         }
 
         return sb.toString();
+    }
+
+    /** The change notes not already in the text, then the text; a superseded section is its notes alone. */
+    private static void appendSectionBody( final StringBuilder sb, final BundleSection section, final List< Note > notes ) {
+        final boolean superseded = notes.stream().anyMatch( Note::superseded );
+        final List< Note > shown = superseded ? notes : ChangeNotes.notIn( section.text(), notes );
+        shown.forEach( note -> sb.append( "> " ).append( note.text() ).append( '\n' ) );
+        if ( !superseded ) {
+            sb.append( shown.isEmpty() ? "" : "\n" ).append( section.text() ).append( '\n' );
+        }
     }
 
     /** The briefing's items split by origin — the one place origin decides which heading an item lands under. */
@@ -163,14 +181,17 @@ public final class MarkdownBriefingRenderer {
         return sb.append( '_' ).toString();
     }
 
-    private static String sectionHeading( final BundleSection section ) {
+    private static String sectionHeading( final BundleSection section, final PageCurrency currency ) {
         final StringBuilder sb = new StringBuilder( "### " ).append( section.slug() );
         if ( !section.headingPath().isEmpty() ) {
             sb.append( " › " ).append( String.join( " › ", section.headingPath() ) );
         }
         final CitationHandle citation = section.citation();
         sb.append( " (" ).append( citation.canonicalId() ).append( " @ v" )
-            .append( citation.version() ).append( ')' );
+            .append( citation.version() );
+        currency.edited( section.slug() ).ifPresent( day -> sb.append( ", edited " ).append( day ) );
+        currency.verified( section.slug() ).ifPresent( day -> sb.append( ", verified " ).append( day ) );
+        sb.append( ')' );
         return sb.toString();
     }
 

@@ -43,6 +43,19 @@ class ApiKeyScopeTest {
     }
 
     @Test
+    void theAgentScopeSitsBetweenReadAndAdmin() {
+        assertEquals( Scope.MCP_AGENT, Scope.fromWire( "mcp_agent" ) );
+        assertTrue( Scope.MCP_AGENT.matches( Scope.MCP_READ ), "an agent key reaches the knowledge endpoint" );
+        assertTrue( Scope.MCP_AGENT.matches( Scope.MCP_AGENT ) );
+        assertFalse( Scope.MCP_AGENT.matches( Scope.MCP_ADMIN ), "an agent key must not reach the admin endpoint" );
+        assertFalse( Scope.MCP_AGENT.matches( Scope.TOOLS ) );
+        assertFalse( Scope.MCP_READ.matches( Scope.MCP_AGENT ), "a self-made read key must not see private clusters" );
+        assertFalse( Scope.TOOLS.matches( Scope.MCP_AGENT ) );
+        assertTrue( Scope.MCP_ADMIN.matches( Scope.MCP_AGENT ) );
+        assertTrue( Scope.ALL.matches( Scope.MCP_AGENT ) );
+    }
+
+    @Test
     void allCoversEverythingAndToolsIsOrthogonal() {
         for ( final Scope required : Scope.values() ) {
             assertEquals( required != Scope.UNKNOWN, Scope.ALL.matches( required ), "ALL vs " + required );
@@ -71,7 +84,7 @@ class ApiKeyScopeTest {
         assertTrue( Scope.isLegacyWire( " MCP " ) );
         assertFalse( Scope.isLegacyWire( "mcp_admin" ) );
         assertFalse( Scope.isLegacyWire( null ) );
-        assertEquals( "mcp_read, mcp_admin, tools, all", Scope.validWireNames(),
+        assertEquals( "mcp_read, mcp_agent, mcp_admin, tools, all", Scope.validWireNames(),
                 "error messages advertise only the current names" );
     }
 

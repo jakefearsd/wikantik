@@ -109,7 +109,7 @@ public class ListMetadataValuesTool extends AbstractMcpTool {
         if ( field == null || field.isBlank() ) {
             return McpToolUtils.errorResult( KnowledgeMcpUtils.GSON, "field must not be blank" );
         }
-        // Guest view-ACL: the MCP surface has no caller identity, so only publicly-viewable pages are counted (see PageViewGate).
+        // View gate: only pages this caller may view are counted (see PageViewGate).
         final List< MetadataValue > values = service.listMetadataValues( field, viewGate::canView );
         final Map< String, Object > payload = new LinkedHashMap<>();
         payload.put( "field", field );

@@ -21,22 +21,19 @@ package com.wikantik.knowledge.mcp;
 /**
  * Decides whether a {@code /knowledge-mcp} caller may view a given page.
  *
- * <p>The MCP transport exposes no per-call user identity — the SDK exchange carries no
- * {@code HttpServletRequest}, principal, or {@code WikiSession} — so the read-only retrieval
- * tools cannot filter by the caller's own permissions. Instead they enforce page view-ACLs as an
- * anonymous <b>guest</b>: only publicly-viewable pages are returned. Callers that legitimately need
- * restricted content use the privileged {@code /wikantik-admin-mcp} surface (AllPermission bypass).
- *
- * <p>The production gate is built once at startup in {@link KnowledgeMcpInitializer} from
- * {@code WikiSession.guestSession(engine)} + {@code PermissionFilter.canAccessQuietly(..., "view")}
- * — the same request-free guest-view-check the public RDF/ontology surface uses.
+ * <p>There are two production gates, both built once at startup in {@link KnowledgeMcpInitializer} from a
+ * request-free session and {@code PermissionFilter.canAccessQuietly(..., "view")}: one for an anonymous <b>guest</b>,
+ * who sees publicly-viewable pages, and one for a <b>coding agent</b>, who also sees private clusters
+ * ({@code WikiSession.agentReaderSession}). Each tool is built once per gate, and {@link CallerView} picks the set for
+ * every call from the caller's key; a tool itself never asks who is calling. Neither gate opens a page whose own
+ * access rule keeps guests out; that content needs the privileged {@code /wikantik-admin-mcp} surface.
  */
 @FunctionalInterface
 public interface PageViewGate {
 
     /**
      * @param slug the page slug / name
-     * @return {@code true} if a guest may view the page; the production gate answers {@code false} for a
+     * @return {@code true} if the caller may view the page; the production gates answer {@code false} for a
      *         null or blank slug, while {@link #ALLOW_ALL} answers {@code true} for everything
      */
     boolean canView( String slug );

@@ -56,7 +56,8 @@ import java.util.concurrent.Executors;
  * session for it: the session of such a stateless request is the anonymous
  * guest, so {@code /tools/*} and the knowledge MCP evaluate page view ACLs as for
  * a signed-out reader (not as that principal), and the admin MCP performs no
- * per-user page checks.
+ * per-user page checks. The one thing a key changes about viewing is its scope: from
+ * {@link Scope#MCP_AGENT} up, the knowledge MCP also shows private clusters.
  *
  * <p>Tokens are generated as {@code wkk_} + 32 random bytes, base64url
  * encoded. Plaintext is shown to the operator once at creation time and is
@@ -116,7 +117,7 @@ public class ApiKeyService {
      * Scopes a generated key can be restricted to.
      *
      * <p>The MCP scopes form a hierarchy (via {@link #mcpRank}) so a higher-privilege
-     * key satisfies a lower-privilege requirement: {@code MCP_READ ⊂ MCP_ADMIN}.
+     * key satisfies a lower-privilege requirement: {@code MCP_READ ⊂ MCP_AGENT ⊂ MCP_ADMIN}.
      * {@code MCP_ADMIN} is the full admin scope. Its wire value was {@code "mcp"} until
      * 2.4.54; that name is still accepted as an alias (see {@link #isLegacyWire}) so keys
      * minted earlier keep full admin access, and each use of one is reported by
@@ -132,6 +133,11 @@ public class ApiKeyService {
     public enum Scope {
         /** Knowledge consumer: read + search over ACL-gated content ({@code /knowledge-mcp}). */
         MCP_READ( "mcp_read", 1 ),
+        /**
+         * Coding agent: everything {@link #MCP_READ} reaches, plus the pages of private clusters. Only an
+         * administrator may issue one ({@code mcp_read} keys are self-service, so they never open a private cluster).
+         */
+        MCP_AGENT( "mcp_agent", 2 ),
         /** Full admin MCP surface ({@code /wikantik-admin-mcp}); legacy wire value {@code "mcp"}. */
         MCP_ADMIN( "mcp_admin", 3 ),
         TOOLS( "tools", 0 ),

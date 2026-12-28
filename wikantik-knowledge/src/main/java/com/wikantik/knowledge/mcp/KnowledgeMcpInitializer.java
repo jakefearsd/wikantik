@@ -28,9 +28,14 @@ import jakarta.servlet.ServletContextEvent;
 import jakarta.servlet.ServletContextListener;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import com.wikantik.WikiContext;
+import com.wikantik.WikiSession;
 import com.wikantik.api.Release;
 import com.wikantik.api.agent.ForAgentProjectionService;
+import com.wikantik.api.core.Context;
 import com.wikantik.api.core.Engine;
+import com.wikantik.api.core.Page;
+import com.wikantik.api.core.Session;
 import com.wikantik.api.managers.PageManager;
 import com.wikantik.api.knowledge.ContextRetrievalService;
 import com.wikantik.api.spi.Wiki;
@@ -92,11 +97,6 @@ public class KnowledgeMcpInitializer implements ServletContextListener {
         final ForAgentProjectionService forAgent = kg.forAgentProjectionService();
         final PageManager pageManager = PageSubsystemBridge.fromLegacyEngine( engine ).pages();
 
-        // Guest view-gate: the MCP transport carries no caller identity, so the read-only retrieval
-        // tools enforce page view-ACLs as an anonymous guest — only publicly-viewable pages are
-        // returned. Callers needing restricted content use the privileged /wikantik-admin-mcp surface.
-        final PageViewGate viewGate = guestViewGate( engine );
-
         if ( ctxService == null && structuralIndex == null ) {
             LOG.info( "Neither ContextRetrievalService nor StructuralIndexService configured — " +
                 "Knowledge MCP server not started" );
@@ -131,7 +131,7 @@ public class KnowledgeMcpInitializer implements ServletContextListener {
         }
 
         // Phase 3: assemble the tool list from whichever services are configured.
-        final List< McpTool > tools = StartupPhase.call( LOG,
+        final ToolViews tools = StartupPhase.call( LOG,
                 "Knowledge MCP startup failed while assembling tools — transport servlet is registered " +
                         "but the server will have no tools to dispatch: {}", () -> {
             // Ontology tools (read-only): present only when the ontology runtime is wired.
@@ -141,7 +141,7 @@ public class KnowledgeMcpInitializer implements ServletContextListener {
                 ontoCoord == null ? null : ontoCoord.modelManager();
             final com.wikantik.citation.CitationRepository citationRepo =
                 PageGraphSubsystemBridge.fromLegacyEngine( engine ).citationRepository();
-            return assembleTools( KnowledgeToolDeps.builder()
+            final KnowledgeToolDeps.Builder deps = KnowledgeToolDeps.builder()
                 .ctxService( ctxService )
                 .pageManager( pageManager )
                 .structuralIndex( structuralIndex )
@@ -152,19 +152,20 @@ public class KnowledgeMcpInitializer implements ServletContextListener {
                 .citationRepo( citationRepo )
                 .queryLog( () -> engine instanceof com.wikantik.WikiEngine we ? we.queryLogService() : null )
                 .briefingLog( () -> engine instanceof com.wikantik.WikiEngine we ? we.briefingLogService() : null )
-                .viewGate( viewGate )
                 .draftActive( page -> com.wikantik.collab.adapter.CollabEngineAccess.draftActive( engine, page ) )
                 .publicIdentity( () -> AuthSubsystemBridge.fromLegacyEngine( engine ).publicIdentity() )
                 .referenceManager( () -> PageSubsystemBridge.fromLegacyEngine( engine ).referenceManager() )
                 .liveValues( () -> com.wikantik.livevalues.LiveValuesLookup.of( engine ) )
+                .currency( com.wikantik.knowledge.currency.PageCurrency.of( pageManager, structuralIndex,
+                    () -> com.wikantik.livevalues.LiveValuesLookup.of( engine ) ) )
                 .agentReports( () -> agentReportService( engine ) )
                 .coverageThresholds(
                     com.wikantik.util.TextUtil.getDoubleProperty( engine.getWikiProperties(),
                         "wikantik.bundle.coverage.strong_similarity", com.wikantik.api.bundle.BundleCoverage.DEFAULT_STRONG_SIMILARITY ),
                     com.wikantik.util.TextUtil.getDoubleProperty( engine.getWikiProperties(),
                         "wikantik.bundle.coverage.partial_similarity", com.wikantik.api.bundle.BundleCoverage.DEFAULT_PARTIAL_SIMILARITY ) )
-                .clusterPrefilter( clusterPrefilterEnabled( engine.getWikiProperties() ) )
-                .build() );
+                .clusterPrefilter( clusterPrefilterEnabled( engine.getWikiProperties() ) );
+            return toolViews( engine, pageManager, deps );
         } );
         if ( tools == null ) {
             return;
@@ -183,16 +184,18 @@ public class KnowledgeMcpInitializer implements ServletContextListener {
                             .tools( true )
                             .build() );
 
-            for ( final McpTool tool : tools ) {
-                builder.toolCall( tool.definition(), ( exchange, request ) ->
-                        AuditedToolCall.run( "Knowledge MCP", "knowledge", tool, exchange, null,
-                                () -> invoke( tool, request.arguments(), exchange ) ) );
+            for ( final McpTool advertised : tools.guest() ) {
+                builder.toolCall( advertised.definition(), ( exchange, request ) -> {
+                    final McpTool tool = tools.pick( advertised.name(), CallerView.of( exchange ) );
+                    return AuditedToolCall.run( "Knowledge MCP", "knowledge", tool, exchange, null,
+                            () -> invoke( tool, request.arguments(), exchange ) );
+                } );
             }
 
             mcpServer = builder.build();
-            publishToolCount( engine, tools );
+            publishToolCount( engine, tools.guest() );
             servletContext.setAttribute( ATTR_KNOWLEDGE_MCP_SERVER, mcpServer );
-            LOG.info( "Knowledge MCP server started successfully with {} tools at /knowledge-mcp", tools.size() );
+            LOG.info( "Knowledge MCP server started successfully with {} tools at /knowledge-mcp", tools.guest().size() );
         } );
     }
 
@@ -270,7 +273,8 @@ public class KnowledgeMcpInitializer implements ServletContextListener {
             return;
         }
         final PageViewGate viewGate = deps.viewGate();
-        tools.add( new RetrieveContextTool( ctxService, viewGate, deps.strongSimilarity(), deps.partialSimilarity() ) );
+        tools.add( new RetrieveContextTool( ctxService, viewGate, deps.strongSimilarity(), deps.partialSimilarity(),
+                deps.searchContext() ) );
         tools.add( new GetPageTool( ctxService, viewGate ) );
         tools.add( new ListPagesTool( ctxService, viewGate ) );
         tools.add( new ListMetadataValuesTool( ctxService, viewGate ) );
@@ -300,11 +304,11 @@ public class KnowledgeMcpInitializer implements ServletContextListener {
             // Resolve the query log lazily (the service is set during engine startup; resolving
             // at call time avoids any startup-ordering coupling). Agent-by-construction surface.
             tools.add( new AssembleBundleTool( deps.bundleService(), deps.queryLog(), viewGate, deps.structuralIndex(),
-                    deps.clusterPrefilter() ) );
+                    deps.clusterPrefilter(), deps.currency() ) );
         }
         if ( deps.briefingService() != null ) {
             tools.add( new GetBriefingTool( deps.briefingService(), deps.queryLog(), deps.briefingLog(), viewGate,
-                    deps.structuralIndex(), deps.bundleService() ) );
+                    deps.structuralIndex(), deps.bundleService(), deps.currency() ) );
         }
     }
 
@@ -319,9 +323,32 @@ public class KnowledgeMcpInitializer implements ServletContextListener {
     }
 
     /**
-     * Builds the guest {@link PageViewGate} the retrieval tools use to enforce page view-ACLs.
-     * Uses the request-free guest session + {@code PermissionFilter.canAccessQuietly} pattern that
-     * the public RDF/ontology surface uses, so only anonymously-viewable pages are returned.
+     * The tools for each {@link CallerView}, over the services already set on {@code deps}. If the agent session cannot
+     * be built, the agent set is empty and agents read as guests; the error log says why.
+     */
+    static ToolViews toolViews( final Engine engine, final PageManager pageManager, final KnowledgeToolDeps.Builder deps ) {
+        final List< McpTool > guest = assembleTools( deps.viewGate( guestViewGate( engine ) ).searchContext( () -> null ).build() );
+        try {
+            final Session agent = WikiSession.agentReaderSession( engine );
+            return new ToolViews( guest, assembleTools( deps.viewGate( viewGateOf( engine, agent ) )
+                    .searchContext( () -> searchContext( engine, pageManager, agent ) ).build() ) );
+        } catch ( final RuntimeException e ) {
+            LOG.error( "Knowledge MCP: could not build the agent view, so keys that may read private clusters see "
+                    + "public pages only until the wiki is restarted: {}", e.getMessage(), e );
+            return new ToolViews( guest, List.of() );
+        }
+    }
+
+    /** The context an agent's keyword search runs under, or null (a guest search) when the wiki has no Main page. */
+    private static Context searchContext( final Engine engine, final PageManager pageManager, final Session session ) {
+        final Page anchor = pageManager.getPage( "Main" );
+        return anchor == null ? null : WikiContext.forSession( engine, anchor, session );
+    }
+
+    /**
+     * Builds the guest {@link PageViewGate}: a request-free guest session judged by
+     * {@code PermissionFilter.canAccessQuietly}, the pattern the public RDF/ontology surface uses, so only
+     * anonymously-viewable pages are returned.
      *
      * <p>If the guest session cannot be built, nothing can tell a public page from a restricted one, so
      * the gate is {@link PageViewGate#DENY_ALL}: the endpoint shows no page until the wiki is restarted,
@@ -329,15 +356,17 @@ public class KnowledgeMcpInitializer implements ServletContextListener {
      */
     static PageViewGate guestViewGate( final Engine engine ) {
         try {
-            final var guest = com.wikantik.WikiSession.guestSession( engine );
-            final var permFilter = new com.wikantik.auth.permissions.PermissionFilter( engine );
-            return slug -> slug != null && !slug.isBlank()
-                    && permFilter.canAccessQuietly( guest, slug, "view" );
+            return viewGateOf( engine, WikiSession.guestSession( engine ) );
         } catch ( final RuntimeException e ) {
             LOG.error( "Knowledge MCP: could not build the guest view-gate, so every page is hidden from "
                     + "/knowledge-mcp until the wiki is restarted: {}", e.getMessage(), e );
             return PageViewGate.DENY_ALL;
         }
+    }
+
+    private static PageViewGate viewGateOf( final Engine engine, final Session session ) {
+        final var permFilter = new com.wikantik.auth.permissions.PermissionFilter( engine );
+        return slug -> slug != null && !slug.isBlank() && permFilter.canAccessQuietly( session, slug, "view" );
     }
 
     @Override

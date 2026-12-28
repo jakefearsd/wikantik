@@ -161,6 +161,22 @@ public class WikiContext implements Context, Command {
     }
 
     /**
+     * A context for {@code page} that acts as {@code session} instead of the session of a request; for callers that
+     * have a session of their own and no request, such as a search on behalf of an agent.
+     *
+     * @param engine the engine
+     * @param page the page the context is about
+     * @param session the session the context answers from {@link #getWikiSession}
+     * @return the context
+     */
+    public static WikiContext forSession( final Engine engine, final Page page, final Session session ) {
+        final WikiContext context = new WikiContext( engine, page );
+        context.requestScope = new RequestScope( null, ( WikiSession ) session,
+                context.requestScope.getCommandResolver(), new HashMap<>() );
+        return context;
+    }
+
+    /**
      * <p>
      * Creates a new WikiContext for the given Engine, Command and HttpServletRequest.
      * </p>

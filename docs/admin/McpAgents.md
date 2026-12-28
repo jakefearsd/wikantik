@@ -54,12 +54,13 @@ Both MCP endpoints and `/tools/*` accept a **bearer token** that is a database-m
 API key. Mint one at **Admin → API Keys** (`/admin/apikeys`); the plaintext is shown
 once. [ApiKeys.md](ApiKeys.md) is the full reference for issuing, scoping and revoking
 keys, including the self-service surface. Non-admins can self-mint only `tools` and `mcp_read`
-keys; `mcp_admin` and `all` keys are issued by an administrator at `/admin/apikeys`.
+keys; `mcp_agent`, `mcp_admin` and `all` keys are issued by an administrator at `/admin/apikeys`.
 The short version:
 
 | You want an agent that… | Scope |
 |---|---|
-| reads and searches content over `/knowledge-mcp` only | `mcp_read` |
+| reads and searches public content over `/knowledge-mcp` only | `mcp_read` |
+| writes code or runs the hosts: the same, plus the pages of private clusters | `mcp_agent` |
 | curates content over `/wikantik-admin-mcp` (and can also use `/knowledge-mcp`) | `mcp_admin` |
 | calls only the OpenAPI `/tools/*` endpoints | `tools` |
 | reaches every key-protected surface | `all` |
@@ -73,10 +74,12 @@ The scope was named `mcp` before 2.4.54; keys stored under the old name still wo
 WARN on each use (see [Legacy `mcp` scope name](ApiKeys.md#legacy-mcp-scope-name)).
 A narrower `mcp_content` tier was proposed
 ([GitHub issue #62](https://github.com/jakefearsd/wikantik/issues/62)) and closed won't-fix.
-`/knowledge-mcp` is different: the MCP transport carries no caller
-identity, so its read tools enforce page view ACLs as an **anonymous guest** and return
-only publicly viewable pages, whichever principal owns the key. A caller that needs
-restricted content has to use the privileged admin endpoint.
+`/knowledge-mcp` is different: its read tools enforce page view rules, and the key's scope alone decides how,
+whichever principal owns it. With `mcp_read`, or without a key where the address is allowed, a caller reads as an
+**anonymous guest**. With `mcp_agent` or wider it also reads the pages of
+[private clusters](WikantikOperations.md#112-private-clusters). No key opens a page whose own `[{ALLOW ...}]` rule keeps
+guests out; a caller that needs one has to use the privileged admin endpoint. (With `mcp.access.allowUnrestricted=true`
+keys are not looked at, so everybody is a guest.)
 
 Authentication has two other ways to succeed, per `McpAccessFilter` and
 `ToolsAccessFilter`: the caller's IP is in `mcp.access.allowedCidrs` /
@@ -155,7 +158,7 @@ The `type: "http"` entries use Streamable HTTP and send your key as a bearer hea
 }
 ```
 
-Use an `mcp_read` key for the knowledge entry and an `mcp_admin` key for the admin entry.
+Use an `mcp_agent` key (or `mcp_read`, for public pages only) for the knowledge entry and an `mcp_admin` key for the admin entry.
 
 Keep the admin entry out of any shared or checked-in config unless the key comes from
 the environment.
@@ -225,14 +228,17 @@ returns as its instructions on `initialize`. Every write tool refuses system pag
 
 `file_agent_report` is the endpoint's one write: it files an agent field report into the report store (never a page), under `mcp_read`, with client, session hash and key owner filled in by the server (SA-22). The other 16 are read-only with respect to content. `assemble_bundle` and `get_briefing`
 record query telemetry (`retrieval_query_log`, `briefing_log`), which does not change
-wiki content. Tools that take the guest view gate described under
-[Get a key](#get-a-key) do not return restricted pages: `assemble_bundle`, `get_briefing`,
+wiki content. Tools that take the view gate described under
+[Get a key](#get-a-key) do not return pages the caller may not view: `assemble_bundle`, `get_briefing`,
 `retrieve_context`, `get_page`, `read_pages`, `get_page_for_agent`, `get_page_by_id`,
-`get_page_neighbors`, `list_pages`, `list_pages_by_filter`, `list_clusters` and
-`list_metadata_values`. These take no gate: `list_tags`, `list_stale_citations`, `get_ontology` and
-`sparql_query`; the last two read the ontology, which is already limited to publicly
-viewable content. If the guest session cannot be built at startup, the gate degrades to
-allow-all and logs an `ERROR`.
+`get_page_neighbors`, `list_pages`, `list_pages_by_filter`, `list_clusters`, `list_tags`,
+`list_metadata_values` and `list_stale_citations`. `get_ontology` and `sparql_query` take no gate: they read the
+ontology, which is limited to publicly viewable content for every key. If the guest session cannot be built at startup,
+the endpoint shows no page at all until a restart; if the agent session cannot, `mcp_agent` keys read as guests. Both
+log an `ERROR`.
+
+`assemble_bundle` and `get_briefing` also say how current a section is: when its page was last edited and verified, and
+any change note that covers it (see [RagContextBundle.md](RagContextBundle.md#change-notes-and-dates)).
 
 | Tool | Purpose |
 |---|---|

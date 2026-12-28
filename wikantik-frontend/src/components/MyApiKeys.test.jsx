@@ -80,6 +80,6 @@ describe('MyApiKeys', () => {
 
   it('offers an admin every scope', async () => {
     useAuth.mockReturnValue({ user: { authenticated: true, roles: ['Authenticated', 'Admin'] } });
-    expect(await openScopeOptions()).toEqual(['tools', 'mcp_read', 'mcp_admin', 'all']);
+    expect(await openScopeOptions()).toEqual(['tools', 'mcp_read', 'mcp_agent', 'mcp_admin', 'all']);
   });
 });

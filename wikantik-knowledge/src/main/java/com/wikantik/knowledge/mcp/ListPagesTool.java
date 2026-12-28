@@ -123,7 +123,7 @@ public class ListPagesTool extends AbstractMcpTool {
     protected McpSchema.CallToolResult doExecute( final Map< String, Object > arguments ) throws Exception {
         try {
             final PageListFilter filter = buildFilter( arguments );
-            // Guest view-ACL: the MCP surface has no caller identity, so only publicly-viewable pages are returned (see PageViewGate).
+            // View gate: only pages this caller may view are returned (see PageViewGate).
             // The service drops the others before matching, so totalMatched never counts one; the filter below is a backstop.
             final PageList result = service.listPages( filter, viewGate::canView );
             final List< RetrievedPage > filtered = result.pages().stream()

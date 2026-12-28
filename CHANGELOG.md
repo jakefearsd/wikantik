@@ -6,6 +6,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Added: API-key scope `mcp_agent` for coding agents (migration V108). It reads what `mcp_read` reads plus the pages of private clusters, on the knowledge MCP and, as a bearer token, on `/api/briefing`. It can edit nothing, and a page with its own `[{ALLOW ...}]` rule stays hidden from it. Only administrators can issue one.
+- Changed: `mcp_admin` and `all` keys now read private clusters on the knowledge MCP too; before, every caller there was a guest.
+- Changed: `/api/briefing` refuses a bearer token that is unknown, revoked or too narrow (401, 403). It used to ignore the header.
+- Added: change notes. `> **Changed by <reference>** ...` or `> **Superseded by <reference>** ...` directly under a heading is shown with everything `assemble_bundle` and the markdown briefing serve from that section and its sub-sections. Both also show when a page was last edited and verified.
+- Added: the session-start hooks in `clients/` take an API key in `WIKANTIK_API_KEY`.
+
 ## [2.11.3] - 2026-12-26
 
 - Security: libraries updated for published vulnerabilities: OWASP Java HTML Sanitizer 20261223.1 (a page with many unclosed `svg` tags could hold a request for many seconds), ROME 2.1.2 (the same for a crafted feed in a feed connector), dd-plist 1.32.0 (the same for a crafted file given to document ingest), Apache Tika 4.3.0 (CVE-2026-149058, only with Tesseract installed) and Jackson 2.23.1 and 3.3.1 (CVE-2026-142546, -142547, -142548, -150521).

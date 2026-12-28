@@ -72,12 +72,18 @@ public final class FileAgentReportTool implements ExchangeAwareMcpTool {
         this.service = service;
     }
 
-    /** The context extractor the knowledge endpoint's transport uses so this tool can see the caller's key. */
+    /** The context extractor the knowledge endpoint's transport uses so tools and {@link CallerView} can see the caller's key. */
     static McpTransportContext extract( final HttpServletRequest request ) {
         final Object record = request.getAttribute( KEY_RECORD );
         return record instanceof ApiKeyService.Record
                 ? McpTransportContext.create( Map.of( KEY_RECORD, record ) )
                 : McpTransportContext.EMPTY;
+    }
+
+    /** The verified key the call behind {@code exchange} came with (see {@link #extract}), or null. */
+    static ApiKeyService.Record keyOf( final McpSyncServerExchange exchange ) {
+        final McpTransportContext ctx = exchange == null ? null : exchange.transportContext();
+        return ctx != null && ctx.get( KEY_RECORD ) instanceof ApiKeyService.Record key ? key : null;
     }
 
     @Override public String name() { return TOOL_NAME; }
@@ -174,8 +180,8 @@ public final class FileAgentReportTool implements ExchangeAwareMcpTool {
 
     /** The login that owns the verified API key of this call, or null when there is none. */
     private static String owner( final McpSyncServerExchange exchange ) {
-        final McpTransportContext ctx = exchange == null ? null : exchange.transportContext();
-        if ( ctx != null && ctx.get( KEY_RECORD ) instanceof ApiKeyService.Record key ) {
+        final ApiKeyService.Record key = keyOf( exchange );
+        if ( key != null ) {
             final String login = key.principalLogin();
             return login == null || login.isBlank() ? null : login;
         }

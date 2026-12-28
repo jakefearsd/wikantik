@@ -23,6 +23,7 @@ import com.wikantik.api.briefing.ContextBriefing;
 import com.wikantik.api.bundle.BundleCoverage;
 import com.wikantik.api.bundle.BundleSection;
 import com.wikantik.api.bundle.CitationHandle;
+import com.wikantik.knowledge.currency.PageCurrency;
 
 import org.junit.jupiter.api.Test;
 
@@ -73,6 +74,67 @@ class MarkdownBriefingRendererTest {
             """;
 
         assertEquals( expected, MarkdownBriefingRenderer.render( briefing ) );
+    }
+
+    private static PageCurrency currencyOf( final String pageText ) {
+        final com.wikantik.api.core.Page page = org.mockito.Mockito.mock( com.wikantik.api.core.Page.class );
+        org.mockito.Mockito.when( page.getLastModified() ).thenReturn(
+                java.util.Date.from( java.time.Instant.parse( "2026-12-27T10:00:00Z" ) ) );
+        final com.wikantik.api.managers.PageManager pages = org.mockito.Mockito.mock( com.wikantik.api.managers.PageManager.class );
+        org.mockito.Mockito.when( pages.getPageWithoutMetadata( org.mockito.ArgumentMatchers.eq( "Log" ),
+                org.mockito.ArgumentMatchers.anyInt() ) ).thenReturn( page );
+        org.mockito.Mockito.when( pages.getPureText( org.mockito.ArgumentMatchers.eq( "Log" ),
+                org.mockito.ArgumentMatchers.anyInt() ) ).thenReturn( pageText );
+        final com.wikantik.api.pagegraph.StructuralIndexService index =
+                org.mockito.Mockito.mock( com.wikantik.api.pagegraph.StructuralIndexService.class );
+        org.mockito.Mockito.when( index.resolveCanonicalIdFromSlug( "Log" ) ).thenReturn( java.util.Optional.of( "01LOG" ) );
+        org.mockito.Mockito.when( index.verificationOf( "01LOG" ) ).thenReturn( java.util.Optional.of(
+                new com.wikantik.api.pagegraph.Verification( java.time.Instant.parse( "2026-10-24T08:00:00Z" ), "alice", null, null ) ) );
+        return PageCurrency.of( pages, index, () -> null );
+    }
+
+    private static ContextBriefing logBriefing( final int budget, final String... texts ) {
+        final List< BundleSection > sections = java.util.Arrays.stream( texts ).map( text -> new BundleSection( "01LOG", "Log",
+                List.of( "SA-86" ), text, 0.9, new CitationHandle( "01LOG", 103, List.of( "SA-86" ), text, "h" ) ) ).toList();
+        return new ContextBriefing( "q", sections, new BundleCoverage( sections.size(), 1, 0.9, BundleCoverage.STRONG ),
+                List.of(), List.of(), budget, 0 );
+    }
+
+    @Test
+    void aChangedSectionShowsItsNoteAboveTheTextAndItsDatesInTheHeading() {
+        final String rendered = MarkdownBriefingRenderer.render( logBriefing( 4000, "A later part." ),
+                currencyOf( "## SA-86\n\n> **Changed by SA-87**: moved.\n\nBody.\n" ) );
+
+        assertTrue( rendered.endsWith( """
+            ### Log › SA-86 (01LOG @ v103, edited 2026-12-27, verified 2026-10-24)
+
+            > Changed by SA-87: moved.
+
+            A later part.
+            """ ), rendered );
+    }
+
+    @Test
+    void aSupersededSectionShowsOnlyItsNote() {
+        final String rendered = MarkdownBriefingRenderer.render( logBriefing( 4000, "Wrong by now." ),
+                currencyOf( "## SA-86\n\n> **Superseded by SA-87**\n\nWrong by now.\n" ) );
+
+        assertTrue( rendered.endsWith( "verified 2026-10-24)\n\n> Superseded by SA-87\n" ), rendered );
+    }
+
+    /** The notes count towards the budget: the fit measures the same text that is sent. */
+    @Test
+    void aBriefingWithNotesStaysWithinItsBudget() {
+        final PageCurrency currency = currencyOf( "## SA-86\n\n> **Changed by SA-87**: " + "word ".repeat( 60 ) + "\n\nBody.\n" );
+        final java.util.function.Function< ContextBriefing, String > render = b -> MarkdownBriefingRenderer.render( b, currency );
+        final ContextBriefing briefing = logBriefing( 300, "one ".repeat( 40 ), "two ".repeat( 40 ), "three ".repeat( 40 ) );
+
+        final ContextBriefing fitted = BriefingBudgetFitter.fit( briefing, render );
+
+        assertTrue( BriefingBudgetFitter.fit( briefing, MarkdownBriefingRenderer::render ).sections().size() > fitted.sections().size(),
+                "positive control: without the notes more sections fit" );
+        assertTrue( fitted.sections().size() > 0, "positive control: something fits" );
+        assertTrue( com.wikantik.util.TokenEstimator.estimate( render.apply( fitted ) ) <= 300, render.apply( fitted ) );
     }
 
     /** The pins-only briefing of {@link #rendersFullBriefing()}, with its pre-tier-headings expected output. */

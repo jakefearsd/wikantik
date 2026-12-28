@@ -73,7 +73,7 @@ describe('AdminApiKeysPage', () => {
         renderWithQueryClient(<MemoryRouter><AdminApiKeysPage /></MemoryRouter>);
         fireEvent.click(await screen.findByRole('button', { name: /\+ Generate Key/i }));
         const values = Array.from(screen.getByRole('combobox').querySelectorAll('option')).map((o) => o.value);
-        expect(values).toEqual(['tools', 'mcp_read', 'mcp_admin', 'all']);
+        expect(values).toEqual(['tools', 'mcp_read', 'mcp_agent', 'mcp_admin', 'all']);
     });
 
     it('marks a key stored under the legacy mcp scope name', async () => {

@@ -14,6 +14,7 @@ const EMPTY_KEY_FORM = { principalLogin: '', label: '', scope: 'tools' };
 const SCOPE_OPTIONS = [
   { value: 'tools', label: 'Tools (OpenAPI)' },
   { value: 'mcp_read', label: 'MCP read (knowledge consumer)' },
+  { value: 'mcp_agent', label: 'MCP agent (read, private clusters included)' },
   { value: 'mcp_admin', label: 'MCP admin (full)' },
   { value: 'all', label: 'All (MCP admin + Tools)' },
 ];

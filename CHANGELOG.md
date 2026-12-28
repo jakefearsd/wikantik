@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.11.4] - 2026-12-28
+
 - Added: API-key scope `mcp_agent` for coding agents (migration V108). It reads what `mcp_read` reads plus the pages of private clusters, on the knowledge MCP and, as a bearer token, on `/api/briefing`. It can edit nothing, and a page with its own `[{ALLOW ...}]` rule stays hidden from it. Only administrators can issue one.
 - Changed: `mcp_admin` and `all` keys now read private clusters on the knowledge MCP too; before, every caller there was a guest.
 - Changed: `/api/briefing` refuses a bearer token that is unknown, revoked or too narrow (401, 403). It used to ignore the header.

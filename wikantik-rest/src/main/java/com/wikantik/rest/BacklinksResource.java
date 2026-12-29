@@ -77,7 +77,9 @@ public class BacklinksResource extends RestServletBase {
 
         // Authorization: the link graph of a restricted page is itself sensitive — deny
         // enumeration of backlinks for a page the caller is not permitted to view.
-        if ( !checkPagePermission( request, response, pageName, "view" ) ) {
+        // A page a private cluster hides is answered as a missing one is: with the viewable pages that link to the
+        // name, each of which shows the link itself.
+        if ( !isHiddenAsMissing( request, pageName ) && !checkPagePermission( request, response, pageName, "view" ) ) {
             return;
         }
 

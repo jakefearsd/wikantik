@@ -1034,9 +1034,9 @@ Reads one page: its body, parsed frontmatter, version, content hash and the call
 
 | Status | When |
 |---|---|
-| 403 | the caller lacks view permission on the page (anonymous callers get 403 too, not 401) |
+| 403 | the page's own access rules keep the caller out (anonymous callers get 403 too, not 401) |
 | 400 | version is not an integer, or the page name is missing |
-| 404 | the page (or the requested version) does not exist |
+| 404 | the page (or the requested version) does not exist, or a private cluster hides it from the caller |
 
 Example request:
 
@@ -1092,7 +1092,7 @@ Example response:
 
 Lists pages whose chunk-embedding centroid is closest to this page's.
 
-**Auth:** `anonymous` (Requires view permission on the page; suggested pages are limited to ones the caller may view.). **Rate tier:** `standard`. **Served by:** `PageReadHandler`, mapped at `/api/pages/*`.
+**Auth:** `anonymous` (Requires view permission on the page; suggested pages are limited to ones the caller may view. A page a private cluster hides from the caller answers 200 with an empty list, as a missing one does.). **Rate tier:** `standard`. **Served by:** `PageReadHandler`, mapped at `/api/pages/*`.
 
 **Parameters**
 
@@ -1113,7 +1113,7 @@ Lists pages whose chunk-embedding centroid is closest to this page's.
 
 | Status | When |
 |---|---|
-| 403 | the caller lacks view permission on the page (anonymous callers get 403 too, not 401) |
+| 403 | the page's own access rules keep the caller out (anonymous callers get 403 too, not 401) |
 
 Example request:
 
@@ -1194,7 +1194,7 @@ Example response:
 
 Returns the rendered HTML body of a page for transclusion (!\[[Name]]), optionally one section.
 
-**Auth:** `anonymous` (Requires view permission only when the name resolves to an existing page; an unresolvable name answers 200 with missing=true.). **Rate tier:** `standard`. **Served by:** `PagePreviewHandler`, mapped at `/api/pages/*`.
+**Auth:** `anonymous` (Requires view permission only when the name resolves to an existing page; an unresolvable name answers 200 with missing=true. A page a private cluster hides from the caller answers the same.). **Rate tier:** `standard`. **Served by:** `PagePreviewHandler`, mapped at `/api/pages/*`.
 
 **Parameters**
 
@@ -1216,7 +1216,7 @@ Returns the rendered HTML body of a page for transclusion (!\[[Name]]), optional
 
 | Status | When |
 |---|---|
-| 403 | the caller lacks view permission on the page (anonymous callers get 403 too, not 401) |
+| 403 | the page's own access rules keep the caller out (anonymous callers get 403 too, not 401) |
 
 Example request:
 
@@ -1615,9 +1615,9 @@ Returns a compact agent-oriented projection of a page: summary, key facts, headi
 
 | Status | When |
 |---|---|
-| 403 | the caller lacks view permission on the page (anonymous callers get 403 too, not 401) |
+| 403 | the page's own access rules keep the caller out (anonymous callers get 403 too, not 401) |
 | 400 | no canonical id in the path |
-| 404 | no page has that canonical_id |
+| 404 | no page has that canonical_id, or a private cluster hides the page from the caller |
 | 503 | the projection service is unavailable |
 
 Example request:
@@ -1729,8 +1729,8 @@ Lists every stored version of a page with author, time, change note and contribu
 | Status | When |
 |---|---|
 | 400 | the page name is missing |
-| 404 | the page does not exist |
-| 403 | the caller lacks view permission on the page (anonymous callers get 403 too, not 401) |
+| 404 | the page does not exist, or a private cluster hides it from the caller |
+| 403 | the page's own access rules keep the caller out (anonymous callers get 403 too, not 401) |
 
 Example request:
 
@@ -1793,8 +1793,8 @@ Compares two versions of a page, as lists of added and removed lines or as an HT
 | Status | When |
 |---|---|
 | 400 | the page name is missing, from or to is missing, or either is not an integer |
-| 403 | the caller lacks view permission on the page (anonymous callers get 403 too, not 401) |
-| 404 | the page does not exist |
+| 403 | the page's own access rules keep the caller out (anonymous callers get 403 too, not 401) |
+| 404 | the page does not exist, or a private cluster hides it from the caller |
 | 500 | the diff could not be computed |
 
 Example request:
@@ -1826,7 +1826,7 @@ Example response:
 
 Lists the pages that link to a page.
 
-**Auth:** `anonymous` (Requires view permission on the named page; the list is trimmed to pages the caller may view. A name that matches no page answers 200 with an empty list, not 404. The page may instead be given as the query parameter page.). **Rate tier:** `standard`. **Served by:** `BacklinksResource`, mapped at `/api/backlinks/*`.
+**Auth:** `anonymous` (Requires view permission on the named page; the list is trimmed to pages the caller may view. A name that matches no page answers 200 with an empty list, not 404. The page may instead be given as the query parameter page. A page a private cluster hides from the caller is answered as one that does not exist.). **Rate tier:** `standard`. **Served by:** `BacklinksResource`, mapped at `/api/backlinks/*`.
 
 **Parameters**
 
@@ -1848,7 +1848,7 @@ Lists the pages that link to a page.
 | Status | When |
 |---|---|
 | 400 | neither a path segment nor ?page= gives a page name |
-| 403 | the caller lacks view permission on the page (anonymous callers get 403 too, not 401) |
+| 403 | the page's own access rules keep the caller out (anonymous callers get 403 too, not 401) |
 
 Example request:
 
@@ -1874,7 +1874,7 @@ Example response:
 
 Lists the pages a page links to.
 
-**Auth:** `anonymous` (Requires view permission on the named page; the list is trimmed to pages the caller may view. A name that matches no page answers 200 with an empty list, not 404. The page may instead be given as the query parameter page.). **Rate tier:** `standard`. **Served by:** `OutboundLinksResource`, mapped at `/api/outbound-links/*`.
+**Auth:** `anonymous` (Requires view permission on the named page; the list is trimmed to pages the caller may view. A name that matches no page answers 200 with an empty list, not 404. The page may instead be given as the query parameter page. A page a private cluster hides from the caller is answered as one that does not exist.). **Rate tier:** `standard`. **Served by:** `OutboundLinksResource`, mapped at `/api/outbound-links/*`.
 
 **Parameters**
 
@@ -1896,7 +1896,7 @@ Lists the pages a page links to.
 | Status | When |
 |---|---|
 | 400 | neither a path segment nor ?page= gives a page name |
-| 403 | the caller lacks view permission on the page (anonymous callers get 403 too, not 401) |
+| 403 | the page's own access rules keep the caller out (anonymous callers get 403 too, not 401) |
 
 Example request:
 
@@ -2988,7 +2988,7 @@ Lists a page's attachments.
 | 400 | no page name in the path |
 | 401 | bearer key unknown or revoked |
 | 403 | no view permission, or the key scope is not mcp_admin or all |
-| 404 | page not found |
+| 404 | page not found, or a private cluster hides it from the caller |
 | 500 | listing failed |
 
 Example request:
@@ -3032,7 +3032,7 @@ Downloads one attachment's bytes (latest version).
 |---|---|
 | 400 | no page or file name in the path |
 | 403 | no view permission, or the key scope is not mcp_admin or all |
-| 404 | attachment not found (message: Attachment not found: Page/file), or page not found |
+| 404 | attachment not found (message: Attachment not found: Page/file), page not found, or a private cluster hides the page from the caller |
 | 500 | download failed |
 
 ### `POST /api/attachments/{page}`
@@ -3190,7 +3190,7 @@ Lists a page's anchored reader comment threads with their comments.
 |---|---|
 | 400 | page query parameter is missing |
 | 403 | no view permission on the page |
-| 404 | page not found or not indexed |
+| 404 | page not found or not indexed, or a private cluster hides it from the caller |
 
 Example request:
 

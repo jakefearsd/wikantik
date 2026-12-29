@@ -81,6 +81,11 @@ final class AttachmentOperations {
         }
     }
 
+    /** What a list ({@code fileName} null) or a download says when the page does not exist. */
+    static String missingPageMessage( final String pageName, final String fileName ) {
+        return fileName == null ? "Page not found: " + pageName : "Attachment not found: " + pageName + "/" + fileName;
+    }
+
     /** The HTTP status for a refusal from {@link AttachmentWriteService}. */
     static int statusOf( final AttachmentWriteService.Reason reason ) {
         return switch ( reason ) {

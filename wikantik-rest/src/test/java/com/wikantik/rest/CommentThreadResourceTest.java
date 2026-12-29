@@ -78,6 +78,7 @@ class CommentThreadResourceTest {
         Mockito.doReturn( pageOwnerSvc ).when( servlet ).pageOwnerService();
         Mockito.doReturn( Optional.of( "CID1" ) ).when( servlet ).resolveCanonicalId( "PageOne" );
         Mockito.doReturn( Optional.of( "PageOne" ) ).when( servlet ).resolveSlug( "CID1" );
+        Mockito.doReturn( false ).when( servlet ).isHiddenAsMissing( Mockito.any(), Mockito.anyString() );
         Mockito.doReturn( true ).when( servlet ).checkPagePermission(
                 Mockito.any(), Mockito.any(), Mockito.anyString(), Mockito.anyString() );
         Mockito.doReturn( "alice" ).when( servlet ).currentUser( Mockito.any() );

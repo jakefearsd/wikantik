@@ -150,6 +150,10 @@ public class AttachmentResource extends RestServletBase {
         final String pageName = parsed[0];
         final String fileName = parsed[1];
 
+        if ( !AttachmentKeyAuthority.of( request ).isKey() && isHiddenAsMissing( request, pageName ) ) {
+            sendNotFound( response, AttachmentOperations.missingPageMessage( pageName, fileName ) );
+            return;
+        }
         if ( !authorize( request, response, pageName, "view" ) ) return;
 
         if ( fileName == null ) {

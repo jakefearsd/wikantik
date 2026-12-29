@@ -113,8 +113,9 @@ public class CommentThreadResource extends RestServletBase {
             sendError( response, HttpServletResponse.SC_BAD_REQUEST, "page query parameter is required" );
             return;
         }
-        if ( !checkPagePermission( request, response, pageName, "view" ) ) return;
-        final Optional< String > canonicalId = resolveCanonicalId( pageName );
+        final boolean hidden = isHiddenAsMissing( request, pageName );
+        if ( !hidden && !checkPagePermission( request, response, pageName, "view" ) ) return;
+        final Optional< String > canonicalId = hidden ? Optional.empty() : resolveCanonicalId( pageName );
         if ( canonicalId.isEmpty() ) {
             sendNotFound( response, "Page not found or not indexed: " + pageName );
             return;

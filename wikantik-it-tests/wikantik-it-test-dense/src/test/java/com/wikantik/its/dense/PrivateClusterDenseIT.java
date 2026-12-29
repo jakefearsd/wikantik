@@ -87,6 +87,12 @@ class PrivateClusterDenseIT {
                 + "\nThe locked reference code is " + LOCKED_MARKER + ".\n" );
         put( PUBLIC_PAGE, "---\nsummary: bicycle brake notes\n---\n"
                 + BODY.replace( "\n\n", "\n\n> **Superseded by DenseCycleNew** (2026-12-28): rim brakes.\n\n" ) + "\nSee also [" + PRIVATE_PAGE + "](" + PRIVATE_PAGE + ").\n" );
+        // Embedding is asynchronous, and the first call that asks for similar pages (retrieve_context does) fixes the page
+        // centroids for ten minutes. So no test may start before both pages are embedded: found by meaning alone, since
+        // the default bundle finds them by their words at once.
+        final String q = URLEncoder.encode( QUERY, StandardCharsets.UTF_8 );
+        await( "the twin pages were never both embedded", () -> get( admin, "/api/bundle?mode=dense&q=" + q ).body(),
+                body -> body.contains( PRIVATE_PAGE ) && body.contains( PUBLIC_PAGE ) );
     }
 
     @Test

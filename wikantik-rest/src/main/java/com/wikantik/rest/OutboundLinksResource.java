@@ -76,7 +76,9 @@ public class OutboundLinksResource extends RestServletBase {
 
         // Authorization: the link list of a restricted page is as sensitive as the page, and a viewable page
         // must not name the restricted pages it links to (same rule as the backlinks list).
-        if ( !checkPagePermission( request, response, pageName, "view" ) ) {
+        // A page a private cluster hides has no links to show, as a missing one has none.
+        final boolean hidden = isHiddenAsMissing( request, pageName );
+        if ( !hidden && !checkPagePermission( request, response, pageName, "view" ) ) {
             return;
         }
 
@@ -87,7 +89,7 @@ public class OutboundLinksResource extends RestServletBase {
             return;
         }
 
-        final Collection< String > refersTo = refManager.findRefersTo( pageName );
+        final Collection< String > refersTo = hidden ? null : refManager.findRefersTo( pageName );
         final java.util.Set< String > viewable = filterViewable( request,
                 refersTo == null ? List.of() : refersTo );
 

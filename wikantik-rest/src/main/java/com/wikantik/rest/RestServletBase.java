@@ -62,8 +62,9 @@ import com.google.gson.JsonParser;
  * and {@code OPTIONS} answers 200 with no body and no access check (a preflight carries no credentials). Nothing else
  * is enforced: this class does <em>not</em> authenticate the caller or check any permission. Every endpoint that serves
  * or changes page content must call {@link #checkPagePermission} (enforcing, audited 403) for a single page, or
- * {@link #filterViewable} (silent) for a listing; {@link #hasPagePermission} is a silent query for UI affordances
- * only. Error bodies are produced by {@link #sendError}/{@link #sendNotFound}.</p>
+ * {@link #filterViewable} (silent) for a listing. An endpoint that <em>reads</em> a page by name asks
+ * {@link #isHiddenAsMissing} first and answers for a hidden page exactly as for one that does not exist.
+ * {@link #hasPagePermission} is a silent query for UI affordances only. Error bodies are produced by {@link #sendError}/{@link #sendNotFound}.</p>
  *
  * <p><b>Thread safety.</b> One instance serves all requests, so subclasses must keep request state in locals, not in
  * fields.</p>
@@ -338,6 +339,21 @@ public abstract class RestServletBase extends HttpController {
         final Engine eng = getEngine();
         final Session session = Wiki.session().find( eng, request );
         return new PermissionFilter( eng ).canAccessQuietly( session, pageName, action );
+    }
+
+    /**
+     * True when a private cluster hides {@code pageName} from the caller. Nothing is sent: the caller must give the very
+     * answer (status, body and headers) it gives for a page that does not exist, because a 403 would confirm the name to
+     * anyone who guesses it. The refused read is audited as {@link #checkPagePermission} audits one. A page closed only by
+     * its own {@code [{ALLOW ...}]} rule is not hidden: {@link #checkPagePermission} answers 403 for it.
+     */
+    protected boolean isHiddenAsMissing( final HttpServletRequest request, final String pageName ) {
+        final Engine eng = getEngine();
+        final Session session = Wiki.session().find( eng, request );
+        if ( !getSubsystems().auth().authorization().isHiddenByPrivateCluster( session, pageName ) ) {
+            return false;
+        }
+        return !new PermissionFilter( eng ).canAccess( session, pageName, "view" );   // the call that audits the refusal
     }
 
     /**

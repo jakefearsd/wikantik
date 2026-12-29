@@ -95,6 +95,12 @@ final class PrivateClusterAccess {
         return !holdsViewerGroup( owner, session, current );
     }
 
+    /** True when any private cluster is configured; while false, no page needs to be looked up to ask {@link #hides}. */
+    boolean configured() {
+        final PrivateClusterGate current = gate();
+        return current != null && current.enabled();
+    }
+
     /** True when the page text declares membership of a private cluster. */
     boolean isPrivateText( final String pageText ) {
         final PrivateClusterGate current = gate();

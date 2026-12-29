@@ -104,6 +104,8 @@ public class PrivateClusterSurfaceIT {
     private static final String HUB = "ItPrivateHub";
     private static final String RUNBOOK = "ItPrivateRunbook";
     private static final String PUBLIC = "ItPublicPage";
+    /** Never created: what every read endpoint answers for it is what it must answer for the private runbook. */
+    private static final String NO_SUCH_PAGE = "ItNoSuchPageAtAll";
     private static final String CONTROL_HUB = "ItControlHub";
     private static final String TRANSCLUDER = "ItPublicTransclude";
     /** A PUBLIC hub, and its public member, of a cluster the private runbook also joins (third entry of its list). */
@@ -361,6 +363,20 @@ public class PrivateClusterSurfaceIT {
         assertNoPrivateText( surface, r );
     }
 
+    /**
+     * The private runbook must be answered exactly as a page that does not exist ({@code @} in the path is the page
+     * name): a different status, body or caching header would confirm the name to anyone who guesses it.
+     */
+    private static void assertLooksMissing( final String surface, final Http who, final String path ) throws Exception {
+        final HttpResponse< String > missing = who.get( path.replace( "@", NO_SUCH_PAGE ), "application/json" );
+        final HttpResponse< String > hidden = who.get( path.replace( "@", RUNBOOK ), "application/json" );
+        assertEquals( missing.statusCode(), hidden.statusCode(), surface + ": " + hidden.body() );
+        assertEquals( missing.body().replace( NO_SUCH_PAGE, "@" ), hidden.body().replace( RUNBOOK, "@" ), surface );
+        for ( final String header : List.of( "Cache-Control", "Content-Type", "ETag", "Last-Modified", "Vary" ) ) {
+            assertEquals( missing.headers().allValues( header ), hidden.headers().allValues( header ), surface + " " + header );
+        }
+    }
+
     private interface Probe {
         HttpResponse< String > call() throws Exception;
     }
@@ -406,9 +422,17 @@ public class PrivateClusterSurfaceIT {
         assertDenied( label + " /api/pages/{name}", who.get( "/api/pages/" + RUNBOOK, "application/json" ) );
         assertDenied( label + " ?render=true", who.get( "/api/pages/" + RUNBOOK + "?render=true", "application/json" ) );
         assertDenied( label + " ?version=1", who.get( "/api/pages/" + RUNBOOK + "?version=1", "application/json" ) );
-        for ( final String sub : List.of( "preview", "embed", "similar", "blocks" ) ) {
-            assertDenied( label + " /api/pages/{name}/" + sub, who.get( "/api/pages/" + RUNBOOK + "/" + sub, "application/json" ) );
+        for ( final String path : List.of( "/api/pages/@", "/api/pages/@?render=true", "/api/pages/@?version=1",
+                "/api/pages/@/preview", "/api/pages/@/embed", "/api/pages/@/similar", "/api/pages/@/blocks",
+                "/api/history/@", "/api/diff/@?from=1&to=1", "/api/outbound-links/@", "/api/attachments/@",
+                "/api/attachments/@/" + ATTACHMENT, "/api/comment-threads?page=@" ) ) {
+            assertLooksMissing( label + " " + path, who, path );
         }
+        // Resolved loosely (another case, once the title index has it): missing still, and the found name is not given.
+        final HttpResponse< String > loose = who.get( "/api/pages/" + RUNBOOK.toLowerCase( java.util.Locale.ROOT )
+                + "/embed", "application/json" );
+        assertEquals( 200, loose.statusCode(), label + " embed by another spelling: " + loose.body() );
+        assertNoPrivateTextOrName( label + " embed by another spelling", loose );
         assertDenied( label + " for-agent", who.get( "/api/pages/for-agent/" + runbookCanonicalId, "application/json" ) );
         assertDenied( label + " by-id", who.get( "/api/pages/by-id/" + runbookCanonicalId, "application/json" ) );
         assertNoPrivateTextOrName( label + " similar pages of the public page",
@@ -431,10 +455,13 @@ public class PrivateClusterSurfaceIT {
         assertNoPrivateTextOrName( label + " /api/changes", who.get( "/api/changes?since=2000-01-01T00:00:00Z", "application/json" ) );
 
         // --- links, structure, graph
-        assertDenied( label + " backlinks of the private page", who.get( "/api/backlinks/" + RUNBOOK, "application/json" ) );
+        // As for a missing page: 200 with the public pages that link to the name, whose own text shows the link.
+        final HttpResponse< String > backlinks = who.get( "/api/backlinks/" + RUNBOOK, "application/json" );
+        assertEquals( 200, backlinks.statusCode(), label + " backlinks of the private page: " + backlinks.body() );
+        assertFalse( backlinks.body().contains( "\"" + HUB + "\"" ),
+                label + " backlinks name the private hub, which links to the runbook: " + backlinks.body() );
         assertNoPrivateTextOrName( label + " backlinks of the public page (the runbook links to it)",
                 who.get( "/api/backlinks/" + PUBLIC, "application/json" ) );
-        assertDenied( label + " outbound links of the private page", who.get( "/api/outbound-links/" + RUNBOOK, "application/json" ) );
         assertNoPrivateTextOrName( label + " outbound links of the public page (it links to the runbook)",
                 who.get( "/api/outbound-links/" + PUBLIC, "application/json" ) );
         assertNoPrivateTextOrName( label + " /api/structure/sitemap", who.get( "/api/structure/sitemap", "application/json" ) );

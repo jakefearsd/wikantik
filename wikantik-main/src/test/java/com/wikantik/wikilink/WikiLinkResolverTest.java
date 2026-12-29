@@ -54,6 +54,14 @@ class WikiLinkResolverTest {
         assertFalse( new WikiLinkResolver( n -> null, () -> { throw new IllegalStateException( "boom" ); } ).indexReady() );
     }
 
+    /** For a caller who must not learn that a page exists: the very resolution a target without a page gets. */
+    @Test
+    void theResolverFindingNothingAnswersAsForAMissingPage() {
+        for ( final String target : new String[] { "Alpha", " some page ", "", null } ) {
+            assertEquals( resolver( Set.of(), lookup() ).resolve( target ), WikiLinkResolver.findingNothing().resolve( target ) );
+        }
+    }
+
     @Test
     void exactNameWins() {
         assertEquals( new WikiLinkResolver.Resolution( "Alpha", true ),

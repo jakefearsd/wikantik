@@ -836,7 +836,7 @@
         },
         {
           "status": 404,
-          "when": "page not found"
+          "when": "page not found, or a private cluster hides it from the caller"
         },
         {
           "status": 500,
@@ -891,7 +891,7 @@
         },
         {
           "status": 404,
-          "when": "attachment not found (message: Attachment not found: Page/file), or page not found"
+          "when": "attachment not found (message: Attachment not found: Page/file), page not found, or a private cluster hides the page from the caller"
         },
         {
           "status": 500,
@@ -1319,7 +1319,7 @@
         },
         {
           "status": 404,
-          "when": "page not found or not indexed"
+          "when": "page not found or not indexed, or a private cluster hides it from the caller"
         }
       ],
       "example": {

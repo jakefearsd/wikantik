@@ -72,6 +72,11 @@ public final class WikiLinkResolver {
         return new WikiLinkResolver( engine::getFinalPageName, () -> titleLookup( engine ) );
     }
 
+    /** A resolver that finds no page: every target gets the resolution a missing one gets, whatever pages exist. */
+    public static WikiLinkResolver findingNothing() {
+        return new WikiLinkResolver( name -> null, Optional::empty );
+    }
+
     private static Optional< PageTitleLookup > titleLookup( final Engine engine ) {
         try {
             final StructuralIndexService svc = PageGraphSubsystemBridge.fromLegacyEngine( engine ).structuralIndexService();

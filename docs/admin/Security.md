@@ -208,7 +208,8 @@ Principals after the permission are comma-separated. Pages shipped in
 When a page carries an ACL, a user needs both the matching role or group grant and an
 ACL entry that names one of their principals. REST endpoints under `/api/*` enforce
 ACLs through `RestServletBase.checkPagePermission()`, and `/wiki/{slug}?format=md|json`
-hides restricted pages with a 404.
+hides restricted pages with a 404. For a page a private cluster hides, the reading endpoints answer as for a page that
+does not exist ([WikantikOperations.md](WikantikOperations.md), section 1.12).
 
 The directives name people by login, so their text is visible only to those who may change
 the page. The page API (`GET /api/pages/{name}`, old versions included), `?format=md|json`,

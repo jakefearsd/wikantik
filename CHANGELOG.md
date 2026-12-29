@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Security: the REST endpoints that read a page by name (`/api/pages`, history, diff, links, attachments, comment threads) answer for a page of a private cluster exactly as for a page that does not exist. They answered 403, which confirmed the name to anyone who guessed it. A page closed by its own `[{ALLOW ...}]` rule keeps the 403, and so do writes.
+
 ## [2.11.4] - 2026-12-28
 
 - Added: API-key scope `mcp_agent` for coding agents (migration V108). It reads what `mcp_read` reads plus the pages of private clusters, on the knowledge MCP and, as a bearer token, on `/api/briefing`. It can edit nothing, and a page with its own `[{ALLOW ...}]` rule stays hidden from it. Only administrators can issue one.

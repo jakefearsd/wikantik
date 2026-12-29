@@ -260,7 +260,7 @@
       "errors": [
         {
           "status": 403,
-          "when": "the caller lacks view permission on the page (anonymous callers get 403 too, not 401)"
+          "when": "the page's own access rules keep the caller out (anonymous callers get 403 too, not 401)"
         },
         {
           "status": 400,
@@ -268,7 +268,7 @@
         },
         {
           "status": 404,
-          "when": "the page (or the requested version) does not exist"
+          "when": "the page (or the requested version) does not exist, or a private cluster hides it from the caller"
         }
       ],
       "example": {
@@ -321,7 +321,7 @@
       "pattern": "/api/pages/*",
       "summary": "Lists pages whose chunk-embedding centroid is closest to this page's.",
       "auth": "anonymous",
-      "authNote": "Requires view permission on the page; suggested pages are limited to ones the caller may view.",
+      "authNote": "Requires view permission on the page; suggested pages are limited to ones the caller may view. A page a private cluster hides from the caller answers 200 with an empty list, as a missing one does.",
       "rateTier": "standard",
       "params": [
         {
@@ -358,7 +358,7 @@
       "errors": [
         {
           "status": 403,
-          "when": "the caller lacks view permission on the page (anonymous callers get 403 too, not 401)"
+          "when": "the page's own access rules keep the caller out (anonymous callers get 403 too, not 401)"
         }
       ],
       "example": {
@@ -468,7 +468,7 @@
       "pattern": "/api/pages/*",
       "summary": "Returns the rendered HTML body of a page for transclusion (![[Name]]), optionally one section.",
       "auth": "anonymous",
-      "authNote": "Requires view permission only when the name resolves to an existing page; an unresolvable name answers 200 with missing=true.",
+      "authNote": "Requires view permission only when the name resolves to an existing page; an unresolvable name answers 200 with missing=true. A page a private cluster hides from the caller answers the same.",
       "rateTier": "standard",
       "params": [
         {
@@ -509,7 +509,7 @@
       "errors": [
         {
           "status": 403,
-          "when": "the caller lacks view permission on the page (anonymous callers get 403 too, not 401)"
+          "when": "the page's own access rules keep the caller out (anonymous callers get 403 too, not 401)"
         }
       ],
       "example": {
@@ -1371,7 +1371,7 @@
       "errors": [
         {
           "status": 403,
-          "when": "the caller lacks view permission on the page (anonymous callers get 403 too, not 401)"
+          "when": "the page's own access rules keep the caller out (anonymous callers get 403 too, not 401)"
         },
         {
           "status": 400,
@@ -1379,7 +1379,7 @@
         },
         {
           "status": 404,
-          "when": "no page has that canonical_id"
+          "when": "no page has that canonical_id, or a private cluster hides the page from the caller"
         },
         {
           "status": 503,
@@ -1520,11 +1520,11 @@
         },
         {
           "status": 404,
-          "when": "the page does not exist"
+          "when": "the page does not exist, or a private cluster hides it from the caller"
         },
         {
           "status": 403,
-          "when": "the caller lacks view permission on the page (anonymous callers get 403 too, not 401)"
+          "when": "the page's own access rules keep the caller out (anonymous callers get 403 too, not 401)"
         }
       ],
       "example": {
@@ -1629,11 +1629,11 @@
         },
         {
           "status": 403,
-          "when": "the caller lacks view permission on the page (anonymous callers get 403 too, not 401)"
+          "when": "the page's own access rules keep the caller out (anonymous callers get 403 too, not 401)"
         },
         {
           "status": 404,
-          "when": "the page does not exist"
+          "when": "the page does not exist, or a private cluster hides it from the caller"
         },
         {
           "status": 500,
@@ -1665,7 +1665,7 @@
       "pattern": "/api/backlinks/*",
       "summary": "Lists the pages that link to a page.",
       "auth": "anonymous",
-      "authNote": "Requires view permission on the named page; the list is trimmed to pages the caller may view. A name that matches no page answers 200 with an empty list, not 404. The page may instead be given as the query parameter page.",
+      "authNote": "Requires view permission on the named page; the list is trimmed to pages the caller may view. A name that matches no page answers 200 with an empty list, not 404. The page may instead be given as the query parameter page. A page a private cluster hides from the caller is answered as one that does not exist.",
       "rateTier": "standard",
       "params": [
         {
@@ -1705,7 +1705,7 @@
         },
         {
           "status": 403,
-          "when": "the caller lacks view permission on the page (anonymous callers get 403 too, not 401)"
+          "when": "the page's own access rules keep the caller out (anonymous callers get 403 too, not 401)"
         }
       ],
       "example": {
@@ -1728,7 +1728,7 @@
       "pattern": "/api/outbound-links/*",
       "summary": "Lists the pages a page links to.",
       "auth": "anonymous",
-      "authNote": "Requires view permission on the named page; the list is trimmed to pages the caller may view. A name that matches no page answers 200 with an empty list, not 404. The page may instead be given as the query parameter page.",
+      "authNote": "Requires view permission on the named page; the list is trimmed to pages the caller may view. A name that matches no page answers 200 with an empty list, not 404. The page may instead be given as the query parameter page. A page a private cluster hides from the caller is answered as one that does not exist.",
       "rateTier": "standard",
       "params": [
         {
@@ -1768,7 +1768,7 @@
         },
         {
           "status": 403,
-          "when": "the caller lacks view permission on the page (anonymous callers get 403 too, not 401)"
+          "when": "the page's own access rules keep the caller out (anonymous callers get 403 too, not 401)"
         }
       ],
       "example": {

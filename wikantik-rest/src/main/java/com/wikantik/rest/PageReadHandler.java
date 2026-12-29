@@ -68,8 +68,6 @@ final class PageReadHandler {
      */
     void handleGet( final HttpServletRequest request, final HttpServletResponse response, final String pageName )
             throws IOException {
-        if ( !servlet.checkPagePermission( request, response, pageName, "view" ) ) return;
-
         LOG.debug( "GET page: {}", pageName );
 
         final Engine engine = servlet.getEngine();
@@ -85,7 +83,7 @@ final class PageReadHandler {
         // arrived through this endpoint's own getPage.
         final boolean render = "true".equalsIgnoreCase( request.getParameter( "render" ) );
 
-        final Loaded loaded = load( request, response, pageName, render );
+        final Loaded loaded = loadForCaller( request, response, pageName, render );
         if ( loaded == null ) return;
         final Page page = loaded.page();
         final String rawText = loaded.rawText();
@@ -164,16 +162,31 @@ final class PageReadHandler {
     /** A page as read: its handle and its raw stored text. */
     private record Loaded( Page page, String rawText ) { }
 
-    /** The requested (or latest) version of the page, or {@code null} after answering 400 or 404. */
+    /** {@link #load} for a caller who may view the page, or {@code null} after answering 400, 403 or 404. */
+    private Loaded loadForCaller( final HttpServletRequest request, final HttpServletResponse response, final String pageName,
+                                  final boolean render ) throws IOException {
+        final boolean hidden = servlet.isHiddenAsMissing( request, pageName );
+        if ( !hidden && !servlet.checkPagePermission( request, response, pageName, "view" ) ) {
+            return null;
+        }
+        return load( request, response, pageName, render, hidden );
+    }
+
+    /**
+     * The requested (or latest) version of the page, or {@code null} after answering 400 or 404. A {@code hidden} page is
+     * looked up as if it did not exist, so its answer cannot differ from a missing page's.
+     */
     private Loaded load( final HttpServletRequest request, final HttpServletResponse response, final String pageName,
-                         final boolean render ) throws IOException {
+                         final boolean render, final boolean hidden ) throws IOException {
         final PageManager pm = servlet.getSubsystems().page().pages();
         final String versionParam = request.getParameter( "version" );
         if ( versionParam == null || versionParam.isEmpty() ) {
-            final Page page = render ? pm.getPage( pageName )
+            final Page page = hidden ? null : render ? pm.getPage( pageName )
                                      : pm.getPageWithoutMetadata( pageName, PageProvider.LATEST_VERSION );
             if ( page == null ) {
-                ReaderEvents.pageNotFound( pageName, request.getRequestURI(), request.getHeader( "Referer" ) );
+                if ( !hidden ) {   // a refused read is audited as one; it is not a broken link to report
+                    ReaderEvents.pageNotFound( pageName, request.getRequestURI(), request.getHeader( "Referer" ) );
+                }
                 servlet.sendNotFound( response, "Page not found: " + pageName );
                 return null;
             }
@@ -188,7 +201,7 @@ final class PageReadHandler {
             servlet.sendError( response, HttpServletResponse.SC_BAD_REQUEST, "Invalid version number: " + versionParam );
             return null;
         }
-        final Page page = render ? pm.getPage( pageName, version )
+        final Page page = hidden ? null : render ? pm.getPage( pageName, version )
                                  : pm.getPageWithoutMetadata( pageName, version );
         final String rawText = page == null ? null : pm.getPureText( pageName, version );
         if ( rawText == null ) {
@@ -325,9 +338,10 @@ final class PageReadHandler {
     void handleSimilarPages( final HttpServletRequest request,
                                         final HttpServletResponse response,
                                         final String pageName ) throws IOException {
-        if ( !servlet.checkPagePermission( request, response, pageName, "view" ) ) return;
+        final boolean hidden = servlet.isHiddenAsMissing( request, pageName );
+        if ( !hidden && !servlet.checkPagePermission( request, response, pageName, "view" ) ) return;
         final PageEmbeddingSimilarity similarity = servlet.getSubsystems().search().pageSimilarity();
-        if ( similarity == null ) {
+        if ( hidden || similarity == null ) {   // a missing page has no similar ones either
             servlet.sendJson( response, Map.of( "similar", List.of() ) );
             return;
         }

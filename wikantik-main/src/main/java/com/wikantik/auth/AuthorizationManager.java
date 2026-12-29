@@ -151,6 +151,20 @@ public interface AuthorizationManager extends Initializable {
     }
 
     /**
+     * Whether the private-cluster rule keeps {@code session} from viewing the stored page {@code pageName}. An endpoint
+     * asks this to answer for such a page as it does for a missing one, so that guessing names does not tell which
+     * private pages exist. Silent, and false for a page that does not exist or that only its own access rules close.
+     * The default (an implementation without the rule) answers false.
+     *
+     * @param session  the session asking; null is never let in to a private page
+     * @param pageName the exact page name
+     * @return true when the page exists, is private, and the session is not let in
+     */
+    default boolean isHiddenByPrivateCluster( final Session session, final String pageName ) {
+        return false;
+    }
+
+    /**
      * Returns the subset of {@code pageNames} the session may {@code view}.
      * Silent — evaluates via {@link #isPermitted} semantics, never fires audit
      * events (bulk visibility filtering is speculative, not enforcement).

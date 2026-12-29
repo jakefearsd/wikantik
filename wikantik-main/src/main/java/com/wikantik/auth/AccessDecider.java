@@ -238,14 +238,27 @@ final class AccessDecider {
         if( !owner.isPrivateClusterText( pageText ) ) {
             return false;
         }
-        if( session == null ) {
-            return true;
-        }
-        if( bootstrap.matches( session )
-                || owner.checkStaticPermission( session, new AllPermission( managers.engine().getApplicationName() ) ) ) {
+        return !isAdministrator( owner, session )
+                && ( session == null || !privateClusters.holdsViewerGroup( owner, session, privateClusters.gate() ) );
+    }
+
+    /**
+     * True when the stored page {@code pageName} is in a private cluster this session is not let in to view: the
+     * {@code private-cluster} denial of {@link #decide}, asked on its own. The administrator check comes last because
+     * almost every page asked about is public.
+     */
+    boolean isHiddenByPrivateCluster( final AuthorizationManager owner, final Session session, final String pageName ) {
+        if( !privateClusters.configured() ) {
             return false;
         }
-        return !privateClusters.holdsViewerGroup( owner, session, privateClusters.gate() );
+        final Page page = managers.pageManager().getPageWithoutMetadata( pageName, PageProvider.LATEST_VERSION );
+        return privateClusters.hides( owner, session, page, true ) && !isAdministrator( owner, session );
+    }
+
+    /** True for the bootstrap administrator and for a session holding {@code AllPermission}. */
+    private boolean isAdministrator( final AuthorizationManager owner, final Session session ) {
+        return session != null && ( bootstrap.matches( session )
+                || owner.checkStaticPermission( session, new AllPermission( managers.engine().getApplicationName() ) ) );
     }
 
     /** Builds the {reason, authStatus, roles} attribute map attached to a denied event. */

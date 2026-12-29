@@ -121,14 +121,16 @@ final class PagePreviewHandler {
     private static final String EMBED_HOST_PAGE = "<embed>";
 
     /**
-     * Embed body for {@code ![[name]]}: {@code 403} only when the caller cannot view the resolved page; an
-     * unresolvable target answers {@code 200 missing:true}. The title is the client's to render (html is body only).
+     * Embed body for {@code ![[name]]}: {@code 403} only when the resolved page's own access rules keep the caller out;
+     * an unresolvable target, and a page a private cluster hides, answer {@code 200 missing:true}.
+     * The title is the client's to render (html is body only).
      */
     void handleEmbed( final HttpServletRequest request, final HttpServletResponse response,
                       final String name ) throws IOException {
         final Engine engine = servlet.getEngine();
         final WikiLinkResolver.Resolution resolved = WikiLinkResolver.forEngine( engine ).resolve( name );
-        if ( resolved.exists() && !servlet.checkPagePermission( request, response, resolved.pageName(), "view" ) ) {
+        final boolean hidden = resolved.exists() && servlet.isHiddenAsMissing( request, resolved.pageName() );
+        if ( resolved.exists() && !hidden && !servlet.checkPagePermission( request, response, resolved.pageName(), "view" ) ) {
             return;
         }
         // The endpoint has no host page: use a placeholder whose name cannot be a real page, so the renderer's
@@ -136,7 +138,8 @@ final class PagePreviewHandler {
         final Page page = Wiki.contents().page( engine, EMBED_HOST_PAGE );
         final Context context = Wiki.context().create( engine, request, page );
         final String section = request.getParameter( "section" );
-        final WikiEmbedRenderer.EmbedResult r = WikiEmbedRenderer.forEngine( engine ).render( context, name, section );
+        final WikiEmbedRenderer renderer = hidden ? rendererOfNothing() : WikiEmbedRenderer.forEngine( engine );
+        final WikiEmbedRenderer.EmbedResult r = renderer.render( context, name, section );
         final Map< String, Object > out = new LinkedHashMap<>();
         // The body left the rendering manager outside textToHTML, so its server-fence placeholders are resolved here.
         final String body = postTranslate( context, name, r.bodyHtml() == null ? "" : r.bodyHtml() );
@@ -147,6 +150,12 @@ final class PagePreviewHandler {
         // Viewer-dependent and stale after a save: never reusable from the HTTP cache.
         response.setHeader( "Cache-Control", "private, no-cache" );
         servlet.sendJson( response, out );
+    }
+
+    /** Renders any target as one that matches no page, from the target's text alone: it has no page to read or show. */
+    private WikiEmbedRenderer rendererOfNothing() {
+        return new WikiEmbedRenderer( WikiLinkResolver.findingNothing(), servlet.getSubsystems().page().pages(),
+                ( context, page ) -> false, ( context, markdown ) -> "", WikiEmbedRenderer.DEFAULT_MAX_CHARS );
     }
 
     /**

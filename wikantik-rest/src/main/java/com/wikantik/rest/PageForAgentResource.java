@@ -95,7 +95,7 @@ public class PageForAgentResource extends RestServletBase {
         // pages this caller may view; the page itself is checked below.
         final Optional< ForAgentProjection > maybe =
                 svc.project( canonicalId, slug -> hasPagePermission( req, slug, "view" ) );
-        if ( maybe.isEmpty() ) {
+        if ( maybe.isEmpty() || isHiddenAsMissing( req, maybe.get().slug() ) ) {
             resp.setStatus( 404 );
             resp.setContentType( "application/json; charset=UTF-8" );
             resp.getWriter().write( RestJson.errorBody( "no page for canonical_id " + canonicalId ) );

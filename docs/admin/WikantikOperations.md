@@ -461,6 +461,10 @@ wikantik.access.privateClusters.viewers =
   `DefaultAuthorizationManager` (gate class `com.wikantik.auth.PrivateClusterGate`), so it applies on every surface.
 - A page's own `[{ALLOW ...}]` rules can only narrow access further. They cannot re-open a private page.
 - Public pages that link to a private page keep the link. Readers outside the viewer set get a 404 on it.
+- The REST endpoints that read a page by name (`/api/pages`, `/api/history`, `/api/diff`, `/api/backlinks`,
+  `/api/outbound-links`, `/api/attachments`, `/api/comment-threads`) answer for a private page exactly as for one that
+  does not exist, so guessing names does not tell which are real. The refused read is still in the audit log. Writes
+  (`PUT`, `PATCH`, `DELETE`, rename, upload, comment) still answer 403.
 
 **After changing either setting:** restart the wiki (the lists are read at startup), then rebuild the ontology so pages
 that became private leave the public SPARQL/export store:

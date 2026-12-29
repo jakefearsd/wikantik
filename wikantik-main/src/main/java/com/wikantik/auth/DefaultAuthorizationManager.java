@@ -166,6 +166,12 @@ public class DefaultAuthorizationManager implements AuthorizationManager {
 
     /** {@inheritDoc} */
     @Override
+    public boolean isHiddenByPrivateCluster( final Session session, final String pageName ) {
+        return decider.isHiddenByPrivateCluster( this, session, pageName );
+    }
+
+    /** {@inheritDoc} */
+    @Override
     public Authorizer getAuthorizer() throws WikiSecurityException {
         if ( authorizer != null ) {
             return authorizer;

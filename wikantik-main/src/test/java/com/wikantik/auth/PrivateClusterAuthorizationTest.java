@@ -162,6 +162,29 @@ class PrivateClusterAuthorizationTest {
         assertTrue( auth.checkPermission( viewer, edit( PRIVATE ) ) );
     }
 
+    /** What an endpoint asks to answer for a private page as for a missing one: exactly the private-cluster denial, silently. */
+    @Test
+    void aPrivatePageIsHiddenOnlyFromThoseTheClusterKeepsOut() throws Exception {
+        engine.saveText( PRIVATE, PRIVATE_FM + "LAN addresses.\n" );
+        final List< WikiSecurityEvent > events = captureEvents();
+
+        assertTrue( auth.isHiddenByPrivateCluster( anonymous, PRIVATE ) );
+        assertTrue( auth.isHiddenByPrivateCluster( outsider, PRIVATE ) );
+        assertTrue( auth.isHiddenByPrivateCluster( null, PRIVATE ), "no session is let in to nothing" );
+        assertFalse( auth.isHiddenByPrivateCluster( viewer, PRIVATE ) );
+        assertFalse( auth.isHiddenByPrivateCluster( admin, PRIVATE ) );
+        assertFalse( auth.isHiddenByPrivateCluster( anonymous, PUBLIC ) );
+        assertFalse( auth.isHiddenByPrivateCluster( anonymous, "PrivateClusterNoSuchPage" ) );
+        assertTrue( events.isEmpty(), "asking is not an access attempt: " + events );
+    }
+
+    @Test
+    void aPageClosedOnlyByItsOwnRuleIsNotHidden() throws Exception {
+        engine.saveText( PUBLIC, "---\ncluster: wikantik-development\n---\n[{ALLOW view Admin}]\nRestricted.\n" );
+        assertFalse( auth.isPermitted( anonymous, view( PUBLIC ) ), "control: the rule refuses the reader" );
+        assertFalse( auth.isHiddenByPrivateCluster( anonymous, PUBLIC ) );
+    }
+
     @Test
     void anAdministratorCanViewAndEdit() throws Exception {
         engine.saveText( PRIVATE, PRIVATE_FM + "LAN addresses.\n" );

@@ -80,7 +80,7 @@ public class HistoryResource extends RestServletBase {
 
         // Check if the page exists
         final Page page = pm.getPage( pageName );
-        if ( page == null ) {
+        if ( page == null || isHiddenAsMissing( request, pageName ) ) {
             sendNotFound( response, "Page not found: " + pageName );
             return;
         }

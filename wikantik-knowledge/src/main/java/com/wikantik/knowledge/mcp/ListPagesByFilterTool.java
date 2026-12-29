@@ -71,6 +71,9 @@ public class ListPagesByFilterTool extends AbstractMcpTool {
         props.put( "limit",          Map.of( "type", "integer",
                 "description", "Maximum number of pages (default 100, max 1000).",
                 "examples", List.of( 50 ) ) );
+        props.put( "cursor",         Map.of( "type", "string",
+                "description", "nextCursor of the previous answer: continue the list after it.",
+                "examples", List.of( "01H8G3Z1K6Q5W7P9X2V4R0T8MN" ) ) );
 
         final Map< String, Object > outputSchema = new LinkedHashMap<>();
         outputSchema.put( "type", "object" );
@@ -92,7 +95,8 @@ public class ListPagesByFilterTool extends AbstractMcpTool {
                 .description( "List wiki pages matching a structural filter (type, cluster, tags, freshness). " +
                         "The tags filter also matches inline #tags; descriptors carry them in inlineTags. " +
                         "type must be one of hub, article, reference, runbook, design; any other value is refused. " +
-                        "Returns {pages: [PageDescriptor], count}. Prefer this over free-text retrieval for " +
+                        "Returns {pages: [PageDescriptor], count}; count is the number returned, and truncated: true with a " +
+                        "nextCursor means that more pages match (pass it as cursor, or raise limit). Prefer this over free-text retrieval for " +
                         "structural queries — it reads the canonical page index directly and does not depend " +
                         "on the retrieval pipeline." )
                 .inputSchema( new McpSchema.JsonSchema( "object", props, List.of(), null, null, null ) )
@@ -122,16 +126,32 @@ public class ListPagesByFilterTool extends AbstractMcpTool {
                 Optional.ofNullable( (String) arguments.get( "updated_since" ) ).map( Instant::parse ),
                 arguments.get( "limit" ) instanceof Number n ? n.intValue() : 100,
                 Optional.ofNullable( (String) arguments.get( "cursor" ) ) );
-        // View gate: only pages this caller may view are returned (see PageViewGate).
-        // The limit counts pages the caller may see, so hidden pages must not use up its slots: walk the index in
-        // canonical-id order, past hidden pages, until `limit` visible ones are collected or the index is exhausted.
-        final List< PageDescriptor > filtered = new ArrayList<>();
+        final List< PageDescriptor > visible = visiblePages( filter );
+        final boolean truncated = visible.size() > filter.limit();
+        final List< PageDescriptor > shown = truncated ? visible.subList( 0, filter.limit() ) : visible;
+        final Map< String, Object > out = new LinkedHashMap<>();
+        out.put( "pages", shown );
+        out.put( "count", shown.size() );
+        if ( truncated ) {
+            out.put( "truncated", true );
+            out.put( "nextCursor", shown.get( shown.size() - 1 ).canonicalId() );
+        }
+        return McpToolUtils.jsonResult( KnowledgeMcpUtils.GSON, out );
+    }
+
+    /**
+     * The matching pages this caller may view (see PageViewGate), up to one more than the limit: the extra one says that
+     * the list was cut. The limit counts visible pages, so hidden ones must not use up its slots: the walk goes past them
+     * in canonical-id order until it has enough or the index is exhausted.
+     */
+    private List< PageDescriptor > visiblePages( final StructuralFilter filter ) {
+        final List< PageDescriptor > visible = new ArrayList<>();
         StructuralFilter next = filter;
-        while ( filtered.size() < filter.limit() ) {
+        while ( visible.size() <= filter.limit() ) {
             final List< PageDescriptor > batch = service.listPagesByFilter( next );
             for ( final PageDescriptor d : batch ) {
-                if ( filtered.size() < filter.limit() && viewGate.canView( d.slug() ) ) {
-                    filtered.add( d );
+                if ( visible.size() <= filter.limit() && viewGate.canView( d.slug() ) ) {
+                    visible.add( d );
                 }
             }
             if ( batch.size() < next.limit() ) {
@@ -144,8 +164,7 @@ public class ListPagesByFilterTool extends AbstractMcpTool {
             next = new StructuralFilter( filter.type(), filter.cluster(), filter.tags(), filter.updatedSince(),
                     filter.limit(), Optional.of( last ) );
         }
-        return McpToolUtils.jsonResult( KnowledgeMcpUtils.GSON,
-                Map.of( "pages", filtered, "count", filtered.size() ) );
+        return visible;
     }
 
     private static List< String > coerceStringList( final Object o ) {

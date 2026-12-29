@@ -120,10 +120,15 @@ class PrivateClusterDenseIT {
 
         // The knowledge MCP's retrieval tools.
         final McpSession mcp = new McpSession( "knowledge-mcp" );
-        // maxPages: hidden pages are dropped after the cut, and the two hidden twins use up places of the default five.
         final String retrieved = mcp.call( "retrieve_context", Map.of( "query", QUERY, "maxPages", 20 ) );
         assertTrue( retrieved.contains( PUBLIC_PAGE ), "positive control: the public twin is retrieved over MCP: " + retrieved );
         assertHidden( "mcp retrieve_context", retrieved );
+        // The hidden twins, ranked beside the public one, must not use up the places of visible pages.
+        final List< String > ranking = retrievedNames( retrieved );
+        for ( int max = 1; max <= Math.min( 8, ranking.size() ); max++ ) {
+            assertEquals( ranking.subList( 0, max ),
+                    retrievedNames( mcp.call( "retrieve_context", Map.of( "query", QUERY, "maxPages", max ) ) ), "maxPages " + max );
+        }
         assertHidden( "mcp retrieve_context (marker)", mcp.call( "retrieve_context", Map.of( "query", MARKER, "maxPages", 20 ) ) );
         // includeWeak and maxSections: the coverage gate would otherwise withhold or cut sections, and the
         // positive control would test the gate instead of the ACL.
@@ -133,6 +138,14 @@ class PrivateClusterDenseIT {
         assertHidden( "mcp get_briefing", mcp.call( "get_briefing", Map.of( "clusters", List.of( "it-private" ),
                 "pins", List.of( PRIVATE_PAGE ), "prompt", QUERY ) ) );
         assertHidden( "mcp get_page", mcp.call( "get_page", Map.of( "slug", PRIVATE_PAGE ) ) );
+
+        // A cut page list says so, and its cursor leads to the next page.
+        final JsonObject cut = JsonParser.parseString( mcp.call( "list_pages_by_filter", Map.of( "limit", 1 ) ) ).getAsJsonObject();
+        assertTrue( cut.get( "truncated" ).getAsBoolean(), cut.toString() );
+        final JsonObject next = JsonParser.parseString( mcp.call( "list_pages_by_filter",
+                Map.of( "limit", 1, "cursor", cut.get( "nextCursor" ).getAsString() ) ) ).getAsJsonObject();
+        assertFalse( next.getAsJsonArray( "pages" ).isEmpty() || next.getAsJsonArray( "pages" ).equals( cut.getAsJsonArray( "pages" ) ),
+                next.toString() );
     }
 
     /** The same wiki through three keys and none: only a key covering {@code mcp_agent} opens the private cluster. */
@@ -278,6 +291,32 @@ class PrivateClusterDenseIT {
         assertTrue( section.contains( "citric acid" ) && !section.contains( "hinge" ), section );
     }
 
+    /** A page's exact name brings that page first, also past pages that only repeat the name; a private one stays hidden. */
+    @Test
+    void aPageNameFindsThatPageFirstAndNoPrivateOne() throws Exception {
+        put( "DenseTeapotCare", "---\nsummary: looking after stoneware\n---\nRinse with warm water and dry it upside down.\n" );
+        put( "DenseTeapotNotes", "---\nsummary: DenseTeapotCare and DenseTeapotCellar\n---\n# DenseTeapotCare\n\n"
+                + "DenseTeapotCare again, see DenseTeapotCare and DenseTeapotCellar. ".repeat( 20 ) + "\n" );
+        put( "DenseTeapotCellar", "---\ncluster: it-private\nsummary: private stoneware\n---\nThe good one is behind the coal.\n" );
+        final McpSession agent = new McpSession( "knowledge-mcp", mintKey( "mcp_agent" ) );
+        final McpSession anyone = new McpSession( "knowledge-mcp" );
+
+        await( "the named page never came first", () -> firstPage( anyone, "DenseTeapotCare" ), "DenseTeapotCare"::equals );
+        await( "the private page never came first for the agent key", () -> firstPage( agent, "DenseTeapotCellar" ),
+                "DenseTeapotCellar"::equals );
+        final String raw = anyone.call( "assemble_bundle", Map.of( "query", "DenseTeapotCellar" ) );
+        assertFalse( raw.contains( "behind the coal" ) || raw.contains( "\"slug\":\"DenseTeapotCellar\"" ), "a private page leaked: " + raw );
+        // The answer for a hidden page is the answer for a name nobody uses, but for the pages that mention it.
+        assertFalse( raw.contains( "it-private" ), raw );
+    }
+
+    /** The slug of the first page of the bundle for {@code query}, or an empty text when there is none. */
+    private static String firstPage( final McpSession mcp, final String query ) throws Exception {
+        final JsonArray pages = JsonParser.parseString( mcp.call( "assemble_bundle", Map.of( "query", query ) ) )
+                .getAsJsonObject().getAsJsonArray( "pages" );
+        return pages.isEmpty() ? "" : pages.get( 0 ).getAsJsonObject().get( "slug" ).getAsString();
+    }
+
     /** A procedure stored in several chunks is served from its explanation to its last step; a longer one says it is cut. */
     @Test
     void aSectionComesWholeAndOneThatIsTooLongSaysSo() throws Exception {
@@ -304,6 +343,12 @@ class PrivateClusterDenseIT {
         assertTrue( section( mcp.call( "assemble_bundle", Map.of( "query", "ZR-8" ) ), "ZR-8" ).get( "truncated" ).getAsBoolean() );
         final String whole = mcp.call( "read_pages", Map.of( "slugs", List.of( "DensePumpHistory" ), "heading", "ZR-8" ) );
         assertTrue( whole.contains( "Repair 0." ) && whole.contains( "Repair 8." ), whole );
+    }
+
+    /** The page names of a retrieve_context answer, in rank order. */
+    private static List< String > retrievedNames( final String raw ) {
+        return JsonParser.parseString( raw ).getAsJsonObject().getAsJsonArray( "pages" ).asList().stream()
+                .map( p -> p.getAsJsonObject().get( "name" ).getAsString() ).toList();
     }
 
     /** The section of an assemble_bundle answer whose own heading starts with {@code id}. */

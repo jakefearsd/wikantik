@@ -175,7 +175,8 @@ the environment.
   `heading` for one section and its sub-sections.
 - **Look up an identifier as it is written.** `assemble_bundle` with `SA-92` returns the section whose heading starts
   with it. When you know the page, `read_pages` with `heading: "SA-92"` returns the whole section. An ID that no
-  heading starts with, only mentioned in the text, still matches poorly: ask for its subject instead.
+  heading starts with, only mentioned in the text, still matches poorly: ask for its subject instead. A query with a
+  page's exact name (`HostDocker2 ports`) returns that page first.
 - **Follow `notes`.** Where a section and its change note disagree, the note is right.
 
 The [wiki-context skill](../../clients/skills/wiki-context/SKILL.md) puts these rules in a form an agent can load.
@@ -268,7 +269,7 @@ any change note that covers it (see [RagContextBundle.md](RagContextBundle.md#ch
 | `get_page_by_id` | Resolve a rename-stable `canonical_id` to the current page descriptor |
 | `get_page_neighbors` | A page's 1-hop Page Graph neighborhood without bodies: wikilinks out and in, plus cluster siblings and hub |
 | `list_pages` | Browse pages by metadata filters |
-| `list_pages_by_filter` | List pages by structural filter (type, cluster, tags, freshness) from the Page Graph index; the `tags` filter also matches inline `#tags`, and descriptors carry `inlineTags` |
+| `list_pages_by_filter` | List pages by structural filter (type, cluster, tags, freshness) from the Page Graph index; the `tags` filter also matches inline `#tags`, and descriptors carry `inlineTags`. An answer cut at `limit` (default 100) carries `truncated: true` and a `nextCursor` to pass back as `cursor` |
 | `list_clusters` | Every cluster as `{name, hub, title, articleCount, updatedAt}` (pass `detail=true` for the full hub page descriptor) |
 | `list_tags` | The tag dictionary with page counts (frontmatter and inline `#tags`, by normalised form) |
 | `list_metadata_values` | Distinct values of a frontmatter field with counts |

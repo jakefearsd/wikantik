@@ -75,7 +75,8 @@ section whose heading starts with it comes first and can be used even when
 coverage is `partial`. For the whole section, call `read_pages` with that page
 and `heading: "SA-92"`. If the answer is `weak` or `heading_not_found` (an ID
 no heading starts with, or an older server), pick from the headings it lists,
-or search for the subject.
+or search for the subject. A query with a page's exact name (`HostDocker2`)
+returns that page first in the same way.
 
 Never present a `partial`/`weak`/`unknown` bundle's contents as if it were a
 confident answer.

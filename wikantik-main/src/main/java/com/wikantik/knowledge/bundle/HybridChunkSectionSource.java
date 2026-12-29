@@ -51,7 +51,8 @@ import java.util.stream.Stream;
  * consistently. Degrades to whichever ranker is available (never throws).
  *
  * <p>A query holding a record identifier ({@link QueryIdentifiers}) also looks up the sections titled with it and
- * puts them first, whatever either ranker says.
+ * puts them first, whatever either ranker says. A page named in the query ({@code HostDocker2}) follows them with its
+ * best-ranked section, or its first one when neither ranker found the page.
  */
 public final class HybridChunkSectionSource implements SectionCandidateSource {
 
@@ -116,14 +117,16 @@ public final class HybridChunkSectionSource implements SectionCandidateSource {
         final List< ScoredChunk > dense = PageScope.chunksIn( denseAll, pageFilter );
         final double topSim = lexicalOnly ? -1.0 : PageScope.topSimilarity( denseAll, dense, pageFilter );
         final List< String > denseRanked = rankedIds( dense );
-        final List< String > bm25Ranked = rankedIds( PageScope.chunksIn( bm25Index.topKChunks( query, topK ), pageFilter ) );
+        final List< ScoredChunk > bm25 = PageScope.chunksIn( bm25Index.topKChunks( query, topK ), pageFilter );
+        final List< String > bm25Ranked = rankedIds( bm25 );
         final List< String > named = namedChunkIds( query, pageFilter );
-        if ( denseRanked.isEmpty() && bm25Ranked.isEmpty() && named.isEmpty() ) {
+        final List< String > ranked = shortQuery.pick( query, fuser ).fuse( bm25Ranked, denseRanked );
+        final List< String > fusedIds = leadingWith( named,
+            leadingWith( namedPageChunkIds( query, pageFilter, ranked, pagesOf( dense, bm25 ) ), ranked ) );
+        if ( fusedIds.isEmpty() ) {
             logNoCandidates( query, pageFilter );
             return SectionCandidates.of( List.of(), topSim );
         }
-        final List< String > fusedIds = leadingWith( named,
-            shortQuery.pick( query, fuser ).fuse( bm25Ranked, denseRanked ) );
 
         final List< UUID > ids = new ArrayList<>( fusedIds.size() );
         for ( final String s : fusedIds ) ids.add( UUID.fromString( s ) );
@@ -155,6 +158,35 @@ public final class HybridChunkSectionSource implements SectionCandidateSource {
             .flatMap( id -> found.stream().filter( c -> QueryIdentifiers.names( id, c.headingPath() ) ) )
             .filter( c -> pageFilter == null || pageFilter.test( c.pageName() ) )
             .limit( MAX_NAMED ).map( c -> c.id().toString() ).toList();
+    }
+
+    /**
+     * One chunk of every page the query names, in the query's order: the page's best in {@code ranked}, or its first
+     * stored one when no ranker found the page. A word that is no page, or is outside the filter, yields nothing.
+     */
+    private List< String > namedPageChunkIds( final String query, final Predicate< String > pageFilter,
+                                              final List< String > ranked, final Map< String, String > pageById ) {
+        return QueryIdentifiers.pageNamesIn( query ).stream()
+            .filter( name -> pageFilter == null || pageFilter.test( name ) )
+            .flatMap( name -> ranked.stream().filter( id -> name.equals( pageById.get( id ) ) ).findFirst()
+                .or( () -> firstChunkId( name ) ).stream() )
+            .toList();
+    }
+
+    private Optional< String > firstChunkId( final String pageName ) {
+        try {
+            return chunkRepo.listChunkIdsForPage( pageName ).stream().findFirst().map( UUID::toString );
+        } catch ( final RuntimeException e ) {
+            LOG.warn( "Page lookup for {} failed; using the ordinary ranking: {}", pageName, e.getMessage(), e );
+            return Optional.empty();
+        }
+    }
+
+    private static Map< String, String > pagesOf( final List< ScoredChunk > dense, final List< ScoredChunk > bm25 ) {
+        final Map< String, String > pageById = new java.util.HashMap<>();
+        Stream.concat( dense.stream(), bm25.stream() )
+            .forEach( c -> pageById.put( c.chunkId().toString(), c.pageName() ) );
+        return pageById;
     }
 
     private static List< String > leadingWith( final List< String > first, final List< String > ranked ) {

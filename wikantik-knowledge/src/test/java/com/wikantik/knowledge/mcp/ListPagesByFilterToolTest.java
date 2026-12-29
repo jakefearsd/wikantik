@@ -225,4 +225,37 @@ class ListPagesByFilterToolTest {
         }
         assertEquals( List.of( "A", "B", "C", "D" ), seen );
     }
+
+    private static com.google.gson.JsonObject body( final McpSchema.CallToolResult result ) {
+        return com.google.gson.JsonParser.parseString( ( ( McpSchema.TextContent ) result.content().get( 0 ) ).text() ).getAsJsonObject();
+    }
+
+    /** A list cut at the limit must say so, or the caller takes it for the whole answer. */
+    @Test
+    void aListCutAtTheLimitSaysSoAndNamesTheNextCursor() {
+        final ListPagesByFilterTool tool = new ListPagesByFilterTool( serviceOver( pages( "A", "B", "C" ) ) );
+        final var first = body( tool.execute( Map.of( "limit", 2 ) ) );
+        assertEquals( 2, first.get( "count" ).getAsInt() );
+        assertTrue( first.get( "truncated" ).getAsBoolean() );
+        assertEquals( "01ID1", first.get( "nextCursor" ).getAsString() );
+
+        final var rest = tool.execute( Map.of( "limit", 2, "cursor", "01ID1" ) );
+        assertEquals( List.of( "C" ), slugs( rest ) );
+        assertFalse( body( rest ).has( "truncated" ) || body( rest ).has( "nextCursor" ) );
+    }
+
+    @Test
+    void aCompleteListAndOneWithOnlyHiddenPagesLeftAreNotMarked() {
+        final StructuralIndexService svc = serviceOver( pages( "A", "B", "H1", "H2", "H3" ) );
+        assertFalse( body( new ListPagesByFilterTool( serviceOver( pages( "A", "B" ) ) ).execute( Map.of( "limit", 2 ) ) ).has( "truncated" ) );
+        final var gated = body( new ListPagesByFilterTool( svc, slug -> !slug.startsWith( "H" ) ).execute( Map.of( "limit", 2 ) ) );
+        assertEquals( 2, gated.get( "count" ).getAsInt() );
+        assertFalse( gated.has( "truncated" ), "the mark would tell the caller that hidden pages exist" );
+    }
+
+    @Test
+    void theCursorIsDeclared() {
+        assertTrue( ToolSchemas.properties( new ListPagesByFilterTool( mock( StructuralIndexService.class ) )
+                .definition().inputSchema() ).containsKey( "cursor" ) );
+    }
 }

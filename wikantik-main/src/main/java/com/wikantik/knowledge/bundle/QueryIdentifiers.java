@@ -26,7 +26,7 @@ import java.util.regex.Pattern;
 /**
  * The record identifiers in a retrieval query ({@code SA-92}, {@code ADR-0013}, {@code CVE-2026-1234}) and the
  * section headings they name. An embedding says almost nothing about such a token, so a section titled with one is
- * found by its heading and not by similarity.
+ * found by its heading and not by similarity. A page name ({@code HostDocker2}) is the same case, one level up.
  */
 public final class QueryIdentifiers {
 
@@ -37,6 +37,10 @@ public final class QueryIdentifiers {
     private static final Pattern IDENTIFIER = Pattern.compile(
         "(?<![A-Za-z0-9_-])[A-Za-z][A-Za-z0-9]{0,9}(?:-[0-9]{1,6}){1,2}(?![A-Za-z0-9_-])" );
 
+    /** A CamelCase word of at least two humps, the form of a page name, not part of a longer name. */
+    private static final Pattern PAGE_NAME = Pattern.compile(
+        "(?<![A-Za-z0-9_-])[A-Z][A-Za-z0-9]*[a-z0-9][A-Z][A-Za-z0-9]*(?![A-Za-z0-9_-])" );
+
     private QueryIdentifiers() { }
 
     /** The query's distinct identifiers in upper case, in query order, at most {@link #MAX}. */
@@ -46,6 +50,19 @@ public final class QueryIdentifiers {
         }
         return IDENTIFIER.matcher( query ).results().map( MatchResult::group )
             .map( id -> id.toUpperCase( Locale.ROOT ) ).distinct().limit( MAX ).toList();
+    }
+
+    /** The query's distinct words that could be page names, in query order, at most {@link #MAX}. */
+    static List< String > pageNamesIn( final String query ) {
+        if ( query == null ) {
+            return List.of();
+        }
+        return PAGE_NAME.matcher( query ).results().map( MatchResult::group ).distinct().limit( MAX ).toList();
+    }
+
+    /** Whether {@code query} holds the page's exact name. */
+    public static boolean namesPage( final String query, final String slug ) {
+        return pageNamesIn( query ).contains( slug );
     }
 
     /**

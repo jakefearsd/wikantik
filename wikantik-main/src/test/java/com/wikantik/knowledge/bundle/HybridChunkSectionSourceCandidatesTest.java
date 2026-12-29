@@ -461,4 +461,71 @@ class HybridChunkSectionSourceCandidatesTest {
             .when( repo ).findSectionStartsByHeading( anyList(), anyInt() );
         assertEquals( List.of( "a1 text" ), texts( source.candidates( "SA-92" ) ) );
     }
+
+    private static final UUID H1 = UUID.fromString( "00000000-0000-0000-0000-0000000000d1" );
+    private static final UUID H2 = UUID.fromString( "00000000-0000-0000-0000-0000000000d2" );
+
+    /** Both rankers put HostDocker3 before the second section of HostDocker2; HybridRetrieval is in neither. */
+    private static HybridChunkSectionSource pageNameSource( final ContentChunkRepository repo ) {
+        final QueryEmbedder embedder = mock( QueryEmbedder.class );
+        when( embedder.embed( anyString() ) ).thenReturn( Optional.of( new float[]{ 0.1f } ) );
+        final ChunkVectorIndex dense = mock( ChunkVectorIndex.class );
+        when( dense.topKChunks( any(), anyInt() ) ).thenReturn( List.of(
+            scored( A1, "HostDocker3", 0.7 ), scored( H2, "HostDocker2", 0.6 ) ) );
+        final LuceneBm25ChunkIndex bm25 = mock( LuceneBm25ChunkIndex.class );
+        when( bm25.topKChunks( anyString(), anyInt() ) ).thenReturn( List.of(
+            scored( A1, "HostDocker3", 5.0 ), scored( H2, "HostDocker2", 4.0 ) ) );
+        final List< MentionableChunk > stored = List.of( chunk( A1, "HostDocker3", "Ports", "d3" ),
+            chunk( H2, "HostDocker2", "Ports", "d2" ), chunk( H1, "HybridRetrieval", "Overview", "hr" ) );
+        when( repo.findByIds( anyList() ) ).thenAnswer( inv -> {
+            final List< UUID > ids = inv.getArgument( 0 );
+            return stored.stream().filter( c -> ids.contains( c.id() ) ).toList();
+        } );
+        when( repo.listChunkIdsForPage( "HybridRetrieval" ) ).thenReturn( List.of( H1, N1 ) );
+        return new HybridChunkSectionSource( embedder, dense, bm25, repo, fuser(), 50 );
+    }
+
+    @Test
+    void aPageNamedInTheQueryLeadsWithItsBestRankedSection() {
+        final ContentChunkRepository repo = mock( ContentChunkRepository.class );
+        final List< CandidateSection > out = pageNameSource( repo ).candidates( "HostDocker2 ports in use" ).sections();
+
+        assertEquals( List.of( "HostDocker2", "HostDocker3" ), out.stream().map( CandidateSection::slug ).toList() );
+        assertEquals( 0.6, out.get( 0 ).denseScore(), 1e-9, "the section keeps its real similarity" );
+        verify( repo, org.mockito.Mockito.never() ).listChunkIdsForPage( anyString() );
+    }
+
+    @Test
+    void aNamedPageNoRankerFoundLeadsWithItsFirstSection() {
+        final ContentChunkRepository repo = mock( ContentChunkRepository.class );
+        final List< CandidateSection > out = pageNameSource( repo ).candidates( "HybridRetrieval" ).sections();
+
+        assertEquals( "HybridRetrieval", out.get( 0 ).slug() );
+        assertEquals( 3, out.size() );
+    }
+
+    @Test
+    void aNamedPageOutsideTheFilterIsNeitherLookedUpNorServed() {
+        final ContentChunkRepository repo = mock( ContentChunkRepository.class );
+        final List< CandidateSection > out = pageNameSource( repo )
+            .candidates( "HybridRetrieval", slug -> !"HybridRetrieval".equals( slug ) ).sections();
+
+        assertTrue( out.stream().noneMatch( s -> "HybridRetrieval".equals( s.slug() ) ) );
+        verify( repo, org.mockito.Mockito.never() ).listChunkIdsForPage( anyString() );
+    }
+
+    @Test
+    void aClassNameThatIsNoPageLeavesTheRankingAlone() {
+        final HybridChunkSectionSource source = pageNameSource( mock( ContentChunkRepository.class ) );
+        assertEquals( source.candidates( "ports" ).sections(), source.candidates( "ConfigSurfaceDriftTest" ).sections() );
+    }
+
+    @Test
+    void aFailedPageLookupServesTheOrdinaryRanking() {
+        final ContentChunkRepository repo = mock( ContentChunkRepository.class );
+        final HybridChunkSectionSource source = pageNameSource( repo );
+        when( repo.listChunkIdsForPage( "HybridRetrieval" ) ).thenThrow( new RuntimeException( "db down" ) );
+
+        assertEquals( "HostDocker3", source.candidates( "HybridRetrieval" ).sections().get( 0 ).slug() );
+    }
 }

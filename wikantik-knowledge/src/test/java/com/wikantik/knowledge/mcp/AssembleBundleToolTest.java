@@ -821,4 +821,16 @@ class AssembleBundleToolTest {
         assertEquals( BundleCoverage.WEAK, body.getAsJsonObject( "coverage" ).get( "confidence" ).getAsString() );
         assertEquals( 2, body.getAsJsonArray( "nearest" ).size() );
     }
+
+    @Test
+    void aPageTheQueryNamesIsReturnedAlthoughSimilarityIsWeak() {
+        final ContextBundle weak = new ContextBundle( "JakemonHub", List.of(
+                scoredSection( "JakemonHub", "Reading it", 0.2 ), scoredSection( "Other", "Unrelated", 0.31 ) ),
+                new BundleCoverage( 2, 2, 0.31, BundleCoverage.WEAK ) );
+        final JsonObject body = bodyOf( new AssembleBundleTool( q -> weak, () -> null )
+                .execute( Map.of( "query", "JakemonHub" ) ) );
+        assertEquals( 1, body.getAsJsonArray( "pages" ).size() );
+        assertEquals( "JakemonHub", body.getAsJsonArray( "pages" ).get( 0 ).getAsJsonObject().get( "slug" ).getAsString() );
+        assertEquals( BundleCoverage.PARTIAL, body.getAsJsonObject( "coverage" ).get( "confidence" ).getAsString() );
+    }
 }

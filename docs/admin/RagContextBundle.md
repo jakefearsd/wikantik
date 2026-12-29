@@ -119,6 +119,8 @@ How many sections come back depends on coverage:
 
 **Record identifiers.** An embedding says almost nothing about a token such as `SA-92` or `CVE-2026-1234`. In `hybrid` and `lexical` mode, on REST and MCP alike, a query holding one (letters, a hyphen, digits; up to 3 per query, any case) also looks up the sections whose own heading starts with it and puts up to 3 of them first. `SA-9` does not match `SA-92: ...`, and an identifier only mentioned in the text, or carried by a parent heading, does not count. The MCP coverage gate never withholds such a section: when the rest of the bundle is weak, only the named sections come back, labelled `partial`, and `topSimilarity` keeps its low value. A lookup that fails is logged and the ordinary ranking is served.
 
+**Page names.** A query holding the exact name of a page (`HostDocker2 ports in use`; CamelCase, up to 3 per query) puts one section of that page right after any identifier sections: the page's best-ranked section, or its first one when neither ranker found the page. The coverage gate does not withhold a named page either. A CamelCase word that is no page, such as a class name, changes nothing, and a page the caller may not see stays hidden.
+
 A bundle withheld as weak is logged with `result_count = 0` and coverage `weak`, which is what the content-gap loop reads. Lexical bundles are logged without coverage.
 
 ### The coverage signal

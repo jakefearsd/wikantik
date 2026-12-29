@@ -152,6 +152,36 @@ class RetrieveContextToolTest {
                 "restricted page name must not appear in retrieve_context output" );
     }
 
+    /** A service that returns the first {@code maxPages} of a fixed ranking, hidden pages included, like the real one. */
+    private static ContextRetrievalService serviceRanking( final String... names ) {
+        final ContextRetrievalService svc = mock( ContextRetrievalService.class );
+        when( svc.retrieve( any( ContextQuery.class ) ) ).thenAnswer( inv -> {
+            final int max = inv.< ContextQuery >getArgument( 0 ).maxPages();
+            return new RetrievalResult( "q", java.util.Arrays.stream( names ).limit( max )
+                .map( n -> pageNamed( n, 0.66 ) ).toList(), names.length, 0.66 );
+        } );
+        return svc;
+    }
+
+    private static List< String > names( final RetrieveContextTool tool, final int maxPages ) {
+        final McpSchema.CallToolResult r = tool.execute( Map.of( "query", "q", "maxPages", maxPages ) );
+        return com.google.gson.JsonParser.parseString( ( (McpSchema.TextContent) r.content().get( 0 ) ).text() ).getAsJsonObject()
+            .getAsJsonArray( "pages" ).asList().stream().map( p -> p.getAsJsonObject().get( "name" ).getAsString() ).toList();
+    }
+
+    @Test
+    void hiddenPagesDoNotUseUpThePlacesOfVisibleOnes() {
+        final PageViewGate gate = slug -> !slug.startsWith( "H" );
+        assertEquals( List.of( "A", "B" ), names( new RetrieveContextTool( serviceRanking( "H1", "H2", "A", "B", "C" ), gate ), 2 ) );
+    }
+
+    @Test
+    void theRankingIsReadOnceWhenNothingIsHidden() {
+        final ContextRetrievalService svc = serviceRanking( "A", "B", "C" );
+        assertEquals( List.of( "A", "B" ), names( new RetrieveContextTool( svc ), 2 ) );
+        verify( svc, org.mockito.Mockito.times( 1 ) ).retrieve( any( ContextQuery.class ) );
+    }
+
     @Test
     void execute_dropsRestrictedRelatedPages() {
         final ContextRetrievalService svc = mock( ContextRetrievalService.class );

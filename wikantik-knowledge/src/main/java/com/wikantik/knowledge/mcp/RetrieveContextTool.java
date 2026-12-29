@@ -183,14 +183,13 @@ public class RetrieveContextTool extends AbstractMcpTool {
             final int maxPages = McpToolUtils.getInt( arguments, "maxPages", 5 );
             final int chunksPerPage = McpToolUtils.getInt( arguments, "chunksPerPage", 3 );
             final PageListFilter filter = parseFilter( arguments );
-            final ContextQuery q = new ContextQuery( query, maxPages, chunksPerPage, filter, true );
-            final Context context = searchContext.get();
-            final RetrievalResult result = context == null ? service.retrieve( q ) : service.retrieve( q, context );
-            // View gate: only pages this caller may view are returned (see PageViewGate).
-            final List< RetrievedPage > filtered = result.pages().stream()
-                    .filter( p -> viewGate.canView( p.name() ) )
-                    .map( this::withViewableRelated )
-                    .collect( Collectors.toList() );
+            RetrievalResult result = retrieve( new ContextQuery( query, maxPages, chunksPerPage, filter, true ) );
+            List< RetrievedPage > filtered = viewable( result, maxPages );
+            if ( filtered.size() < result.pages().size() && maxPages < ContextQuery.MAX_PAGES_CAP ) {
+                // Hidden pages took places in the cut: read further down the ranking to fill them.
+                result = retrieve( new ContextQuery( query, ContextQuery.MAX_PAGES_CAP, chunksPerPage, filter, true ) );
+                filtered = viewable( result, maxPages );
+            }
             // A negative service similarity means the dense pass produced no chunk evidence: coverage is unknown.
             final double top = result.topChunkSimilarity() < 0 ? -1.0
                     : filtered.stream()
@@ -219,6 +218,20 @@ public class RetrieveContextTool extends AbstractMcpTool {
             LOG.info( "retrieve_context rejected invalid argument: {}", e.getMessage() );
             return McpToolUtils.errorResult( KnowledgeMcpUtils.GSON, e.getMessage() );
         }
+    }
+
+    private RetrievalResult retrieve( final ContextQuery q ) {
+        final Context context = searchContext.get();
+        return context == null ? service.retrieve( q ) : service.retrieve( q, context );
+    }
+
+    /** View gate: the first {@code max} pages this caller may view, in rank order (see PageViewGate). */
+    private List< RetrievedPage > viewable( final RetrievalResult result, final int max ) {
+        return result.pages().stream()
+                .filter( p -> viewGate.canView( p.name() ) )
+                .limit( max )
+                .map( this::withViewableRelated )
+                .collect( Collectors.toList() );
     }
 
     /** Drops related pages the guest cannot view, so a restricted page's name never leaks via a visible page. */

@@ -6,6 +6,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Knowledge search finds a page by its name. A query with the exact name of a page (`HostDocker2 ports`) returns that page first (`assemble_bundle` and `/api/bundle`, hybrid and lexical mode), and weak similarity no longer withholds it. Before, 38 of the 45 page names agents used most did not bring their own page up first, and 10 did not bring it up at all.
+- Fixed: `list_pages_by_filter` says when it did not return every matching page. An answer cut at `limit` (default 100) now carries `truncated: true` and a `nextCursor` to pass back as `cursor`; before, `count: 100` looked like the whole list.
+- Fixed: `retrieve_context` returns as many pages as asked for when some of the best matches are hidden from the caller. Hidden pages used up places of `maxPages`.
+
 ## [2.11.7] - 2026-12-29
 
 - Changed: `assemble_bundle` and `/api/bundle` serve each section whole, not only the passage that matched, so a table comes with its explanation and a procedure with all its steps. A section above 1000 tokens is still served in part and says so with `truncated: true`. In a trial of 78 questions on the production wiki, sections holding a table, numbered steps or code came whole in 172 of 180 cases, up from 63, for answers about 40% longer. `citation.spanSha256` covers the text served. `wikantik.bundle.expand.enabled = false` restores the old behaviour. Session briefings are unchanged.

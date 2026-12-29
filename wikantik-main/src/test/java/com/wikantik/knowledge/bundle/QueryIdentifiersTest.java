@@ -59,4 +59,30 @@ class QueryIdentifiersTest {
         assertFalse( QueryIdentifiers.namesSection( "backups", List.of( "SA-9: Title" ) ) );
         assertFalse( QueryIdentifiers.namesSection( "SA-9", List.of() ) );
     }
+
+    @Test
+    void findsPageNamesInOrderAndOnce() {
+        assertEquals( List.of( "HostDocker2" ), QueryIdentifiers.pageNamesIn( "HostDocker2 ports in use, HostDocker2" ) );
+        assertEquals( List.of( "HomeLabFleetAndIngress", "PressroomMcp" ),
+            QueryIdentifiers.pageNamesIn( "HomeLabFleetAndIngress: a hostname (see PressroomMcp)." ) );
+        assertEquals( List.of( "MLOpsPractices" ), QueryIdentifiers.pageNamesIn( "MLOpsPractices" ) );
+        assertEquals( 3, QueryIdentifiers.pageNamesIn( "OneOne TwoTwo ThreeThree FourFour" ).size() );
+    }
+
+    @Test
+    void ordinaryWordsKeysAndPathsAreNotPageNames() {
+        for ( final String q : List.of( "how is a backup taken", "Docker and Caddy", "SA-92", "HTTPS", "camelCase",
+                "my-HostDocker2-notes", "HostDocker2_old", "" ) ) {
+            assertEquals( List.of(), QueryIdentifiers.pageNamesIn( q ), q );
+        }
+        assertEquals( List.of(), QueryIdentifiers.pageNamesIn( null ) );
+    }
+
+    @Test
+    void aPageIsNamedOnlyByItsExactName() {
+        assertTrue( QueryIdentifiers.namesPage( "HostDocker2 ports", "HostDocker2" ) );
+        assertFalse( QueryIdentifiers.namesPage( "HostDocker2 ports", "HostDocker3" ) );
+        assertFalse( QueryIdentifiers.namesPage( "hostdocker2 ports", "HostDocker2" ) );
+        assertFalse( QueryIdentifiers.namesPage( "ports", "HostDocker2" ) );
+    }
 }

@@ -74,8 +74,8 @@ public class AssembleBundleTool extends AbstractMcpTool {
             + "{version, spanSha256} to each section; spanSha256 hashes the section as stored, carriage returns and "
             + "live-value tokens included. Optional 'mode': hybrid (default), dense, or lexical; lexical is for "
             + "exact identifiers (config keys, class names) and always reports coverage unknown. In hybrid and lexical "
-            + "mode a query with a record identifier (SA-92) returns first the sections whose heading starts with it. "
-            + "Optional 'clusters' "
+            + "mode a query with a record identifier (SA-92) returns first the sections whose heading starts with it, and "
+            + "a query with a page name (HostDocker2) returns that page first. Optional 'clusters' "
             + "limits sections to those clusters and their sub-clusters (names from list_clusters). When coverage is "
             + "weak or partial, refine your query or escalate to sparql_query / get_ontology for exact counts and "
             + "enumerations. 'text' is everything under the section's own heading, sub-sections excluded; with "
@@ -197,7 +197,8 @@ public class AssembleBundleTool extends AbstractMcpTool {
         final List< BundleSection > inScope = inScope( req, viewable );
         final BundleGate.Outcome outcome = BundleGate.keepNamed( BundleGate.apply( inScope, bundle.coverage(),
                 req.maxSections(), req.includeWeak(), req.requestedMax(), service::coverageFor ), inScope,
-                s -> QueryIdentifiers.namesSection( req.query(), s.headingPath() ), req.maxSections() );
+                s -> QueryIdentifiers.namesSection( req.query(), s.headingPath() )
+                        || QueryIdentifiers.namesPage( req.query(), s.slug() ), req.maxSections() );
         logQuery( req, outcome );
         return McpToolUtils.jsonTextResult( McpToolUtils.SHARED_GSON, AssembleBundleWire.grouped( bundle.query(),
                 outcome, req.citeFull(), req.clusters(), droppedCount( req, viewable, inScope ),

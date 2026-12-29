@@ -1,0 +1,331 @@
+{
+  "format": 1,
+  "seed": 2656678101074861403,
+  "profile": "LOSSY",
+  "config": {
+    "pageName": "SimPage",
+    "maxPageBytes": 300,
+    "ringSize": 4,
+    "rewrite": "none",
+    "clients": 2
+  },
+  "initialDoc": "bh𝕏d𝕏onq🎉\nw𝄞ar 協uz編𝄞po\nmtts zq",
+  "steps": [
+    {
+      "id": 2,
+      "action": "LOCAL_EDIT",
+      "client": 1,
+      "from": 41,
+      "to": 41,
+      "insert": " \n\n⟦OJLXK⟧"
+    },
+    {
+      "id": 3,
+      "action": "SEND_PUSH",
+      "client": 1
+    },
+    {
+      "id": 4,
+      "action": "DELIVER",
+      "messageId": "3.0"
+    },
+    {
+      "id": 11,
+      "action": "PUBLISH",
+      "client": 0
+    },
+    {
+      "id": 12,
+      "action": "DELIVER",
+      "messageId": "11.0"
+    },
+    {
+      "id": 14,
+      "action": "RELEASE_PUBLISH"
+    },
+    {
+      "id": 43,
+      "action": "SEND_PULL",
+      "client": 0
+    },
+    {
+      "id": 48,
+      "action": "LEAVE",
+      "client": 0
+    },
+    {
+      "id": 57,
+      "action": "DELIVER",
+      "messageId": "43.0"
+    },
+    {
+      "id": 58,
+      "action": "DELETE"
+    },
+    {
+      "id": 61,
+      "action": "DELIVER",
+      "messageId": "57.0"
+    },
+    {
+      "id": 66,
+      "action": "EXTERNAL_SAVE",
+      "from": 0,
+      "to": 0,
+      "insert": "c⟦BDZQE⟧"
+    },
+    {
+      "id": 74,
+      "action": "TIMEOUT",
+      "client": 0,
+      "op": "join"
+    },
+    {
+      "id": 85,
+      "action": "DELIVER",
+      "messageId": "74.0"
+    },
+    {
+      "id": 87,
+      "action": "DELIVER",
+      "messageId": "85.0"
+    },
+    {
+      "id": 89,
+      "action": "PUBLISH",
+      "client": 0
+    },
+    {
+      "id": 93,
+      "action": "META_EDIT",
+      "client": 0,
+      "insert": "x",
+      "op": "set:status"
+    },
+    {
+      "id": 94,
+      "action": "SEND_PUSH",
+      "client": 0
+    },
+    {
+      "id": 99,
+      "action": "DELIVER",
+      "messageId": "94.0"
+    },
+    {
+      "id": 100,
+      "action": "STORE_FAULT",
+      "op": "COMMIT_BASE_CHANGE"
+    },
+    {
+      "id": 102,
+      "action": "DELIVER",
+      "messageId": "89.0"
+    },
+    {
+      "id": 108,
+      "action": "CRASH_RECOVER"
+    },
+    {
+      "id": 133,
+      "action": "DELETE"
+    }
+  ],
+  "outcome": {
+    "status": "FAIL",
+    "message": "invariant 11 (the ledger rows of every completed publish's page version are the authors with accepted ops in (V_prev, V] or (M_prev, M_V]) violated: page version 2 has [] but its publish credits [author-B] (ledger {}, expected {2=[author-B]})",
+    "at": "q5",
+    "kind": "invariant 11"
+  },
+  "clients": [
+    {
+      "name": "A",
+      "authorKey": "author-A",
+      "trace": [
+        {
+          "type": "join",
+          "participantId": "mjuohs00.1-p1",
+          "clientId": "mjuohs00.1-c1",
+          "version": 0,
+          "doc": "bh𝕏d𝕏onq🎉\nw𝄞ar 協uz編𝄞po\nmtts zq\n"
+        },
+        {
+          "type": "rejoin",
+          "participantId": "mjuohs00.1-p3",
+          "clientId": "mjuohs00.1-c1"
+        },
+        {
+          "type": "sendable",
+          "version": 0,
+          "doc": "bh𝕏d𝕏onq🎉\nw𝄞ar 協uz編𝄞po\nmtts zq\n",
+          "sendable": []
+        },
+        {
+          "type": "push",
+          "status": 200,
+          "version": 3
+        },
+        {
+          "type": "resync",
+          "version": 3,
+          "clientId": "mjuohs00.2-c2",
+          "participantId": "mjuohs00.2-p2",
+          "doc": "c⟦BDZQE⟧\n",
+          "unsynced": 0,
+          "rebased": 0
+        },
+        {
+          "type": "sendable",
+          "version": 3,
+          "doc": "c⟦BDZQE⟧\n",
+          "sendable": []
+        },
+        {
+          "type": "receive",
+          "fromVersion": 3,
+          "updates": []
+        },
+        {
+          "type": "sendable",
+          "version": 3,
+          "doc": "c⟦BDZQE⟧\n",
+          "sendable": []
+        },
+        {
+          "type": "receive",
+          "fromVersion": 3,
+          "updates": []
+        },
+        {
+          "type": "sendable",
+          "version": 3,
+          "doc": "c⟦BDZQE⟧\n",
+          "sendable": []
+        }
+      ]
+    },
+    {
+      "name": "B",
+      "authorKey": "author-B",
+      "trace": [
+        {
+          "type": "join",
+          "participantId": "mjuohs00.1-p2",
+          "clientId": "mjuohs00.1-c2",
+          "version": 0,
+          "doc": "bh𝕏d𝕏onq🎉\nw𝄞ar 協uz編𝄞po\nmtts zq\n"
+        },
+        {
+          "type": "local",
+          "changes": [
+            36,
+            [
+              0,
+              " ",
+              "",
+              "⟦OJLXK⟧"
+            ]
+          ]
+        },
+        {
+          "type": "sendable",
+          "version": 0,
+          "doc": "bh𝕏d𝕏onq🎉\nw𝄞ar 協uz編𝄞po\nmtts zq\n \n\n⟦OJLXK⟧",
+          "sendable": [
+            {
+              "clientID": "mjuohs00.1-c2",
+              "changes": [
+                36,
+                [
+                  0,
+                  " ",
+                  "",
+                  "⟦OJLXK⟧"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "type": "push",
+          "status": 200,
+          "version": 1
+        },
+        {
+          "type": "push",
+          "status": 409,
+          "version": 3
+        },
+        {
+          "type": "rejoin",
+          "participantId": "mjuohs00.2-p3",
+          "clientId": "mjuohs00.1-c2"
+        },
+        {
+          "type": "sendable",
+          "version": 0,
+          "doc": "bh𝕏d𝕏onq🎉\nw𝄞ar 協uz編𝄞po\nmtts zq\n \n\n⟦OJLXK⟧",
+          "sendable": [
+            {
+              "clientID": "mjuohs00.1-c2",
+              "changes": [
+                36,
+                [
+                  0,
+                  " ",
+                  "",
+                  "⟦OJLXK⟧"
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "type": "receive",
+          "fromVersion": 0,
+          "updates": [
+            {
+              "clientID": "mjuohs00.1-c2",
+              "changes": [
+                36,
+                [
+                  0,
+                  " ",
+                  "",
+                  "⟦OJLXK⟧"
+                ]
+              ]
+            },
+            {
+              "clientID": "server",
+              "changes": [
+                46,
+                [
+                  0,
+                  "",
+                  ""
+                ]
+              ]
+            },
+            {
+              "clientID": "server",
+              "changes": [
+                [
+                  45,
+                  "c⟦BDZQE"
+                ],
+                2
+              ]
+            }
+          ]
+        },
+        {
+          "type": "sendable",
+          "version": 3,
+          "doc": "c⟦BDZQE⟧\n",
+          "sendable": []
+        }
+      ]
+    }
+  ]
+}

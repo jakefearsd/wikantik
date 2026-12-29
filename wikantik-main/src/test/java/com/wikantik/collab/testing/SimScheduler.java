@@ -1339,6 +1339,21 @@ public final class SimScheduler {
             if( !Objects.equals( rec.pendingPublishVersion(), ticket.version )
                     || !Objects.equals( rec.pendingPublishBaseVersion(), ticket.base ) ) {
                 resolveByClaim();
+            } else {
+                learnReclaimedVersion( ticket, rec );
+            }
+        }
+
+        /**
+         * A reload (or retry) that claims the marked publish by A2's content-hash rule stores version B+1 on the marker
+         * and credits it before its commit; when that commit is refused the marker stays, now naming the version (ruling
+         * D), so its rows go if the publish is later unclaimed (D2a). Learnt only when the claim rule holds here too: a
+         * marker naming any other version is not believed, and the invariant fails.
+         */
+        private void learnReclaimedVersion( final Ticket t, final SessionRecord rec ) {
+            if( t.saved == null && Objects.equals( rec.pendingPublishSavedVersion(), t.base + 1 ) && claimedByHash( t ) ) {
+                t.saved = t.base + 1;
+                t.savedHash = env.writer().version( server.view().pageName(), t.saved ).orElseThrow().contentHash();
             }
         }
 

@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.11.8] - 2026-12-29
+
 - Knowledge search finds a page by its name. A query with the exact name of a page (`HostDocker2 ports`) returns that page first (`assemble_bundle` and `/api/bundle`, hybrid and lexical mode), and weak similarity no longer withholds it. Before, 38 of the 45 page names agents used most did not bring their own page up first, and 10 did not bring it up at all.
 - Fixed: `list_pages_by_filter` says when it did not return every matching page. An answer cut at `limit` (default 100) now carries `truncated: true` and a `nextCursor` to pass back as `cursor`; before, `count: 100` looked like the whole list.
 - Fixed: `retrieve_context` returns as many pages as asked for when some of the best matches are hidden from the caller. Hidden pages used up places of `maxPages`.

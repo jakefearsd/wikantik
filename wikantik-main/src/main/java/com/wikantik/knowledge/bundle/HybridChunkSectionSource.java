@@ -36,6 +36,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Predicate;
+import java.util.stream.Stream;
 
 /**
  * Chunk-level hybrid candidate source: RRF-fuses the dense vector ranking
@@ -48,10 +49,17 @@ import java.util.function.Predicate;
  * {@code wikantik.bundle.bm25.enabled}. Fusion reuses {@link HybridFuser} (the same
  * weighted-RRF the page-level hybrid uses) so dense and lexical signals combine
  * consistently. Degrades to whichever ranker is available (never throws).
+ *
+ * <p>A query holding a record identifier ({@link QueryIdentifiers}) also looks up the sections titled with it and
+ * puts them first, whatever either ranker says.
  */
 public final class HybridChunkSectionSource implements SectionCandidateSource {
 
     private static final Logger LOG = LogManager.getLogger( HybridChunkSectionSource.class );
+    /** Sections read per identifier lookup, before the page filter. */
+    private static final int NAMED_POOL = 20;
+    /** The most sections an identifier lookup puts ahead of the ranking. */
+    private static final int MAX_NAMED = 3;
 
     private final QueryEmbedder embedder;
     private final ChunkVectorIndex denseIndex;
@@ -109,11 +117,13 @@ public final class HybridChunkSectionSource implements SectionCandidateSource {
         final double topSim = lexicalOnly ? -1.0 : PageScope.topSimilarity( denseAll, dense, pageFilter );
         final List< String > denseRanked = rankedIds( dense );
         final List< String > bm25Ranked = rankedIds( PageScope.chunksIn( bm25Index.topKChunks( query, topK ), pageFilter ) );
-        if ( denseRanked.isEmpty() && bm25Ranked.isEmpty() ) {
+        final List< String > named = namedChunkIds( query, pageFilter );
+        if ( denseRanked.isEmpty() && bm25Ranked.isEmpty() && named.isEmpty() ) {
             logNoCandidates( query, pageFilter );
             return SectionCandidates.of( List.of(), topSim );
         }
-        final List< String > fusedIds = shortQuery.pick( query, fuser ).fuse( bm25Ranked, denseRanked );
+        final List< String > fusedIds = leadingWith( named,
+            shortQuery.pick( query, fuser ).fuse( bm25Ranked, denseRanked ) );
 
         final List< UUID > ids = new ArrayList<>( fusedIds.size() );
         for ( final String s : fusedIds ) ids.add( UUID.fromString( s ) );
@@ -125,6 +135,30 @@ public final class HybridChunkSectionSource implements SectionCandidateSource {
 
         return SectionCandidates.of( groupToSections( fusedIds, byId, denseCosById ), topSim, !lexicalOnly,
             pooledIndexes( fusedIds, byId ) );
+    }
+
+    /** First chunks of the sections titled with an identifier in the query, in the query's order; empty on failure. */
+    private List< String > namedChunkIds( final String query, final Predicate< String > pageFilter ) {
+        final List< String > identifiers = QueryIdentifiers.in( query );
+        if ( identifiers.isEmpty() ) {
+            return List.of();
+        }
+        final List< MentionableChunk > found;
+        try {
+            found = chunkRepo.findSectionStartsByHeading(
+                identifiers.stream().map( QueryIdentifiers::headingPattern ).toList(), NAMED_POOL );
+        } catch ( final RuntimeException e ) {
+            LOG.warn( "Heading lookup for {} failed; using the ordinary ranking: {}", identifiers, e.getMessage(), e );
+            return List.of();
+        }
+        return identifiers.stream()
+            .flatMap( id -> found.stream().filter( c -> QueryIdentifiers.names( id, c.headingPath() ) ) )
+            .filter( c -> pageFilter == null || pageFilter.test( c.pageName() ) )
+            .limit( MAX_NAMED ).map( c -> c.id().toString() ).toList();
+    }
+
+    private static List< String > leadingWith( final List< String > first, final List< String > ranked ) {
+        return first.isEmpty() ? ranked : Stream.concat( first.stream(), ranked.stream() ).distinct().toList();
     }
 
     private static void logNoCandidates( final String query, final Predicate< String > pageFilter ) {

@@ -252,6 +252,29 @@ public class ContentChunkRepository extends JdbcSupport {
         }
     }
 
+    /**
+     * The first stored chunk of every section whose own heading (the last of its path) matches one of
+     * {@code headingPatterns}, ordered by page and path. Scans the table, so it is for the rare query that names a
+     * heading, not for every retrieval.
+     *
+     * @param headingPatterns PostgreSQL regular expressions, matched case-sensitively
+     * @param limit           the most sections to return
+     */
+    public List< MentionableChunk > findSectionStartsByHeading( final List< String > headingPatterns, final int limit ) {
+        final String sql = "SELECT DISTINCT ON ( page_name, heading_path ) id, page_name, chunk_index, heading_path, text "
+                         + "FROM kg_content_chunks WHERE heading_path[ cardinality( heading_path ) ] ~ ANY( ? ) "
+                         + "ORDER BY page_name, heading_path, chunk_index LIMIT ?";
+        try {
+            return query( sql, ps -> {
+                ps.setArray( 1, ps.getConnection().createArrayOf( "text", headingPatterns.toArray( new String[ 0 ] ) ) );
+                ps.setInt( 2, limit );
+            }, ContentChunkRepository::mapMentionableChunk );
+        } catch( final SQLException e ) {
+            LOG.warn( "Failed to find sections by heading {}: {}", headingPatterns, e.getMessage() );
+            throw new RuntimeException( "findSectionStartsByHeading failed for " + headingPatterns, e );
+        }
+    }
+
     private static MentionableChunk mapMentionableChunk( final ResultSet rs ) throws SQLException {
         final Array hp = rs.getArray( 4 );
         final String[] parts = hp == null ? null : (String[]) hp.getArray();

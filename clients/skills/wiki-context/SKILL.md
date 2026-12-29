@@ -65,10 +65,12 @@ A section can carry `notes`. `Superseded by` means none of it holds any more,
 `Changed by` means part of it does not; where they disagree, follow the note.
 `edited` and `verified` say how current the page is.
 
-For an identifier (`SA-92`, `ADR-0013`), don't search: a bare ID matches
-poorly. Call `read_pages` with the page that holds it and the full `heading`.
-If the heading is not exact, the answer lists the page's headings; pick from
-that list and call again.
+For an identifier (`SA-92`), pass it to `assemble_bundle` as it is written: the
+section whose heading starts with it comes first and can be used even when
+coverage is `partial`. For the whole section, call `read_pages` with that page
+and `heading: "SA-92"`. If the answer is `weak` or `heading_not_found` (an ID
+no heading starts with, or an older server), pick from the headings it lists,
+or search for the subject.
 
 Never present a `partial`/`weak`/`unknown` bundle's contents as if it were a
 confident answer.

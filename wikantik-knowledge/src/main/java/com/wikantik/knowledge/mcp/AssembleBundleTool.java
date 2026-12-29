@@ -28,6 +28,7 @@ import com.wikantik.api.bundle.RetrievalMode;
 import com.wikantik.api.querylog.ActorType;
 import com.wikantik.api.querylog.QueryLogService;
 import com.wikantik.api.querylog.SourceSurface;
+import com.wikantik.knowledge.bundle.QueryIdentifiers;
 import com.google.gson.Gson;
 import com.wikantik.mcp.AbstractMcpTool;
 import com.wikantik.mcp.tools.McpToolUtils;
@@ -72,7 +73,9 @@ public class AssembleBundleTool extends AbstractMcpTool {
             + ") returns up to that many unless coverage is weak. cite: \"full\" adds canonicalId, url and citation "
             + "{version, spanSha256} to each section; spanSha256 hashes the section as stored, carriage returns and "
             + "live-value tokens included. Optional 'mode': hybrid (default), dense, or lexical; lexical is for "
-            + "exact identifiers (config keys, class names) and always reports coverage unknown. Optional 'clusters' "
+            + "exact identifiers (config keys, class names) and always reports coverage unknown. In hybrid and lexical "
+            + "mode a query with a record identifier (SA-92) returns first the sections whose heading starts with it. "
+            + "Optional 'clusters' "
             + "limits sections to those clusters and their sub-clusters (names from list_clusters). When coverage is "
             + "weak or partial, refine your query or escalate to sparql_query / get_ontology for exact counts and "
             + "enumerations. A returned section can be one part of what sits under its heading; read_pages with "
@@ -192,8 +195,9 @@ public class AssembleBundleTool extends AbstractMcpTool {
                 .filter( s -> viewGate.canView( s.slug() ) )
                 .collect( Collectors.toList() );
         final List< BundleSection > inScope = inScope( req, viewable );
-        final BundleGate.Outcome outcome = BundleGate.apply( inScope, bundle.coverage(), req.maxSections(),
-                req.includeWeak(), req.requestedMax(), service::coverageFor );
+        final BundleGate.Outcome outcome = BundleGate.keepNamed( BundleGate.apply( inScope, bundle.coverage(),
+                req.maxSections(), req.includeWeak(), req.requestedMax(), service::coverageFor ), inScope,
+                s -> QueryIdentifiers.namesSection( req.query(), s.headingPath() ), req.maxSections() );
         logQuery( req, outcome );
         return McpToolUtils.jsonTextResult( McpToolUtils.SHARED_GSON, AssembleBundleWire.grouped( bundle.query(),
                 outcome, req.citeFull(), req.clusters(), droppedCount( req, viewable, inScope ),

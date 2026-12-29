@@ -99,8 +99,8 @@ public class ReadPagesTool extends AbstractMcpTool {
                 "description", "Return only the section under this heading, from its heading line to the next heading "
                         + "of the same or a higher level (sub-sections included), without the frontmatter. Matches the "
                         + "heading text (case-insensitive, emphasis and backticks ignored) or its anchor, the fragment "
-                        + "after '#' in a section URL. With several matches the first is returned and headingMatches "
-                        + "counts them. A page without the heading answers {slug, error: heading_not_found, headings}.",
+                        + "after '#' in a section URL; failing both, a start only one heading has ('SA-92'). "
+                        + "With several matches the first is returned and headingMatches counts them. A page without the heading answers {slug, error: heading_not_found, headings}.",
                 "examples", List.of( "Failure modes" ) ) );
 
         final Map< String, Object > missingEntry = new LinkedHashMap<>();

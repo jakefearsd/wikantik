@@ -24,6 +24,7 @@ import com.wikantik.api.bundle.BundleSection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * The coverage gate for {@code assemble_bundle}: decides how many of the view-gated, in-scope
@@ -73,6 +74,24 @@ final class BundleGate {
                 : new Outcome( List.of(), decision, pointers( head ) );
         }
         return new Outcome( kept, decision, List.of() );
+    }
+
+    /**
+     * What a gated bundle still returns: the {@code visible} sections the query names by identifier. Similarity says
+     * little about an identifier, so such a section is an answer however low it scores, and the label is partial.
+     */
+    static Outcome keepNamed( final Outcome gated, final List< BundleSection > visible,
+                              final Predicate< BundleSection > named, final Integer maxSections ) {
+        if ( gated.nearest().isEmpty() ) {
+            return gated;
+        }
+        final List< BundleSection > kept = cut( visible.stream().filter( named ).toList(),
+                maxSections != null ? maxSections : PARTIAL_SECTIONS );
+        if ( kept.isEmpty() ) {
+            return gated;
+        }
+        return new Outcome( kept, new BundleCoverage( kept.size(), BundleCoverage.distinctPages( kept ),
+                gated.coverage().topSimilarity(), BundleCoverage.PARTIAL ), List.of() );
     }
 
     private static List< BundleSection > cut( final List< BundleSection > sections, final int limit ) {

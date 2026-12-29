@@ -410,4 +410,22 @@ class ContentChunkRepositoryTest {
         assertEquals( new java.util.HashSet<>( superseded ), new java.util.HashSet<>( displaced ),
             "the dropped ids are reported so retrieval indexes evict them" );
     }
+
+    @Test
+    void findSectionStartsByHeadingReturnsTheFirstChunkOfEachMatchingSection() {
+        repo.apply( "Log", new ChunkDiff.Diff( List.of(
+            new Chunk( "Log", 0, List.of(), "preamble", 2, 1, "h0" ),
+            new Chunk( "Log", 1, List.of( "Log", "SA-9: Nine" ), "nine", 2, 1, "h1" ),
+            new Chunk( "Log", 2, List.of( "Log", "SA-9: Nine" ), "nine, more", 2, 1, "h2" ),
+            new Chunk( "Log", 3, List.of( "Log", "SA-9: Nine", "Why" ), "why", 2, 1, "h3" ),
+            new Chunk( "Log", 4, List.of( "Log", "SA-92: Later" ), "later", 2, 1, "h4" ) ), List.of(), List.of() ) );
+        repo.apply( "Notes", new ChunkDiff.Diff( List.of(
+            new Chunk( "Notes", 0, List.of( "SA-9" ), "a note", 2, 1, "h5" ) ), List.of(), List.of() ) );
+
+        assertEquals( List.of( "nine", "a note" ),
+            repo.findSectionStartsByHeading( List.of( "^SA-9($|[^A-Za-z0-9])" ), 10 ).stream()
+                .map( ContentChunkRepository.MentionableChunk::text ).toList() );
+        assertEquals( 1, repo.findSectionStartsByHeading( List.of( "^SA-9($|[^A-Za-z0-9])" ), 1 ).size() );
+        assertTrue( repo.findSectionStartsByHeading( List.of( "^SA-7($|[^A-Za-z0-9])" ), 10 ).isEmpty() );
+    }
 }

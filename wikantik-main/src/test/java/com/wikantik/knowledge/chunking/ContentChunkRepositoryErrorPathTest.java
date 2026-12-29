@@ -103,4 +103,11 @@ class ContentChunkRepositoryErrorPathTest {
         final RuntimeException ex = assertThrows( RuntimeException.class, repo::stats );
         assertTrue( ex.getMessage().contains( "stats failed" ) );
     }
+
+    @Test
+    void findSectionStartsByHeadingWrapsFailure() {
+        final RuntimeException ex = assertThrows( RuntimeException.class,
+                () -> repo.findSectionStartsByHeading( List.of( "^SA-9" ), 5 ) );
+        assertTrue( ex.getMessage().contains( "findSectionStartsByHeading failed" ) );
+    }
 }

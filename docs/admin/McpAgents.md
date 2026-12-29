@@ -172,9 +172,9 @@ the environment.
 
 - **Read the whole page before you act on it.** A bundle can return a runbook's explanation without its commands, or part
   of a long table. Pass the page's `slug` to `read_pages`, with `heading` for one section.
-- **Look up an identifier by its page.** Searching for a bare ID such as `SA-92` or `ADR-0013` matches poorly, because
-  retrieval ranks by meaning. Call `read_pages` with the page that holds it and the full `heading`. If the heading is
-  not exact, the answer is `heading_not_found` with the list of headings to choose from.
+- **Look up an identifier as it is written.** `assemble_bundle` with `SA-92` returns the section whose heading starts
+  with it. When you know the page, `read_pages` with `heading: "SA-92"` returns the whole section. An ID that no
+  heading starts with, only mentioned in the text, still matches poorly: ask for its subject instead.
 - **Follow `notes`.** Where a section and its change note disagree, the note is right.
 
 The [wiki-context skill](../../clients/skills/wiki-context/SKILL.md) puts these rules in a form an agent can load.
@@ -262,7 +262,7 @@ any change note that covers it (see [RagContextBundle.md](RagContextBundle.md#ch
 | `get_briefing` | Session-start context briefing as injection-ready markdown; call once at the start of a session |
 | `retrieve_context` | Discover which pages and sections are relevant to a query |
 | `get_page` | Fetch one page's frontmatter metadata and URL by name |
-| `read_pages` | Batched raw-markdown read of up to 20 pages. Optional `heading` returns one section of each page (its sub-sections included, frontmatter left out); it accepts the heading text or the anchor from a section URL, and a page without that heading answers `heading_not_found` with its heading list |
+| `read_pages` | Batched raw-markdown read of up to 20 pages. Optional `heading` returns one section of each page (its sub-sections included, frontmatter left out); it accepts the heading text, the anchor from a section URL, or a start only one heading has (`SA-92`), and a page without that heading answers `heading_not_found` with its heading list |
 | `get_page_for_agent` | Token-budgeted page projection: summary, key facts, outline, verification state, and `draft_active` (true while someone is editing the page collaboratively or its shared draft holds unpublished changes; your write still lands and merges into the draft, but a human may publish over it soon) |
 | `get_page_by_id` | Resolve a rename-stable `canonical_id` to the current page descriptor |
 | `get_page_neighbors` | A page's 1-hop Page Graph neighborhood without bodies: wikilinks out and in, plus cluster siblings and hub |

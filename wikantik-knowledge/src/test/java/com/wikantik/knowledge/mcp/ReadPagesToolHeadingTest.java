@@ -145,4 +145,22 @@ class ReadPagesToolHeadingTest {
         assertEquals( "not_found", e.get( "error" ).getAsString() );
         assertFalse( e.has( "headings" ) );
     }
+
+    @Test
+    void aUniqueHeadingStartIsAcceptedWhenNoHeadingMatchesExactly() throws Exception {
+        when( pageManager.getPureText( eq( "Doc" ), anyInt() ) ).thenReturn(
+                "# Log\n\n## SA-9: Nine\nnine\n\n## SA-92: Agents\nninety-two\n\n## SA-92\nexact\n" );
+        assertEquals( "SA-9: Nine", read( "sa-9" ).get( "heading" ).getAsString(), "not SA-92" );
+        assertEquals( "exact", read( "SA-92" ).get( "content" ).getAsString().lines().skip( 1 ).findFirst().orElse( "" ),
+                "exact text wins over a longer heading" );
+    }
+
+    @Test
+    void anAmbiguousHeadingStartIsNotFoundAndListsTheHeadings() throws Exception {
+        when( pageManager.getPureText( eq( "Doc" ), anyInt() ) ).thenReturn(
+                "## Step one\na\n\n## Step two\nb\n" );
+        final JsonObject e = read( "Step" );
+        assertEquals( "heading_not_found", e.get( "error" ).getAsString() );
+        assertEquals( 2, e.getAsJsonArray( "headings" ).size() );
+    }
 }

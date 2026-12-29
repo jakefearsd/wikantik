@@ -6,6 +6,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Knowledge search finds a record by its identifier. A query such as `SA-92` or `CVE-2026-1234` returns first the section whose heading starts with it (`assemble_bundle` and `/api/bundle`, hybrid and lexical mode), and weak similarity no longer withholds it. `read_pages` accepts a heading's start (`SA-92`) when only one heading on the page has it.
 - Documentation: the README explains how to connect a coding agent. The `wiki-context` agent skill no longer names tools that were removed with the Knowledge Graph (`traverse`, `query_nodes`), and it now says when to read a whole page, how to look up an identifier and how to use change notes.
 
 ## [2.11.5] - 2026-12-29

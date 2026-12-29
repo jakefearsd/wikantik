@@ -395,4 +395,70 @@ class HybridChunkSectionSourceCandidatesTest {
             new HybridChunkSectionSource( embedder, dense, bm25, repo, fuser(), 50, true );
         assertEquals( -1.0, lexical.candidates( "query", "PageB"::equals ).topSimilarity(), 1e-9 );
     }
+
+    private static final UUID N1 = UUID.fromString( "00000000-0000-0000-0000-0000000000c1" );
+    private static final UUID N2 = UUID.fromString( "00000000-0000-0000-0000-0000000000c2" );
+
+    /** Dense and BM25 both find only PageA; the chunk store holds sections whose headings start with SA-91 and SA-92. */
+    private static HybridChunkSectionSource identifierSource( final ContentChunkRepository repo, final boolean lexical ) {
+        final QueryEmbedder embedder = mock( QueryEmbedder.class );
+        when( embedder.embed( anyString() ) ).thenReturn( Optional.of( new float[]{ 0.1f } ) );
+        final ChunkVectorIndex dense = mock( ChunkVectorIndex.class );
+        when( dense.topKChunks( any(), anyInt() ) ).thenReturn( List.of( scored( A1, "PageA", 0.3 ) ) );
+        final LuceneBm25ChunkIndex bm25 = mock( LuceneBm25ChunkIndex.class );
+        when( bm25.topKChunks( anyString(), anyInt() ) ).thenReturn( List.of( scored( A1, "PageA", 3.0 ) ) );
+        final List< MentionableChunk > stored = List.of( chunk( A1, "PageA", "Intro", "a1 text" ),
+            chunk( N1, "Log", "SA-91: Backups", "sa 91" ), chunk( N2, "Log", "SA-92: Agents", "sa 92" ) );
+        when( repo.findByIds( anyList() ) ).thenAnswer( inv -> {
+            final List< UUID > ids = inv.getArgument( 0 );
+            return stored.stream().filter( c -> ids.contains( c.id() ) ).toList();
+        } );
+        when( repo.findSectionStartsByHeading( anyList(), anyInt() ) ).thenAnswer( inv -> {
+            final List< String > patterns = inv.getArgument( 0 );
+            return stored.stream().filter( c -> patterns.stream().anyMatch(
+                p -> java.util.regex.Pattern.compile( p ).matcher( c.headingPath().get( 0 ) ).find() ) ).toList();
+        } );
+        return new HybridChunkSectionSource( embedder, dense, bm25, repo, fuser(), 50, lexical );
+    }
+
+    private static List< String > texts( final SectionCandidates c ) {
+        return c.sections().stream().map( CandidateSection::text ).toList();
+    }
+
+    @Test
+    void aSectionNamedByTheQuerysIdentifierLeadsEvenWhenNeitherRankerFoundIt() {
+        for ( final boolean lexical : new boolean[]{ false, true } ) {
+            final SectionCandidates c =
+                identifierSource( mock( ContentChunkRepository.class ), lexical ).candidates( "SA-92" );
+            assertEquals( List.of( "sa 92", "a1 text" ), texts( c ) );
+        }
+    }
+
+    @Test
+    void severalIdentifiersLeadInTheQuerysOrder() {
+        assertEquals( List.of( "sa 92", "sa 91", "a1 text" ),
+            texts( identifierSource( mock( ContentChunkRepository.class ), false ).candidates( "SA-92 or sa-91?" ) ) );
+    }
+
+    @Test
+    void aNamedSectionOutsideThePageFilterIsNotReturned() {
+        assertEquals( List.of( "a1 text" ), texts( identifierSource( mock( ContentChunkRepository.class ), false )
+            .candidates( "SA-92", "PageA"::equals ) ) );
+    }
+
+    @Test
+    void aQueryWithoutAnIdentifierNeverSearchesHeadings() {
+        final ContentChunkRepository repo = mock( ContentChunkRepository.class );
+        assertEquals( List.of( "a1 text" ), texts( identifierSource( repo, false ).candidates( "agent backups" ) ) );
+        verify( repo, org.mockito.Mockito.never() ).findSectionStartsByHeading( anyList(), anyInt() );
+    }
+
+    @Test
+    void aFailedHeadingLookupKeepsTheOrdinaryRanking() {
+        final ContentChunkRepository repo = mock( ContentChunkRepository.class );
+        final HybridChunkSectionSource source = identifierSource( repo, false );
+        org.mockito.Mockito.doThrow( new RuntimeException( "db down" ) )
+            .when( repo ).findSectionStartsByHeading( anyList(), anyInt() );
+        assertEquals( List.of( "a1 text" ), texts( source.candidates( "SA-92" ) ) );
+    }
 }

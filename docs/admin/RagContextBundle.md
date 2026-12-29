@@ -115,6 +115,8 @@ How many sections come back depends on coverage:
 
 `hint` appears when at least 3 sections are returned and one page supplies at least half of them (the first page on a tie): `<k> of <n> sections are from <slug>; read_pages may be cheaper`.
 
+**Record identifiers.** An embedding says almost nothing about a token such as `SA-92` or `CVE-2026-1234`. In `hybrid` and `lexical` mode, on REST and MCP alike, a query holding one (letters, a hyphen, digits; up to 3 per query, any case) also looks up the sections whose own heading starts with it and puts up to 3 of them first. `SA-9` does not match `SA-92: ...`, and an identifier only mentioned in the text, or carried by a parent heading, does not count. The MCP coverage gate never withholds such a section: when the rest of the bundle is weak, only the named sections come back, labelled `partial`, and `topSimilarity` keeps its low value. A lookup that fails is logged and the ordinary ranking is served.
+
 A bundle withheld as weak is logged with `result_count = 0` and coverage `weak`, which is what the content-gap loop reads. Lexical bundles are logged without coverage.
 
 ### The coverage signal

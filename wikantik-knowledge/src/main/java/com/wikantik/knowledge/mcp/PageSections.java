@@ -37,7 +37,7 @@ import java.util.regex.Pattern;
  * heading of the same or a higher level, so its sub-sections come with it. The page is parsed as Markdown, so a
  * {@code ## } line inside a fenced code block is not a heading. A heading is found by its text (case-insensitive,
  * ignoring emphasis and backticks) or by the anchor the page view gives it ({@link HeadingSlugs}), the fragment of
- * a section URL.
+ * a section URL; failing both, by its start when only one heading starts that way ({@code SA-92}).
  */
 final class PageSections {
 
@@ -78,6 +78,10 @@ final class PageSections {
             }
         }
         if ( first == null ) {
+            first = uniqueStart( headings, wanted );
+            matches = 1;
+        }
+        if ( first == null ) {
             return null;
         }
         int end = body.length();
@@ -89,6 +93,22 @@ final class PageSections {
         }
         return new Section( first.getText().toString().strip(),
                 body.substring( first.getStartOffset(), end ).stripTrailing(), matches );
+    }
+
+    /**
+     * The only heading that starts with {@code wanted} and does not continue its last word or number ({@code SA-9} is
+     * not {@code SA-92: ...}), or null when there is none or more than one.
+     */
+    private static Heading uniqueStart( final List< Heading > headings, final String wanted ) {
+        if ( wanted.isEmpty() ) {
+            return null;
+        }
+        final List< Heading > starts = headings.stream().filter( h -> {
+            final String title = normalize( h.getText().toString() );
+            return title.startsWith( wanted ) && title.length() > wanted.length()
+                    && !Character.isLetterOrDigit( title.charAt( wanted.length() ) );
+        } ).toList();
+        return starts.size() == 1 ? starts.get( 0 ) : null;
     }
 
     /** Heading titles in document order, at most {@link #MAX_LISTED_HEADINGS}. */

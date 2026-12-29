@@ -791,4 +791,33 @@ class AssembleBundleToolTest {
         assertNull( optionsPassedTo( svc ).pageFilter() );
         assertEquals( 3, body.getAsJsonObject( "scope" ).get( "outOfScopeDropped" ).getAsInt() );
     }
+
+    private static BundleSection scoredSection( final String slug, final String heading, final double score ) {
+        return new BundleSection( slug, slug, List.of( slug, heading ), "text of " + heading, score, null );
+    }
+
+    private static JsonObject weakBundleFor( final String query, final Map< String, Object > args ) {
+        final ContextBundle weak = new ContextBundle( query, List.of(
+                scoredSection( "Log", "SA-92: Agents", 0.0 ), scoredSection( "Other", "Unrelated", 0.31 ) ),
+                new BundleCoverage( 2, 2, 0.31, BundleCoverage.WEAK ) );
+        return bodyOf( new AssembleBundleTool( q -> weak, () -> null ).execute( args ) );
+    }
+
+    @Test
+    void aSectionTheQueryNamesByIdentifierIsReturnedAlthoughSimilarityIsWeak() {
+        final JsonObject body = weakBundleFor( "SA-92", Map.of( "query", "SA-92" ) );
+        assertEquals( 1, body.getAsJsonArray( "pages" ).size() );
+        assertEquals( "Log", body.getAsJsonArray( "pages" ).get( 0 ).getAsJsonObject().get( "slug" ).getAsString() );
+        assertEquals( BundleCoverage.PARTIAL, body.getAsJsonObject( "coverage" ).get( "confidence" ).getAsString() );
+        assertEquals( 0.31, body.getAsJsonObject( "coverage" ).get( "topSimilarity" ).getAsDouble(), 1e-9 );
+        assertFalse( body.has( "nearest" ) );
+    }
+
+    @Test
+    void aWeakBundleWhoseHeadingsTheQueryDoesNotNameStaysGated() {
+        final JsonObject body = weakBundleFor( "SA-9", Map.of( "query", "SA-9" ) );
+        assertEquals( 0, body.getAsJsonArray( "pages" ).size() );
+        assertEquals( BundleCoverage.WEAK, body.getAsJsonObject( "coverage" ).get( "confidence" ).getAsString() );
+        assertEquals( 2, body.getAsJsonArray( "nearest" ).size() );
+    }
 }

@@ -252,6 +252,31 @@ class PrivateClusterDenseIT {
         assertFalse( briefing.contains( "caliper pistons" ), "the superseded text is left out: " + briefing );
     }
 
+    /** An identifier finds the section titled with it, although its meaning matches nothing; a private one stays hidden. */
+    @Test
+    void anIdentifierFindsTheSectionTitledWithItAndNoPrivateOne() throws Exception {
+        put( "DenseIdentifierLog", "---\nsummary: kettle upkeep log\n---\n# Kettle log\n\n## ZQ-412: Lid hinge\n\nOil the hinge yearly.\n\n"
+                + "## ZQ-41: Descaling\n\nUse citric acid every quarter.\n" );
+        put( "DenseIdentifierMentions", "---\nsummary: kettle chatter\n---\n# Kettle chatter\n\n" + "ZQ-41 again, see ZQ-41. ".repeat( 20 ) + "\n" );
+        put( "DenseIdentifierPrivate", "---\ncluster: it-private\nsummary: private kettle log\n---\n# Private kettle log\n\n"
+                + "## ZQ-41: Hidden descaling\n\nThe private kettle is in the cellar.\n" );
+        final McpSession agent = new McpSession( "knowledge-mcp", mintKey( "mcp_agent" ) );
+        final McpSession anyone = new McpSession( "knowledge-mcp" );
+        final Map< String, Object > args = Map.of( "query", "ZQ-41" );
+        await( "the agent key never got both sections by identifier", () -> agent.call( "assemble_bundle", args ),
+                body -> body.contains( "citric acid" ) && body.contains( "in the cellar" ) );
+
+        final String raw = anyone.call( "assemble_bundle", args );
+        assertFalse( raw.contains( "DenseIdentifierPrivate" ) || raw.contains( "cellar" ), "a private section leaked: " + raw );
+        final int named = raw.indexOf( "ZQ-41: Descaling" );
+        assertTrue( named >= 0 && raw.contains( "citric acid" ), "the named section is returned: " + raw );
+        for ( final String other : List.of( "ZQ-412: Lid hinge", "DenseIdentifierMentions" ) ) {
+            assertTrue( !raw.contains( other ) || raw.indexOf( other ) > named, "the named section comes first: " + raw );
+        }
+        final String section = anyone.call( "read_pages", Map.of( "slugs", List.of( "DenseIdentifierLog" ), "heading", "ZQ-41" ) );
+        assertTrue( section.contains( "citric acid" ) && !section.contains( "hinge" ), section );
+    }
+
     // ------------------------------------------------------------------ assertions
 
     private static void assertSurfacesHide( final HttpClient who, final String label, final String q ) throws Exception {

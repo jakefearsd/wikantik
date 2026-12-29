@@ -157,11 +157,12 @@ public class CollabTwoBrowserIT extends WithIntegrationTestSetup {
         use( aliceBrowser );
         EditWikiPage.awaitDocumentContaining( "JANNE-SAYS-HI", PROPAGATE );
 
-        // Alice types at the start; janne sees it.
+        // Alice types at the start; janne sees it, the trailing space included: it would otherwise arrive between
+        // the two calls below and leave janne's caret one before the end.
         EditWikiPage.setCaret( 0 );
         EditWikiPage.pressKeys( "ALICE-SAYS-HI " );
         use( janneBrowser );
-        EditWikiPage.awaitDocumentContaining( "ALICE-SAYS-HI", PROPAGATE );
+        EditWikiPage.awaitDocumentContaining( "ALICE-SAYS-HI ", PROPAGATE );
 
         // Both type at once, at opposite ends, without waiting for each other.
         EditWikiPage.setCaret( EditWikiPage.documentText().length() );

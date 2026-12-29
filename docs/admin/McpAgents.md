@@ -147,7 +147,7 @@ The `type: "http"` entries use Streamable HTTP and send your key as a bearer hea
     "wikantik-knowledge": {
       "type": "http",
       "url": "https://wiki.example.com/knowledge-mcp",
-      "headers": { "Authorization": "Bearer ${WIKANTIK_MCP_READ_KEY}" }
+      "headers": { "Authorization": "Bearer ${WIKANTIK_API_KEY}" }
     },
     "wikantik-admin": {
       "type": "http",
@@ -160,8 +160,24 @@ The `type: "http"` entries use Streamable HTTP and send your key as a bearer hea
 
 Use an `mcp_agent` key (or `mcp_read`, for public pages only) for the knowledge entry and an `mcp_admin` key for the admin entry.
 
+`WIKANTIK_API_KEY` is also the variable the [session-start hook](../../clients/claude-code/README.md) reads, so one
+`mcp_agent` key in your own environment serves both.
+
 Keep the admin entry out of any shared or checked-in config unless the key comes from
 the environment.
+
+### Get good answers
+
+`assemble_bundle` returns the best-matching sections, not whole pages. Three habits make up for that:
+
+- **Read the whole page before you act on it.** A bundle can return a runbook's explanation without its commands, or part
+  of a long table. Pass the page's `slug` to `read_pages`, with `heading` for one section.
+- **Look up an identifier by its page.** Searching for a bare ID such as `SA-92` or `ADR-0013` matches poorly, because
+  retrieval ranks by meaning. Call `read_pages` with the page that holds it and the full `heading`. If the heading is
+  not exact, the answer is `heading_not_found` with the list of headings to choose from.
+- **Follow `notes`.** Where a section and its change note disagree, the note is right.
+
+The [wiki-context skill](../../clients/skills/wiki-context/SKILL.md) puts these rules in a form an agent can load.
 
 ## Use /tools/* from non-MCP clients
 

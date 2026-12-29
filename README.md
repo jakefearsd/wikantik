@@ -80,6 +80,37 @@ Search is keyword-only (BM25) at this point, because the image bundles no embedd
 
 Stop the stack with `bin/container.sh -e base down`; add `--volumes` to delete the database and pages as well. If port 8080 is taken, set `WIKANTIK_HOST_PORT=18080` in `.env`. [GettingStartedGuide](docs/admin/GettingStartedGuide.md) covers the first login in detail, the bare-metal path for development, and common pitfalls. A running instance to look at first: [wiki.wikantik.com](https://wiki.wikantik.com/), for example [WikantikPlatformHub](https://wiki.wikantik.com/wiki/WikantikPlatformHub), [GoodMcpDesign](https://wiki.wikantik.com/wiki/GoodMcpDesign) and [AgentCookbook](https://wiki.wikantik.com/wiki/AgentCookbook).
 
+## Connect a coding agent
+
+Any MCP client can read the wiki. These steps are for Claude Code; [McpAgents](docs/admin/McpAgents.md) has the details and the other clients.
+
+1. **Create a key** at `/admin/apikeys`. Choose the scope by what the agent may see:
+
+   | Scope | The agent can | Who can create the key |
+   |---|---|---|
+   | `mcp_read` | search and read public pages | any signed-in user, under Preferences |
+   | `mcp_agent` | also read private clusters, such as host pages and runbooks | an administrator |
+   | `mcp_admin` | also write pages, through the admin server; treat it as an administrator's password | an administrator |
+
+2. **Put the key in your own environment** as `WIKANTIK_API_KEY`, never in a committed file, and add the server to the project's `.mcp.json`:
+
+   ```json
+   {
+     "mcpServers": {
+       "wikantik-knowledge": {
+         "type": "http",
+         "url": "https://wiki.example.com/knowledge-mcp",
+         "headers": { "Authorization": "Bearer ${WIKANTIK_API_KEY}" }
+       }
+     }
+   }
+   ```
+
+3. **Try it.** Ask the agent something only your wiki knows. It should call `assemble_bundle` and name the pages it used.
+4. **Optional: a briefing at the start of every session.** A hook adds the project's pages and the shared pages they cite to the first prompt: [Claude Code](clients/claude-code/README.md), [Antigravity](clients/antigravity/README.md). The [wiki-context skill](clients/skills/wiki-context/SKILL.md) teaches an agent when to search, when to read a whole page and how to cite.
+
+Each section an agent receives says when its page was last edited and verified. If a newer decision has replaced it, the section carries that note too ([RagContextBundle](docs/admin/RagContextBundle.md#change-notes-and-dates)).
+
 ## Deploy it
 
 - **One Docker host.** [DockerDeployment](docs/admin/DockerDeployment.md) covers the production overlay (backup sidecar, bind-mounted pages, resource limits), environment variables, upgrades and the blue/green topology. Release images are published to `ghcr.io/jakefearsd/wikantik` as `X.Y.Z` and `latest`.
@@ -110,7 +141,7 @@ The full index is [docs/README.md](docs/README.md):
 - **Reader comment threads and @-mentions**, with an opt-in loop where agents answer threads through the admin MCP (an agent may resolve a thread only when it holds a comment from a person who could edit the page), and version-pinned **citations** that flag stale quotes: [CommentsAndMentions](docs/user/CommentsAndMentions.md), [Citations](docs/user/Citations.md)
 - **Obsidian dialect and vault import/export**: block references, `==highlights==`, `%%comments%%` hidden from readers who cannot edit, and inline `#tags`: [ObsidianImportExport](docs/user/ObsidianImportExport.md)
 - **MCP servers and an OpenAPI tool server** for AI agents (admin and knowledge MCP, plus `/tools/*`); tool lists and counts are in [McpAgents](docs/admin/McpAgents.md)
-- **RAG context bundle and session briefing** (`/api/bundle`, `/api/briefing`): [RagContextBundle](docs/admin/RagContextBundle.md)
+- **RAG context bundle and session briefing** (`/api/bundle`, `/api/briefing`), with page dates and notes on replaced decisions: [RagContextBundle](docs/admin/RagContextBundle.md)
 - **Raw content and change feed** for crawlers and RAG pipelines: [IndexingSupport](docs/admin/IndexingSupport.md)
 - **External-source connectors** that sync into derived pages, plus document ingest: [Connectors](docs/admin/Connectors.md), [DerivedPagesAndIngest](docs/admin/DerivedPagesAndIngest.md)
 - **RDF/OWL ontology** with public SPARQL: [OntologyManagement](docs/admin/OntologyManagement.md)

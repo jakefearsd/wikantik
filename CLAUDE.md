@@ -159,7 +159,7 @@ Every agent-facing surface (endpoint, module, protocol, auth): [ProjectReference
 ### Security Model
 
 - Page-level ACLs are inline `[{ALLOW view Admin}]` in page content. All `/api/*` endpoints check ACLs via `RestServletBase.checkPagePermission()`. `/admin/*` is protected by `AdminAuthFilter` (requires `AllPermission`).
-- **Private clusters** (`wikantik.access.privateClusters`, + `.viewers`): one gate, `PrivateClusterGate`; a page ACL can only narrow further; the admin MCP bypasses it by design. Settings need a restart plus `POST /admin/ontology/rebuild` (WikantikOperations 1.12).
+- **Private clusters** (`wikantik.access.privateClusters`, + `.viewers`): one gate, `PrivateClusterGate`; a page ACL can only narrow further; the admin MCP bypasses it by design, and an `mcp_agent` (or wider) key reads them on `/knowledge-mcp` and `/api/briefing`. Settings need a restart plus `POST /admin/ontology/rebuild` (WikantikOperations 1.12).
 - `JDBCPlugin` (page-authored SQL against the wiki datasource) ships **disabled by default** behind `wikantik.plugin.jdbc.enabled` (checked before even the admin gate) — enable it only if you accept that a high-privilege DB role executes editor-supplied SQL.
 - Connector fetches pass `EgressGuard` (SSRF policy, re-checked on every redirect hop); `wikantik.connectors.egress.allowPrivate=true` opts a deliberate internal crawl back in.
 - Render caches skip viewer-dependent output — a render that consults the caller's session/ACLs (e.g. ACL-aware `InsertPage`, `$username`) must flag itself via `Context.VAR_VIEWER_SENSITIVE`, which excludes it from the principal-less document/HTML caches.

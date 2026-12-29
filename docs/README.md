@@ -74,6 +74,9 @@ For people who deploy, configure, secure and operate a wiki.
 | Guide | What it covers |
 |---|---|
 | [McpAgents](admin/McpAgents.md) | Connecting AI agents to the admin and knowledge MCP servers and the OpenAPI tool server; the only place tool counts are stated. |
+| [Claude Code hook](../clients/claude-code/README.md) | Adding a wiki briefing to the first prompt of every Claude Code session. |
+| [Antigravity client](../clients/antigravity/README.md) | The same briefing, and the MCP server entry, for Antigravity. |
+| [wiki-context skill](../clients/skills/wiki-context/SKILL.md) | Instructions to give an agent: when to search the wiki, when to read a whole page, how to cite. |
 | [RagContextBundle](admin/RagContextBundle.md) | The context bundle and session briefing endpoints: what they return and how to tune them. |
 | [IndexingSupport](admin/IndexingSupport.md) | Raw content, server-rendered pages and the change feed for crawlers and RAG pipelines. |
 | [Connectors](admin/Connectors.md) | Syncing external sources into derived pages from the admin UI. |

@@ -7,8 +7,8 @@ description: Use when you need company/wiki context to ground a task — session
 
 Grounds a task in the Wikantik knowledge base using its MCP tool surface —
 `get_briefing`, `assemble_bundle`, `retrieve_context`, `read_pages`,
-`traverse`, `query_nodes`, `sparql_query`, and related read tools on the
-wiki's knowledge MCP server.
+`get_page_neighbors`, `sparql_query`, and related read tools on the wiki's
+knowledge MCP server.
 
 > **Portability (MCP-only):** every action in this skill goes through MCP
 > server tools. Never fall back to a raw HTTP request, curl, or a shell
@@ -49,7 +49,9 @@ already answer, call `assemble_bundle` with the question as the query. Every
 bundle carries a coverage block (`confidence`, `topSimilarity`). Sections are
 grouped by page under `pages`. Branch on `confidence`:
 
-- **`strong`** — cite the returned sections and proceed.
+- **`strong`** — cite the returned sections and proceed. Before you *act* on a
+  runbook or a table, read the page with `read_pages`: a bundle returns the
+  best-matching sections, so the commands or some rows can be missing.
 - **`partial`** — the bundle is thin (up to 3 sections); don't answer from it
   as-is. Escalate (step 3) before making any claim.
 - **`weak`** — no sections come back. The bundle lists up to 3 `nearest`
@@ -58,6 +60,15 @@ grouped by page under `pages`. Branch on `confidence`:
   sections themselves.
 - **`unknown`** — treat the same as `partial`/`weak`: escalate rather than
   assume.
+
+A section can carry `notes`. `Superseded by` means none of it holds any more,
+`Changed by` means part of it does not; where they disagree, follow the note.
+`edited` and `verified` say how current the page is.
+
+For an identifier (`SA-92`, `ADR-0013`), don't search: a bare ID matches
+poorly. Call `read_pages` with the page that holds it and the full `heading`.
+If the heading is not exact, the answer lists the page's headings; pick from
+that list and call again.
 
 Never present a `partial`/`weak`/`unknown` bundle's contents as if it were a
 confident answer.
@@ -72,13 +83,16 @@ stop as soon as one step gives you what you need:
    relevant before reading them in full.
 2. **`read_pages`** (≤20 slugs per call) — pull full page bodies once you
    know which pages matter, to read past what a section snippet showed.
-3. **`traverse`** / **`query_nodes`** — when the question is really about
-   entities and their relationships (a Knowledge Graph question, not a
-   passage-retrieval one).
+3. **`get_page_neighbors`** — when the question is how pages relate: a page's
+   wikilinks in and out, plus the other pages of its cluster.
 4. **`sparql_query`** — for counts, enumeration, or any question whose
    answer is "how many" / "list all" rather than "what does the wiki say
    about X". Passage retrieval is a poor tool for counting; the ontology
    query surface is built for it.
+
+A page the key may not see answers `not_found`, the same as a page that does
+not exist. If you expected a host page or a runbook, say that the key may be too
+narrow (`mcp_agent` reads private clusters, `mcp_read` does not).
 
 If every rung of the ladder still comes up empty, say the wiki doesn't have
 grounding for the question — don't fill the gap from general knowledge and

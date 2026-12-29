@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Documentation: the README explains how to connect a coding agent. The `wiki-context` agent skill no longer names tools that were removed with the Knowledge Graph (`traverse`, `query_nodes`), and it now says when to read a whole page, how to look up an identifier and how to use change notes.
+
 ## [2.11.5] - 2026-12-29
 
 - Security: the REST endpoints that read a page by name (`/api/pages`, history, diff, links, attachments, comment threads) answer for a page of a private cluster exactly as for a page that does not exist. They answered 403, which confirmed the name to anyone who guessed it. A page closed by its own `[{ALLOW ...}]` rule keeps the 403, and so do writes.

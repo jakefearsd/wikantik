@@ -70,7 +70,7 @@ public final class BundleServiceWiring {
      */
     public static final int SECTIONS_PER_PAGE = 20;
     /** Default token budget for serving a whole section ({@code wikantik.bundle.expand.max_tokens}). */
-    static final int EXPAND_MAX_TOKENS = 400;
+    static final int EXPAND_MAX_TOKENS = 1000;
 
     private BundleServiceWiring() {}
 
@@ -272,8 +272,8 @@ public final class BundleServiceWiring {
     }
 
     /**
-     * Whole-section expansion from {@code wikantik.bundle.expand.enabled} (default false) and
-     * {@code wikantik.bundle.expand.max_tokens} (default 400). A value that is not a boolean, or a budget that is not
+     * Whole-section expansion from {@code wikantik.bundle.expand.enabled} (default true) and
+     * {@code wikantik.bundle.expand.max_tokens} (default 1000). A value that is not a boolean, or a budget that is not
      * a positive integer, is logged and the default used.
      */
     static SectionExpansion expansionFrom( final Properties props ) {
@@ -283,11 +283,11 @@ public final class BundleServiceWiring {
 
     private static boolean expandEnabled( final Properties props ) {
         final String raw = props.getProperty( "wikantik.bundle.expand.enabled" );
-        if ( raw == null || raw.isBlank() ) return false;
+        if ( raw == null || raw.isBlank() ) return true;
         final String v = raw.trim();
         if ( !"true".equalsIgnoreCase( v ) && !"false".equalsIgnoreCase( v ) ) {
-            LOG.warn( "Invalid wikantik.bundle.expand.enabled '{}'; using false", raw );
-            return false;
+            LOG.warn( "Invalid wikantik.bundle.expand.enabled '{}'; using true", raw );
+            return true;
         }
         return Boolean.parseBoolean( v );
     }

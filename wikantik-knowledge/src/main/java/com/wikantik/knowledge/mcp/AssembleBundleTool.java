@@ -62,8 +62,8 @@ public class AssembleBundleTool extends AbstractMcpTool {
     private static final String DESCRIPTION = "PRIMARY tool for answering a question from the wiki: ranked, "
             + "de-duplicated, version-pinned wiki sections to ground your answer on. Ground your answer ONLY in the "
             + "returned text and cite it as slug @ version. Does NOT synthesize an answer. Returns {query, coverage: "
-            + "{confidence, topSimilarity}, pages: [{slug, version, edited, verified, title, sections: [{heading, score, notes, text}]}], "
-            + "nearest, hint, scope}; edited, verified, title, notes, nearest, hint and scope appear only when they apply. "
+            + "{confidence, topSimilarity}, pages: [{slug, version, edited, verified, title, sections: [{heading, score, notes, text, truncated}]}], "
+            + "nearest, hint, scope}; edited, verified, title, notes, truncated, nearest, hint and scope appear only when they apply. "
             + "'notes' says what has replaced (Superseded by) or partly changed (Changed by) a section since it was "
             + "written: where the two disagree, follow the note. Pages come in the "
             + "rank order of their best section; title + heading is the section's full heading path. How many "
@@ -78,8 +78,8 @@ public class AssembleBundleTool extends AbstractMcpTool {
             + "Optional 'clusters' "
             + "limits sections to those clusters and their sub-clusters (names from list_clusters). When coverage is "
             + "weak or partial, refine your query or escalate to sparql_query / get_ontology for exact counts and "
-            + "enumerations. A returned section can be one part of what sits under its heading; read_pages with "
-            + "heading returns the whole section.";
+            + "enumerations. 'text' is everything under the section's own heading, sub-sections excluded; with "
+            + "truncated: true it is only a part, and read_pages with heading returns the rest and any sub-sections.";
 
     private final BundleAssemblyService service;
     /** Resolved at call time (not construction) so it survives the post-startup wiring order; may yield null. */

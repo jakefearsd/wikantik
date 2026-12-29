@@ -61,6 +61,11 @@ grouped by page under `pages`. Branch on `confidence`:
 - **`unknown`** — treat the same as `partial`/`weak`: escalate rather than
   assume.
 
+A section's `text` is everything under its own heading. `truncated: true` means
+it is only a part (long sections): call `read_pages` with that page and `heading`
+before you rely on a table being complete or a procedure having all its steps.
+Sub-sections are separate sections and may not be in the bundle.
+
 A section can carry `notes`. `Superseded by` means none of it holds any more,
 `Changed by` means part of it does not; where they disagree, follow the note.
 `edited` and `verified` say how current the page is.

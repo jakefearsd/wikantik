@@ -250,18 +250,60 @@ class DefaultBundleAssemblyServiceTest {
         assertEquals( s.text(), s.citation().span() );
     }
 
-    @Test
-    void expansionStopsAfterTwelveSections() {
+    /** Twenty sections, each stored as two chunks of which the first matched. */
+    private static ExpandingSource twentySplitSections() {
         final List< CandidateSection > twenty = new ArrayList<>();
         for ( int i = 0; i < 20; i++ ) {
             twenty.add( new CandidateSection( "P" + i, List.of( "H" ), "t" + i, 1.0 - i * 0.01 ) );
         }
-        final ExpandingSource source = new ExpandingSource( twenty, slug -> List.of( stored( slug, 0, "t" + slug.substring( 1 ) ) ) );
+        return new ExpandingSource( twenty,
+            slug -> List.of( stored( slug, 0, "t" + slug.substring( 1 ) ), stored( slug, 1, "rest" ) ) );
+    }
 
-        final ContextBundle b = expandingService( source, 20, () -> null ).assemble( "q" );
+    @Test
+    void everyKeptSectionIsServedWholeInALargePoolToo() {
+        final ContextBundle b = expandingService( twentySplitSections(), 12, () -> null )
+            .assemble( "q", new BundleOptions( null, 20 ) );
 
         assertEquals( 20, b.sections().size() );
-        assertEquals( 12, source.lookups.size(), "only the first twelve kept sections are looked up" );
+        assertTrue( b.sections().stream().allMatch( s -> s.text().endsWith( "\n\nrest" ) && Boolean.FALSE.equals( s.truncated() ) ),
+            "a caller that filters a larger pool by cluster must not get fragments from its tail" );
+    }
+
+    @Test
+    void aCallerCanAskForTheMatchedPassagesOnly() {
+        final ExpandingSource source = twentySplitSections();
+
+        final ContextBundle b = expandingService( source, 12, () -> null )
+            .assemble( "q", new BundleOptions( null, 20, null, false ) );
+
+        assertEquals( List.of(), source.lookups );
+        assertEquals( "t0", b.sections().get( 0 ).text() );
+        assertNull( b.sections().get( 0 ).truncated(), "completeness was not checked" );
+    }
+
+    @Test
+    void aSourceThatRecordsNoChunksLeavesCompletenessUnknown() {
+        final SectionCandidateSource pageGated = q -> SectionCandidates.of(
+            List.of( new CandidateSection( "P", List.of( "H" ), "one line", 0.9 ) ), -1.0 );
+
+        final BundleSection s = expandingService( pageGated, 12, () -> null ).assemble( "q" ).sections().get( 0 );
+
+        assertEquals( "one line", s.text() );
+        assertNull( s.truncated(), "a complete section must not be called truncated because nobody could look" );
+    }
+
+    @Test
+    void aSectionLargerThanTheBudgetIsMarkedTruncated() {
+        final String matched = "m".repeat( 100 );
+        final ExpandingSource source = new ExpandingSource(
+            List.of( new CandidateSection( "Big", List.of( "H" ), matched, 0.9 ) ),
+            slug -> List.of( stored( slug, 0, matched ), stored( slug, 1, "x".repeat( 1600 ) ) ) );
+
+        final BundleSection s = expandingService( source, 12, () -> null ).assemble( "q" ).sections().get( 0 );
+
+        assertEquals( matched, s.text() );
+        assertEquals( Boolean.TRUE, s.truncated() );
     }
 
     @Test
@@ -277,6 +319,7 @@ class DefaultBundleAssemblyServiceTest {
         assertEquals( 1, source.lookups.size(), "after a failed lookup the rest of the bundle is not looked up" );
         assertEquals( List.of( "matched0", "matched1", "matched2", "matched3", "matched4" ),
             b.sections().stream().map( BundleSection::text ).toList() );
+        assertTrue( b.sections().stream().allMatch( s -> Boolean.TRUE.equals( s.truncated() ) ), "nothing says these are whole" );
     }
 
     private static DefaultBundleAssemblyService denseService( final double topSim, final double... scores ) {
@@ -509,6 +552,6 @@ class DefaultBundleAssemblyServiceTest {
         assertEquals( 16, out.size(), "nothing in scope is dropped by the rerank stages" );
         assertTrue( out.stream().noneMatch( s -> "P4".equals( s.slug() ) ), "the filter holds on every returned section" );
         assertEquals( 16, out.stream().map( s -> s.slug() + "|" + s.headingPath() ).distinct().count(), "no duplicates" );
-        assertTrue( source.lookups.size() <= 12, "at most twelve chunk lookups, got " + source.lookups.size() );
+        assertEquals( 16, source.lookups.size(), "one chunk lookup per returned section" );
     }
 }

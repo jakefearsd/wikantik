@@ -120,10 +120,11 @@ class PrivateClusterDenseIT {
 
         // The knowledge MCP's retrieval tools.
         final McpSession mcp = new McpSession( "knowledge-mcp" );
-        final String retrieved = mcp.call( "retrieve_context", Map.of( "query", QUERY ) );
+        // maxPages: hidden pages are dropped after the cut, and the two hidden twins use up places of the default five.
+        final String retrieved = mcp.call( "retrieve_context", Map.of( "query", QUERY, "maxPages", 20 ) );
         assertTrue( retrieved.contains( PUBLIC_PAGE ), "positive control: the public twin is retrieved over MCP: " + retrieved );
         assertHidden( "mcp retrieve_context", retrieved );
-        assertHidden( "mcp retrieve_context (marker)", mcp.call( "retrieve_context", Map.of( "query", MARKER ) ) );
+        assertHidden( "mcp retrieve_context (marker)", mcp.call( "retrieve_context", Map.of( "query", MARKER, "maxPages", 20 ) ) );
         // includeWeak and maxSections: the coverage gate would otherwise withhold or cut sections, and the
         // positive control would test the gate instead of the ACL.
         final String assembled = mcp.call( "assemble_bundle", Map.of( "query", QUERY, "includeWeak", true, "maxSections", 12 ) );
@@ -275,6 +276,47 @@ class PrivateClusterDenseIT {
         }
         final String section = anyone.call( "read_pages", Map.of( "slugs", List.of( "DenseIdentifierLog" ), "heading", "ZQ-41" ) );
         assertTrue( section.contains( "citric acid" ) && !section.contains( "hinge" ), section );
+    }
+
+    /** A procedure stored in several chunks is served from its explanation to its last step; a longer one says it is cut. */
+    @Test
+    void aSectionComesWholeAndOneThatIsTooLongSaysSo() throws Exception {
+        final String why = "The greenhouse pump stalls when the intake filter clogs with leaves and grit. ";
+        put( "DensePumpRunbook", "---\nsummary: greenhouse pump runbook\n---\n# Greenhouse pump\n\n## ZR-7: Restarting the pump\n\n"
+                + "Open with zzfirstline. " + why.repeat( 18 ) + "\n\n| Light | Meaning |\n|---|---|\n| red | zztablerow stalled |\n\n"
+                + "1. Switch the pump off at the wall and wait until the motor is quiet. " + why.repeat( 12 )
+                + "\n2. Rinse the filter.\n3. Switch it on again, zzlaststep.\n" );
+        put( "DensePumpHistory", "---\nsummary: greenhouse pump history\n---\n# Pump history\n\n## ZR-8: Every repair so far\n\n"
+                + java.util.stream.IntStream.range( 0, 9 ).mapToObj( i -> "Repair " + i + ". " + why.repeat( 12 ) )
+                        .collect( java.util.stream.Collectors.joining( "\n\n" ) ) + "\n" );
+        final McpSession mcp = new McpSession( "knowledge-mcp" );
+        await( "the runbook never came whole", () -> mcp.call( "assemble_bundle", Map.of( "query", "ZR-7" ) ),
+                body -> body.contains( "zzfirstline" ) && body.contains( "zztablerow" ) && body.contains( "zzlaststep" ) );
+        assertFalse( section( mcp.call( "assemble_bundle", Map.of( "query", "ZR-7" ) ), "ZR-7" ).has( "truncated" ) );
+
+        // The briefing keeps to the passage that matched, which also proves that the section is stored in pieces.
+        final String briefing = get( anonymous, "/api/briefing?prompt=ZR-7&format=json" ).body();
+        assertTrue( briefing.contains( "ZR-7: Restarting the pump" ), briefing );
+        assertFalse( briefing.contains( "zzfirstline" ) && briefing.contains( "zzlaststep" ), briefing );
+
+        await( "the history was never found", () -> mcp.call( "assemble_bundle", Map.of( "query", "ZR-8" ) ),
+                body -> body.contains( "ZR-8: Every repair so far" ) );
+        assertTrue( section( mcp.call( "assemble_bundle", Map.of( "query", "ZR-8" ) ), "ZR-8" ).get( "truncated" ).getAsBoolean() );
+        final String whole = mcp.call( "read_pages", Map.of( "slugs", List.of( "DensePumpHistory" ), "heading", "ZR-8" ) );
+        assertTrue( whole.contains( "Repair 0." ) && whole.contains( "Repair 8." ), whole );
+    }
+
+    /** The section of an assemble_bundle answer whose own heading starts with {@code id}. */
+    private static JsonObject section( final String bundle, final String id ) {
+        for ( final JsonElement page : JsonParser.parseString( bundle ).getAsJsonObject().getAsJsonArray( "pages" ) ) {
+            for ( final JsonElement s : page.getAsJsonObject().getAsJsonArray( "sections" ) ) {
+                final JsonArray heading = s.getAsJsonObject().getAsJsonArray( "heading" );
+                if ( !heading.isEmpty() && heading.get( heading.size() - 1 ).getAsString().startsWith( id ) ) {
+                    return s.getAsJsonObject();
+                }
+            }
+        }
+        return fail( "no section titled " + id + ": " + bundle );
     }
 
     // ------------------------------------------------------------------ assertions

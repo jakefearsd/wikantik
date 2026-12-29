@@ -32,8 +32,16 @@ import java.util.function.Predicate;
  *                    configured cap. A caller that partitions or re-ranks the bundle itself (the
  *                    session briefing) asks for a larger candidate pool than a reader would see.
  * @param pageFilter  tests a page slug; only pages it accepts may contribute sections. {@code null} means no filter.
+ * @param wholeSections false serves only the passage of each section that matched, for a caller that fits many
+ *                      sections into a token budget (the session briefing); true leaves it to the service's setting.
  */
-public record BundleOptions( RetrievalMode mode, Integer maxSections, Predicate< String > pageFilter ) {
+public record BundleOptions( RetrievalMode mode, Integer maxSections, Predicate< String > pageFilter,
+                             boolean wholeSections ) {
+
+    /** Options with whole sections. */
+    public BundleOptions( final RetrievalMode mode, final Integer maxSections, final Predicate< String > pageFilter ) {
+        this( mode, maxSections, pageFilter, true );
+    }
 
     /** Options without a page filter. */
     public BundleOptions( final RetrievalMode mode, final Integer maxSections ) {

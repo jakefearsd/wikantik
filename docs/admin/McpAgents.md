@@ -170,8 +170,9 @@ the environment.
 
 `assemble_bundle` returns the best-matching sections, not whole pages. Three habits make up for that:
 
-- **Read the whole page before you act on it.** A bundle can return a runbook's explanation without its commands, or part
-  of a long table. Pass the page's `slug` to `read_pages`, with `heading` for one section.
+- **Read the whole page before you act on it.** Each section comes whole unless it says `truncated: true`, but a
+  runbook spreads its explanation, commands and rollback over several. Pass the page's `slug` to `read_pages`, with
+  `heading` for one section and its sub-sections.
 - **Look up an identifier as it is written.** `assemble_bundle` with `SA-92` returns the section whose heading starts
   with it. When you know the page, `read_pages` with `heading: "SA-92"` returns the whole section. An ID that no
   heading starts with, only mentioned in the text, still matches poorly: ask for its subject instead.

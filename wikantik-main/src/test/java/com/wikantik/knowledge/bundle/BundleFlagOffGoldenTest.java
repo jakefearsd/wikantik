@@ -90,7 +90,7 @@ class BundleFlagOffGoldenTest {
 
     /**
      * The fixture candidates, each pooling chunk 0, over a chunk store holding a longer stored section than the
-     * candidate's text: were whole-section expansion wrongly on by default, the served text would change.
+     * candidate's text: with whole-section expansion off, that continuation must not be served.
      */
     private static final class StoredChunksSource implements SectionCandidateSource {
         @Override
@@ -119,6 +119,7 @@ class BundleFlagOffGoldenTest {
         try ( InputStream in = Files.newInputStream( SHIPPED_INI ) ) {
             shipped.load( in );
         }
+        shipped.setProperty( "wikantik.bundle.expand.enabled", "false" );
         final PageCanonicalIdsDao dao = mock( PageCanonicalIdsDao.class );
         when( dao.findBySlug( anyString() ) ).thenAnswer( inv -> {
             final String slug = inv.getArgument( 0 );
@@ -135,7 +136,7 @@ class BundleFlagOffGoldenTest {
     }
 
     @Test
-    void shippedDefaultsAreByteIdentical() throws IOException {
+    void shippedDefaultsWithoutExpansionAreByteIdentical() throws IOException {
         final BundleAssemblyService svc = shippedService();
         final List< Object > bundles = new ArrayList<>();
         bundles.add( svc.assemble( "kanban wip limits" ) );
@@ -149,6 +150,6 @@ class BundleFlagOffGoldenTest {
             fail( "golden written; re-run" );
         }
         assertEquals( Files.readString( GOLDEN, StandardCharsets.UTF_8 ), actual,
-            "the shipped defaults must serve the checked-in golden bundles" );
+            "the shipped defaults, expansion off, must serve the checked-in golden bundles" );
     }
 }

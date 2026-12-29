@@ -28,14 +28,17 @@ import java.util.Set;
 
 /**
  * Whole-section expansion (R13): the text a bundle serves for a section is the section's stored chunks joined,
- * not the one chunk that matched. A section that fits {@code maxTokens} is served whole; a larger one is widened
- * only across adjacent chunks that were themselves retrieved. Anything that cannot be trusted (expansion off, no
- * stored chunks, the anchor chunk re-chunked since retrieval) keeps the candidate's own text.
+ * not the one chunk that matched. A section that fits {@code maxTokens} is served whole; a larger one is widened,
+ * within the same budget, across adjacent chunks that were themselves retrieved. Anything that cannot be trusted (no
+ * stored chunks, the matched chunk re-chunked since retrieval) keeps the candidate's own text and is not called whole.
  *
  * @param enabled   whether expansion is on
- * @param maxTokens inclusive budget, {@link TokenEstimator} tokens, for serving the whole section
+ * @param maxTokens inclusive budget, {@link TokenEstimator} tokens, for a section's joined text
  */
 record SectionExpansion( boolean enabled, int maxTokens ) {
+
+    /** What is served for a section, and whether it is everything stored under the section's heading. */
+    record Served( String text, boolean whole ) {}
 
     static SectionExpansion disabled() {
         return new SectionExpansion( false, BundleServiceWiring.EXPAND_MAX_TOKENS );
@@ -46,21 +49,27 @@ record SectionExpansion( boolean enabled, int maxTokens ) {
      * @param pooled chunk indexes of the section that were retrieved, anchor (the chunk {@code cs} carries) first
      * @param stored the section's stored chunks in chunk order
      */
-    String expand( final CandidateSection cs, final List< Integer > pooled, final List< MentionableChunk > stored ) {
+    Served expand( final CandidateSection cs, final List< Integer > pooled, final List< MentionableChunk > stored ) {
+        final Served matched = new Served( cs.text(), false );
         if ( !enabled || pooled.isEmpty() || stored.isEmpty() ) {
-            return cs.text();
+            return matched;
         }
         final Optional< MentionableChunk > anchor = chunkAt( stored, pooled.get( 0 ) );
         if ( anchor.isEmpty() || !anchor.get().text().equals( cs.text() ) ) {
-            return cs.text();
+            return matched;
         }
         final List< MentionableChunk > block = contiguousBlock( stored, pooled.get( 0 ) );
-        final String whole = SectionTextMerger.join( block.stream().map( MentionableChunk::text ).toList() );
-        if ( TokenEstimator.estimate( whole ) <= maxTokens ) {
-            return whole;
-        }
-        final List< String > run = adjacentRun( block, pooled );
-        return run.size() >= 2 ? SectionTextMerger.join( run ) : cs.text();
+        final String whole = join( block );
+        return block.size() == 1 || fits( whole ) ? new Served( whole, true )
+            : new Served( widened( block, pooled ), false );
+    }
+
+    private boolean fits( final String text ) {
+        return TokenEstimator.estimate( text ) <= maxTokens;
+    }
+
+    private static String join( final List< MentionableChunk > chunks ) {
+        return SectionTextMerger.join( chunks.stream().map( MentionableChunk::text ).toList() );
     }
 
     /** The stored chunks whose indexes run unbroken through the anchor: a page may hold two sections with one path. */
@@ -82,21 +91,20 @@ record SectionExpansion( boolean enabled, int maxTokens ) {
         return stored.stream().filter( c -> c.chunkIndex() == index ).findFirst();
     }
 
-    /** Texts of the consecutive stored chunks around the anchor whose indexes are all pooled, in order. */
-    private static List< String > adjacentRun( final List< MentionableChunk > stored, final List< Integer > pooled ) {
+    /** The anchor chunk joined with the neighbours that were retrieved too, those after it first, within the budget. */
+    private String widened( final List< MentionableChunk > block, final List< Integer > pooled ) {
         final Set< Integer > pool = new HashSet<>( pooled );
-        final int anchor = pooled.get( 0 );
-        int first = anchor;
-        while ( pool.contains( first - 1 ) && chunkAt( stored, first - 1 ).isPresent() ) {
-            first--;
+        int from = 0;
+        while ( block.get( from ).chunkIndex() != pooled.get( 0 ) ) {
+            from++;
         }
-        int last = anchor;
-        while ( pool.contains( last + 1 ) && chunkAt( stored, last + 1 ).isPresent() ) {
-            last++;
+        int to = from + 1;
+        while ( to < block.size() && pool.contains( block.get( to ).chunkIndex() ) && fits( join( block.subList( from, to + 1 ) ) ) ) {
+            to++;
         }
-        final int from = first;
-        final int to = last;
-        return stored.stream().filter( c -> c.chunkIndex() >= from && c.chunkIndex() <= to )
-            .map( MentionableChunk::text ).toList();
+        while ( from > 0 && pool.contains( block.get( from - 1 ).chunkIndex() ) && fits( join( block.subList( from - 1, to ) ) ) ) {
+            from--;
+        }
+        return join( block.subList( from, to ) );
     }
 }

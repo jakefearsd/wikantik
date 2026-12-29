@@ -477,24 +477,25 @@ class BundleServiceWiringTest {
     }
 
     @Test
-    void expansionDefaultsOffAndReadsMaxTokens() {
+    void expansionDefaultsOnAndReadsMaxTokens() {
         assertEquals( SectionExpansion.disabled(), BundleServiceWiring.expansionFrom( null ) );
         final SectionExpansion byDefault = BundleServiceWiring.expansionFrom( new Properties() );
-        assertFalse( byDefault.enabled() );
-        assertEquals( 400, byDefault.maxTokens() );
+        assertEquals( new SectionExpansion( true, 1000 ), byDefault );
 
         final Properties on = new Properties();
         on.setProperty( "wikantik.bundle.expand.enabled", "true" );
         on.setProperty( "wikantik.bundle.expand.max_tokens", "600" );
         assertEquals( new SectionExpansion( true, 600 ), BundleServiceWiring.expansionFrom( on ) );
+        on.setProperty( "wikantik.bundle.expand.enabled", "false" );
+        assertEquals( new SectionExpansion( false, 600 ), BundleServiceWiring.expansionFrom( on ) );
 
         final Properties bad = new Properties();
         bad.setProperty( "wikantik.bundle.expand.enabled", "yes" );
         bad.setProperty( "wikantik.bundle.expand.max_tokens", "lots" );
-        assertEquals( new SectionExpansion( false, 400 ), BundleServiceWiring.expansionFrom( bad ),
+        assertEquals( new SectionExpansion( true, 1000 ), BundleServiceWiring.expansionFrom( bad ),
             "an unreadable value falls back to the default" );
         bad.setProperty( "wikantik.bundle.expand.max_tokens", "0" );
-        assertEquals( 400, BundleServiceWiring.expansionFrom( bad ).maxTokens() );
+        assertEquals( 1000, BundleServiceWiring.expansionFrom( bad ).maxTokens() );
     }
 
     @Test

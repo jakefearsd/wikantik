@@ -204,7 +204,8 @@ public final class DefaultBriefingAssemblyService implements BriefingAssemblySer
             }
             final ContextBundle bundle;
             try {
-                bundle = bundleService.assemble( prompt, new BundleOptions( null, limits.candidatePool() ) );
+                bundle = bundleService.assemble( prompt,
+                    new BundleOptions( null, limits.candidatePool(), null, false ) );
             } catch ( final RuntimeException e ) {
                 LOG.warn( "Bundle assembly failed for briefing prompt; degrading to pins/clusters", e );
                 warnings.add( "bundle assembly failed; briefing degraded to pins/clusters" );

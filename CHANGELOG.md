@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Changed: `assemble_bundle` and `/api/bundle` serve each section whole, not only the passage that matched, so a table comes with its explanation and a procedure with all its steps. A section above 1000 tokens is still served in part and says so with `truncated: true`. In a trial of 78 questions on the production wiki, sections holding a table, numbered steps or code came whole in 172 of 180 cases, up from 63, for answers about 40% longer. `citation.spanSha256` covers the text served. `wikantik.bundle.expand.enabled = false` restores the old behaviour. Session briefings are unchanged.
+
 ## [2.11.6] - 2026-12-29
 
 - Knowledge search finds a record by its identifier. A query such as `SA-92` or `CVE-2026-1234` returns first the section whose heading starts with it (`assemble_bundle` and `/api/bundle`, hybrid and lexical mode), and weak similarity no longer withholds it. `read_pages` accepts a heading's start (`SA-92`) when only one heading on the page has it.

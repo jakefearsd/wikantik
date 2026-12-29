@@ -21,7 +21,8 @@
           "span": "WIP limits cap the work in progress per column.\nA limit of three keeps flow steady.",
           "spanSha256": "134519190d00d8019f60527042d42ed8037afdfe06fafad757299ba459d5105e"
         },
-        "url": "/wiki/KanbanBasics"
+        "url": "/wiki/KanbanBasics",
+        "truncated": null
       },
       {
         "canonicalId": "01-KanbanBasics",
@@ -42,7 +43,8 @@
           "span": "Pull work only when a slot is free.\n\nBlocked cards stay in their column.",
           "spanSha256": "ad1842e225d89650a2e697bcc0cd5740d623779d48a13e15b411c4d07e1a8d9f"
         },
-        "url": "/wiki/KanbanBasics"
+        "url": "/wiki/KanbanBasics",
+        "truncated": null
       },
       {
         "canonicalId": "01-KanbanBasics",
@@ -63,7 +65,8 @@
           "span": "- [Scrum](Scrum)\n- [Flow metrics](FlowMetrics)\n- [[Cadences]]",
           "spanSha256": "e5dc2e03e42e617a14580eadffed76deff5bf203c0a061b9c319939042df241d"
         },
-        "url": "/wiki/KanbanBasics"
+        "url": "/wiki/KanbanBasics",
+        "truncated": null
       },
       {
         "canonicalId": "01-ScrumGuide",
@@ -84,7 +87,8 @@
           "span": "Sprints are time boxes of one month or less.\nEach sprint has a goal.",
           "spanSha256": "0dbc0cb07aeb2e2296401a8ec07cc50d8d9de6c5b0ec3f5e323f7281d4d4043b"
         },
-        "url": "/wiki/ScrumGuide"
+        "url": "/wiki/ScrumGuide",
+        "truncated": null
       },
       {
         "canonicalId": "01-KanbanBasics",
@@ -105,7 +109,8 @@
           "span": "Limits are tuned from cycle time data.\nStart with team size.",
           "spanSha256": "ebd020a456cc6227e5099a418fe3e5ac48b0d6fe4adfd2ffd75f4668e971cf8f"
         },
-        "url": "/wiki/KanbanBasics"
+        "url": "/wiki/KanbanBasics",
+        "truncated": null
       },
       {
         "canonicalId": "01-KanbanBasics",
@@ -126,7 +131,8 @@
           "span": "[Kanban Guide](https://example.com/guide)\n[Little\u0027s Law](https://example.com/little)",
           "spanSha256": "66773696a2843b1ad4d03ae19e148759594e3e8b76975cdaa8d9a8a9c7a5ebd0"
         },
-        "url": "/wiki/KanbanBasics"
+        "url": "/wiki/KanbanBasics",
+        "truncated": null
       },
       {
         "canonicalId": "01-FlowMetrics",
@@ -147,7 +153,8 @@
           "span": "Cycle time is elapsed time from start to finish.\n\nThroughput counts finished items per week.",
           "spanSha256": "bb51c78789d0e967c324b2db71890107d1769699fbbeb58d992b096a0494d8db"
         },
-        "url": "/wiki/FlowMetrics"
+        "url": "/wiki/FlowMetrics",
+        "truncated": null
       },
       {
         "canonicalId": "01-ScrumGuide",
@@ -168,7 +175,8 @@
           "span": "Scrum, Kanban, XP.",
           "spanSha256": "efe580724684bfac543770c1303661be8212182b1b4d8447ab785239e8155117"
         },
-        "url": "/wiki/ScrumGuide"
+        "url": "/wiki/ScrumGuide",
+        "truncated": null
       },
       {
         "canonicalId": "01-FlowMetrics",
@@ -189,7 +197,8 @@
           "span": "Little\u0027s Law ties WIP, throughput and cycle time together.",
           "spanSha256": "6999b14e3d48a528fc56df35ad1db0534fb366c63e4220c4cf3bd55ab339972a"
         },
-        "url": "/wiki/FlowMetrics"
+        "url": "/wiki/FlowMetrics",
+        "truncated": null
       },
       {
         "canonicalId": "01-ScrumGuide",
@@ -210,7 +219,8 @@
           "span": "The product owner orders the backlog.\nThe developers pick the sprint backlog.",
           "spanSha256": "f0c10c93811587fdf1cf4fbc8aff1e5b756ecb6c72b686f32b16e55d227fd51d"
         },
-        "url": "/wiki/ScrumGuide"
+        "url": "/wiki/ScrumGuide",
+        "truncated": null
       },
       {
         "canonicalId": "01-TeamAgreements",
@@ -231,7 +241,8 @@
           "span": "Agree on WIP limits as a team.\nRevisit them at each retrospective.",
           "spanSha256": "0403b46918f0418fdfdea2255f1d5b88f230e40d22550831a58bdb5eaad04446"
         },
-        "url": "/wiki/TeamAgreements"
+        "url": "/wiki/TeamAgreements",
+        "truncated": null
       },
       {
         "canonicalId": "01-KanbanBasics",
@@ -252,7 +263,8 @@
           "span": "[A](A) [B](B) [C](C) [D](D)",
           "spanSha256": "67eff2423ef50469c5cd2bbac8363211f0265892efd59fc9fcabdf39135d3217"
         },
-        "url": "/wiki/KanbanBasics"
+        "url": "/wiki/KanbanBasics",
+        "truncated": null
       }
     ],
     "coverage": {
@@ -284,7 +296,8 @@
           "span": "WIP limits cap the work in progress per column.\nA limit of three keeps flow steady.",
           "spanSha256": "134519190d00d8019f60527042d42ed8037afdfe06fafad757299ba459d5105e"
         },
-        "url": "/wiki/KanbanBasics"
+        "url": "/wiki/KanbanBasics",
+        "truncated": null
       },
       {
         "canonicalId": "01-KanbanBasics",
@@ -305,7 +318,8 @@
           "span": "Pull work only when a slot is free.\n\nBlocked cards stay in their column.",
           "spanSha256": "ad1842e225d89650a2e697bcc0cd5740d623779d48a13e15b411c4d07e1a8d9f"
         },
-        "url": "/wiki/KanbanBasics"
+        "url": "/wiki/KanbanBasics",
+        "truncated": null
       },
       {
         "canonicalId": "01-KanbanBasics",
@@ -326,7 +340,8 @@
           "span": "- [Scrum](Scrum)\n- [Flow metrics](FlowMetrics)\n- [[Cadences]]",
           "spanSha256": "e5dc2e03e42e617a14580eadffed76deff5bf203c0a061b9c319939042df241d"
         },
-        "url": "/wiki/KanbanBasics"
+        "url": "/wiki/KanbanBasics",
+        "truncated": null
       },
       {
         "canonicalId": "01-ScrumGuide",
@@ -347,7 +362,8 @@
           "span": "Sprints are time boxes of one month or less.\nEach sprint has a goal.",
           "spanSha256": "0dbc0cb07aeb2e2296401a8ec07cc50d8d9de6c5b0ec3f5e323f7281d4d4043b"
         },
-        "url": "/wiki/ScrumGuide"
+        "url": "/wiki/ScrumGuide",
+        "truncated": null
       },
       {
         "canonicalId": "01-KanbanBasics",
@@ -368,7 +384,8 @@
           "span": "Limits are tuned from cycle time data.\nStart with team size.",
           "spanSha256": "ebd020a456cc6227e5099a418fe3e5ac48b0d6fe4adfd2ffd75f4668e971cf8f"
         },
-        "url": "/wiki/KanbanBasics"
+        "url": "/wiki/KanbanBasics",
+        "truncated": null
       },
       {
         "canonicalId": "01-KanbanBasics",
@@ -389,7 +406,8 @@
           "span": "[Kanban Guide](https://example.com/guide)\n[Little\u0027s Law](https://example.com/little)",
           "spanSha256": "66773696a2843b1ad4d03ae19e148759594e3e8b76975cdaa8d9a8a9c7a5ebd0"
         },
-        "url": "/wiki/KanbanBasics"
+        "url": "/wiki/KanbanBasics",
+        "truncated": null
       },
       {
         "canonicalId": "01-FlowMetrics",
@@ -410,7 +428,8 @@
           "span": "Cycle time is elapsed time from start to finish.\n\nThroughput counts finished items per week.",
           "spanSha256": "bb51c78789d0e967c324b2db71890107d1769699fbbeb58d992b096a0494d8db"
         },
-        "url": "/wiki/FlowMetrics"
+        "url": "/wiki/FlowMetrics",
+        "truncated": null
       },
       {
         "canonicalId": "01-ScrumGuide",
@@ -431,7 +450,8 @@
           "span": "Scrum, Kanban, XP.",
           "spanSha256": "efe580724684bfac543770c1303661be8212182b1b4d8447ab785239e8155117"
         },
-        "url": "/wiki/ScrumGuide"
+        "url": "/wiki/ScrumGuide",
+        "truncated": null
       },
       {
         "canonicalId": "01-FlowMetrics",
@@ -452,7 +472,8 @@
           "span": "Little\u0027s Law ties WIP, throughput and cycle time together.",
           "spanSha256": "6999b14e3d48a528fc56df35ad1db0534fb366c63e4220c4cf3bd55ab339972a"
         },
-        "url": "/wiki/FlowMetrics"
+        "url": "/wiki/FlowMetrics",
+        "truncated": null
       },
       {
         "canonicalId": "01-ScrumGuide",
@@ -473,7 +494,8 @@
           "span": "The product owner orders the backlog.\nThe developers pick the sprint backlog.",
           "spanSha256": "f0c10c93811587fdf1cf4fbc8aff1e5b756ecb6c72b686f32b16e55d227fd51d"
         },
-        "url": "/wiki/ScrumGuide"
+        "url": "/wiki/ScrumGuide",
+        "truncated": null
       },
       {
         "canonicalId": "01-TeamAgreements",
@@ -494,7 +516,8 @@
           "span": "Agree on WIP limits as a team.\nRevisit them at each retrospective.",
           "spanSha256": "0403b46918f0418fdfdea2255f1d5b88f230e40d22550831a58bdb5eaad04446"
         },
-        "url": "/wiki/TeamAgreements"
+        "url": "/wiki/TeamAgreements",
+        "truncated": null
       },
       {
         "canonicalId": "01-KanbanBasics",
@@ -515,7 +538,8 @@
           "span": "[A](A) [B](B) [C](C) [D](D)",
           "spanSha256": "67eff2423ef50469c5cd2bbac8363211f0265892efd59fc9fcabdf39135d3217"
         },
-        "url": "/wiki/KanbanBasics"
+        "url": "/wiki/KanbanBasics",
+        "truncated": null
       }
     ],
     "coverage": {
@@ -547,7 +571,8 @@
           "span": "WIP limits cap the work in progress per column.\nA limit of three keeps flow steady.",
           "spanSha256": "134519190d00d8019f60527042d42ed8037afdfe06fafad757299ba459d5105e"
         },
-        "url": "/wiki/KanbanBasics"
+        "url": "/wiki/KanbanBasics",
+        "truncated": null
       },
       {
         "canonicalId": "01-KanbanBasics",
@@ -568,7 +593,8 @@
           "span": "Pull work only when a slot is free.\n\nBlocked cards stay in their column.",
           "spanSha256": "ad1842e225d89650a2e697bcc0cd5740d623779d48a13e15b411c4d07e1a8d9f"
         },
-        "url": "/wiki/KanbanBasics"
+        "url": "/wiki/KanbanBasics",
+        "truncated": null
       },
       {
         "canonicalId": "01-KanbanBasics",
@@ -589,7 +615,8 @@
           "span": "- [Scrum](Scrum)\n- [Flow metrics](FlowMetrics)\n- [[Cadences]]",
           "spanSha256": "e5dc2e03e42e617a14580eadffed76deff5bf203c0a061b9c319939042df241d"
         },
-        "url": "/wiki/KanbanBasics"
+        "url": "/wiki/KanbanBasics",
+        "truncated": null
       },
       {
         "canonicalId": "01-ScrumGuide",
@@ -610,7 +637,8 @@
           "span": "Sprints are time boxes of one month or less.\nEach sprint has a goal.",
           "spanSha256": "0dbc0cb07aeb2e2296401a8ec07cc50d8d9de6c5b0ec3f5e323f7281d4d4043b"
         },
-        "url": "/wiki/ScrumGuide"
+        "url": "/wiki/ScrumGuide",
+        "truncated": null
       },
       {
         "canonicalId": "01-KanbanBasics",
@@ -631,7 +659,8 @@
           "span": "Limits are tuned from cycle time data.\nStart with team size.",
           "spanSha256": "ebd020a456cc6227e5099a418fe3e5ac48b0d6fe4adfd2ffd75f4668e971cf8f"
         },
-        "url": "/wiki/KanbanBasics"
+        "url": "/wiki/KanbanBasics",
+        "truncated": null
       },
       {
         "canonicalId": "01-KanbanBasics",
@@ -652,7 +681,8 @@
           "span": "[Kanban Guide](https://example.com/guide)\n[Little\u0027s Law](https://example.com/little)",
           "spanSha256": "66773696a2843b1ad4d03ae19e148759594e3e8b76975cdaa8d9a8a9c7a5ebd0"
         },
-        "url": "/wiki/KanbanBasics"
+        "url": "/wiki/KanbanBasics",
+        "truncated": null
       }
     ],
     "coverage": {

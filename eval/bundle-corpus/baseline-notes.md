@@ -610,6 +610,26 @@ Limitation: expansion covers the first 12 sections the service returns, before t
 
 Turning it on changes `text` and `citation.spanSha256` on `GET /api/bundle` and with `cite: "full"` (the hash covers the expanded raw section, not one stored chunk), so the flip needs its own `SA-<n>` entry in `SimpleAgilityDecisionLog`.
 
+### R13 result, 2026-12-29: on by default, max_tokens 1000
+
+Method: not the harness. 78 questions (24 about operating the Simple Agility stack, with a page and a fact regex expected for each; 54 from `queries.csv`) went once through MCP `assemble_bundle` on production (2.11.5, agent key, default arguments). For the 432 sections served, each arm was then computed offline from the production chunks with the merge rules of `SectionTextMerger`. Every served section was found among the stored chunks. Production ran none of the arms.
+
+"Procedural" counts served sections that hold a table, numbered steps or a code block.
+
+| arm | mean tokens per answer (24 / 54) | p95 (24 / 54) | procedural sections whole | all sections whole | expected fact in the answer (of 24) |
+|---|---|---|---|---|---|
+| matched chunk only | 1278 / 1065 | 1889 / 1720 | 63 of 180 | 270 of 432 | 18 |
+| whole up to 400 | 1351 / 1206 | 1920 / 1744 | 116 of 180 | 341 of 432 | 19 |
+| whole up to 600 | 1470 / 1356 | 2457 / 2194 | 146 of 180 | 382 of 432 | 19 |
+| **whole up to 1000** | 1791 / 1524 | 2750 / 2653 | 172 of 180 | 421 of 432 | 20 |
+| whole up to 1500 | 1901 / 1544 | 2973 / 2677 | 175 of 180 | 425 of 432 | 20 |
+
+**The ship criterion above is not met, and expansion ships anyway.** Expansion does not change which sections are chosen, so recall cannot move and tokens per gold hit can only rise (here by about 40%). The criterion counts a section as found even when the table or the steps asked for are missing from its text; the last three columns measure that. 1000 is where the gain flattens.
+
+Limits of this run: 24 questions with a checked fact is a small set, latency was not measured per arm (one indexed lookup per section, 0.5 ms for the page with the most chunks), and widening of sections above the budget is left out, so those arms are slightly low.
+
+The limitation noted above (only the first 12 sections of a pool are expanded) is gone. Sections above the budget are widened within it and marked `truncated`.
+
 ## R14 short-query fusion measurement gate (2026-12-15)
 
 Recipe: the evidence-run recipe in `docs/superpowers/plans/2026-12-15-knowledge-mcp-search-repairs-phase-3.md`, on a deployment holding the production corpus and dense index, with `/…/queries-identifiers.csv` added to `wikantik.bundle.eval.extra_corpora` (its questions are category `IDENTIFIER`; the `bundle-eval figures:` line reports `recallByCategory={SIMILARITY=…, IDENTIFIER=…}`).

@@ -272,6 +272,7 @@ Assembles a ranked, de-duplicated, cited context bundle for a question; sections
 | `sections[].citation.span` | string | The cited text. |
 | `sections[].citation.spanSha256` | string | SHA-256 of the span, to detect later edits. |
 | `sections[].url` | string or null | Link to the section for a reader; absolute when wikantik.baseURL is set, otherwise site-relative; the fragment is omitted when the section has no anchor. |
+| `sections[].truncated` | boolean or null | false when text is everything under the section's own heading, true when it may be only a part (a long section), null when that was not checked. |
 | `coverage` | object | How much evidence was found and how confident the retrieval is. |
 | `coverage.sectionCount` | integer | Number of sections returned. |
 | `coverage.distinctPageCount` | integer | Number of distinct pages those sections come from. |
@@ -319,7 +320,8 @@ Example response:
         "span": "- **[HybridRetrieval](HybridRetrieval)**: Operator reference for BM25 plus dense hybrid retrieval: wiring, ...",
         "spanSha256": "d0da573c9d750ad129c781c196e83b426a375dc51e3ae64c099a08566cccb2cd"
       },
-      "url": "http://localhost:8080/wiki/WikantikDevelopmentHub#iv-search-retrieval-quality"
+      "url": "http://localhost:8080/wiki/WikantikDevelopmentHub#iv-search-retrieval-quality",
+      "truncated": false
     }
   ],
   "coverage": {
@@ -360,6 +362,7 @@ Assembles a session-start briefing from pinned pages, clusters and an optional p
 | `sections[].text` | string | The section's Markdown text. |
 | `sections[].score` | number | Ranking score; comparable only within one response. |
 | `sections[].url` | string or null | Link to the section for a reader; absolute when wikantik.baseURL is set, otherwise site-relative; the fragment is omitted when the section has no anchor. |
+| `sections[].truncated` | boolean or null | Always null: a briefing serves the matched passage of each section. |
 | `coverage` | object | Coverage of the sections actually delivered (same shape as in /api/bundle). |
 | `items` | object[] | Pinned and cluster pages, cited pages, and pointers. |
 | `items[].slug` | string | Page name. |
@@ -417,7 +420,8 @@ Example response:
         "span": "```\nwikantik.search.hybrid.enabled = true\n```",
         "spanSha256": "28126acde9f4ae8b54950809c41be23bdc3dce8c6fb48e8ee3e3fed8e4a04eb6"
       },
-      "url": "http://localhost:8080/wiki/HybridRetrieval#master-flag"
+      "url": "http://localhost:8080/wiki/HybridRetrieval#master-flag",
+      "truncated": null
     }
   ],
   "coverage": {

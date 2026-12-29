@@ -262,6 +262,11 @@
           "description": "Link to the section for a reader; absolute when wikantik.baseURL is set, otherwise site-relative; the fragment is omitted when the section has no anchor."
         },
         {
+          "field": "sections[].truncated",
+          "type": "boolean or null",
+          "description": "false when text is everything under the section's own heading, true when it may be only a part (a long section), null when that was not checked."
+        },
+        {
           "field": "coverage",
           "type": "object",
           "description": "How much evidence was found and how confident the retrieval is."
@@ -339,7 +344,8 @@
                 "span": "- **[HybridRetrieval](HybridRetrieval)**: Operator reference for BM25 plus dense hybrid retrieval: wiring, ...",
                 "spanSha256": "d0da573c9d750ad129c781c196e83b426a375dc51e3ae64c099a08566cccb2cd"
               },
-              "url": "http://localhost:8080/wiki/WikantikDevelopmentHub#iv-search-retrieval-quality"
+              "url": "http://localhost:8080/wiki/WikantikDevelopmentHub#iv-search-retrieval-quality",
+              "truncated": false
             }
           ],
           "coverage": {
@@ -444,6 +450,11 @@
           "field": "sections[].url",
           "type": "string or null",
           "description": "Link to the section for a reader; absolute when wikantik.baseURL is set, otherwise site-relative; the fragment is omitted when the section has no anchor."
+        },
+        {
+          "field": "sections[].truncated",
+          "type": "boolean or null",
+          "description": "Always null: a briefing serves the matched passage of each section."
         },
         {
           "field": "coverage",
@@ -572,7 +583,8 @@
                 "span": "```\nwikantik.search.hybrid.enabled = true\n```",
                 "spanSha256": "28126acde9f4ae8b54950809c41be23bdc3dce8c6fb48e8ee3e3fed8e4a04eb6"
               },
-              "url": "http://localhost:8080/wiki/HybridRetrieval#master-flag"
+              "url": "http://localhost:8080/wiki/HybridRetrieval#master-flag",
+              "truncated": null
             }
           ],
           "coverage": {

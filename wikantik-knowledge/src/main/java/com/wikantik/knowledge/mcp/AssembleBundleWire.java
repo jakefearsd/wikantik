@@ -130,6 +130,9 @@ final class AssembleBundleWire {
             m.put( "notes", notes );
         }
         m.put( "text", text );
+        if ( Boolean.TRUE.equals( s.truncated() ) ) {
+            m.put( "truncated", true );
+        }
         if ( citeFull ) {
             m.put( "canonicalId", s.canonicalId() );
             m.put( "url", s.url() );

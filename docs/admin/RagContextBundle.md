@@ -62,6 +62,8 @@ The MCP tool takes two more optional arguments:
 
 The MCP result is text only: one JSON document in the text content, with no `structuredContent`. `GET /api/bundle` keeps the full REST shape (flat `sections`, full citation handle, four-field coverage).
 
+**A section is served whole.** `text` is everything stored under the section's own heading, sub-sections excluded, so a table comes with its explanation and a procedure with all its steps. A section above `wikantik.bundle.expand.max_tokens` (default 1000 tokens, about 4,000 characters) is served in part and marked `truncated: true`: `read_pages` with `heading` returns all of it, sub-sections included. A section stored as one chunk, such as a single long table, is always whole. In REST answers `truncated` is always present: `false` whole, `true` possibly a part, `null` not checked (expansion switched off, page-gated fallback retrieval, and always in `/api/briefing`, which keeps to the matched passages so that more pages fit its budget).
+
 The MCP shape is grouped by page:
 
 ```json
@@ -394,7 +396,7 @@ injection. Defaults shown.
 | `wikantik.bundle.coverage.partial_similarity` | `0.53` | `topSimilarity` at/above which coverage is `partial` (else `weak`). |
 | `wikantik.bundle.rerank.chain` | blank | Ordered, comma-separated rerank stages: `mmr`, `metadata-boost`, `nav-demote` (moves reference lists, "See also" and link-list sections behind the others) and `page-cap` (keeps at most `page_cap.max` sections of one page ahead of other pages' sections). Blank = dense-ordered. The LLM listwise reranker was removed in 2026-11 (measured to reorder without improving recall). |
 | `wikantik.bundle.rerank.page_cap.max` | `3` | Sections of one page the `page-cap` stage leaves in place. Read only when `page-cap` is in the chain. |
-| `wikantik.bundle.expand.enabled` / `.max_tokens` | `false` / `400` | Whole-section expansion: serve each of the first 12 sections as its stored chunks joined, within the token limit, not the single chunk that matched. Changes served text and `citation.spanSha256`. |
+| `wikantik.bundle.expand.enabled` / `.max_tokens` | `true` / `1000` | Whole-section expansion: serve each section as everything stored under its heading, up to the token limit, not the single chunk that matched. Affects served text, `truncated` and `citation.spanSha256`. |
 | `wikantik.bundle.bm25.short_query.enabled` | `false` | Fuse a query of at most `short_query.max_terms` (default 3) terms with `short_query.bm25_weight` / `.dense_weight` (default 1.0 / 1.0), so identifier-like queries lean on BM25. Hybrid mode only. |
 | `wikantik.bundle.cluster_prefilter.enabled` | `false` | Hand `assemble_bundle` `clusters` to retrieval, which drops out-of-scope chunks before fusion. Needs a restart. |
 | `wikantik.briefing.enabled` | `true` | Kill switch for the briefing service; when `false` it is not wired. |

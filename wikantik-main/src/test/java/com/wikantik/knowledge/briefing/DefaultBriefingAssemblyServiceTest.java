@@ -516,7 +516,7 @@ class DefaultBriefingAssemblyServiceTest {
             .assemble( rollerRequest( ScopeMode.PREFER ) );
 
         verify( svc ).assemble( eq( "roller" ), argThat( ( final BundleOptions o ) ->
-            o.maxSections() != null && o.maxSections() == 36 && o.mode() == null ) );
+            o.maxSections() != null && o.maxSections() == 36 && o.mode() == null && !o.wholeSections() ) );
         verify( svc, never() ).assemble( "roller" );
         assertEquals( 1, b.sections().size() );
     }

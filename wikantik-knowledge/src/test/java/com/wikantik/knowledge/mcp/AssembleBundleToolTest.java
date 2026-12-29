@@ -680,7 +680,8 @@ class AssembleBundleToolTest {
                 "sparql_query", "lexical is for exact identifiers", "strong or unknown up to 6, partial up to 3" } ) {
             assertTrue( d.contains( phrase ), phrase + " missing from: " + d );
         }
-        assertTrue( d.endsWith( "read_pages with heading returns the whole section." ), d );
+        assertTrue( d.endsWith( "'text' is everything under the section's own heading, sub-sections excluded; with truncated: true "
+            + "it is only a part, and read_pages with heading returns the rest and any sub-sections." ), d );
     }
 
     /* ---------- cluster pre-filter (R15) ---------- */

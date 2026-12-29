@@ -289,4 +289,13 @@ class AssembleBundleWireTest {
         assertFalse( sections.get( 1 ).getAsJsonObject().has( "notes" ), "the text already shows it" );
         assertFalse( sections.get( 2 ).getAsJsonObject().has( "notes" ) );
     }
+
+    @Test
+    void onlyATruncatedSectionSaysSo() {
+        final BundleSection whole = sec( "A", List.of( "T", "X" ), "x" );
+        final BundleSection cut = new BundleSection( "id-A", "A", List.of( "T", "Y" ), "y", 0.7, whole.citation(), null, true );
+        final JsonArray s = pages( wire( List.of( whole, cut ) ) ).get( 0 ).getAsJsonObject().getAsJsonArray( "sections" );
+        assertFalse( s.get( 0 ).getAsJsonObject().has( "truncated" ) );
+        assertTrue( s.get( 1 ).getAsJsonObject().get( "truncated" ).getAsBoolean() );
+    }
 }

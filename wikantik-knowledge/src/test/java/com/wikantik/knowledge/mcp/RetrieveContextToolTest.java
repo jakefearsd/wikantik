@@ -182,6 +182,54 @@ class RetrieveContextToolTest {
         verify( svc, org.mockito.Mockito.times( 1 ) ).retrieve( any( ContextQuery.class ) );
     }
 
+    /** A page with {@code chunks} chunks of {@code chars} characters. */
+    private static RetrievedPage pageWithText( final String name, final int chunks, final int chars ) {
+        return new RetrievedPage( name, "https://wiki.example/" + name, 0.9, "Summary of " + name, "c", List.of(),
+            java.util.stream.IntStream.range( 0, chunks )
+                .mapToObj( i -> new RetrievedChunk( List.of( name, "Part " + i ), "t".repeat( chars ), 0.7, List.of() ) ).toList(),
+            List.of(), "alice", new Date(), false );
+    }
+
+    private static String answerOver( final RetrievedPage... pages ) {
+        final ContextRetrievalService svc = mock( ContextRetrievalService.class );
+        when( svc.retrieve( any( ContextQuery.class ) ) ).thenReturn( new RetrievalResult( "q", List.of( pages ), pages.length, 0.7 ) );
+        return ( (McpSchema.TextContent) new RetrieveContextTool( svc ).execute( Map.of( "query", "q", "maxPages", 20 ) )
+            .content().get( 0 ) ).text();
+    }
+
+    @Test
+    void anAnswerThatIsTooLargeKeepsEveryPageButOnlyTheBestPagesText() {
+        final RetrievedPage[] pages = java.util.stream.IntStream.range( 0, 20 )
+            .mapToObj( i -> pageWithText( "Page" + i, 5, 900 ) ).toArray( RetrievedPage[]::new );
+        final String raw = answerOver( pages );
+        assertTrue( raw.length() <= AnswerSize.MAX_CHARS, "answer of " + raw.length() );
+
+        final com.google.gson.JsonObject answer = com.google.gson.JsonParser.parseString( raw ).getAsJsonObject();
+        assertTrue( answer.get( "truncated" ).getAsBoolean() );
+        assertTrue( answer.get( "hint" ).getAsString().contains( "read_pages" ) );
+        final var out = answer.getAsJsonArray( "pages" );
+        assertEquals( 20, out.size() );
+        boolean omitted = false;
+        for ( final var page : out ) {
+            final var chunks = page.getAsJsonObject().getAsJsonArray( "contributingChunks" );
+            assertEquals( 5, chunks.size(), "every chunk still names its section" );
+            for ( final var c : chunks ) {
+                assertTrue( c.getAsJsonObject().has( "headingPath" ) );
+                final boolean without = !c.getAsJsonObject().has( "text" );
+                assertTrue( without || !omitted, "no text below a page that lost its own" );
+                omitted = without;
+            }
+        }
+        assertTrue( omitted );
+        assertTrue( out.get( 0 ).getAsJsonObject().getAsJsonArray( "contributingChunks" ).get( 0 ).getAsJsonObject().has( "text" ) );
+    }
+
+    @Test
+    void anAnswerThatFitsCarriesNoTruncationMark() {
+        final String raw = answerOver( pageWithText( "A", 3, 900 ), pageWithText( "B", 3, 900 ) );
+        assertFalse( raw.contains( "truncated" ) || raw.contains( "hint" ), raw );
+    }
+
     @Test
     void execute_dropsRestrictedRelatedPages() {
         final ContextRetrievalService svc = mock( ContextRetrievalService.class );

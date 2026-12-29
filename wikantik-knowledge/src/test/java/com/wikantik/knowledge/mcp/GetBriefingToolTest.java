@@ -453,6 +453,16 @@ class GetBriefingToolTest {
     }
 
     @Test
+    void execute_withoutClusters_weakCoverageStillNamesTheClusters() {
+        final ContextBriefing b = new ContextBriefing( "p", List.of( sec( "A1" ) ),
+                new BundleCoverage( 1, 1, 0.18, BundleCoverage.WEAK ), List.of(), List.of(), 4000, 100 );
+        final String md = run( b, indexWith( "A1", "alpha" ), Map.of( "prompt", "p" ) );
+        assertFalse( md.contains( "body A1" ), md );
+        assertTrue( md.contains( "- `A1` › H" ), md );
+        assertTrue( md.contains( "clusters=[\"alpha\"]" ), md );
+    }
+
+    @Test
     void execute_withoutClusters_noSections_noHint() {
         final String md = run( briefingWith( List.of(), List.of( PIN_ITEM_A ) ), indexWith(), Map.of( "pins", List.of( "PageA" ) ) );
         assertFalse( md.contains( "list_clusters" ), md );

@@ -22,6 +22,7 @@ import com.wikantik.api.briefing.BriefingItem;
 import com.wikantik.api.briefing.ContextBriefing;
 import com.wikantik.api.bundle.BundleCoverage;
 import com.wikantik.api.bundle.BundleSection;
+import com.wikantik.knowledge.bundle.QueryIdentifiers;
 import com.wikantik.util.TokenEstimator;
 
 import java.util.ArrayList;
@@ -57,6 +58,11 @@ import java.util.function.Predicate;
  *       reads it from the briefing <em>before</em> this gate runs.</li>
  * </ul>
  *
+ * <p><b>Weak coverage.</b> Sections that hardly match the prompt are not worth an agent's context: when the kept
+ * sections' coverage is weak, they become at most {@link #NEAREST} {@code nearest} pointers, as in
+ * {@code assemble_bundle}. A section the prompt names (its page, or a record such as {@code SA-92}) stays, and the
+ * label is then partial. Decided here, over what the caller may view, so both surfaces agree.</p>
+ *
  * <p>Once the gate has thinned the sections, {@code coverage} and {@code retrievalCoverage} report the top
  * similarity of the delivered sections, not of what retrieval found.</p>
  *
@@ -73,6 +79,9 @@ import java.util.function.Predicate;
 public final class BriefingAclGate {
 
     private BriefingAclGate() {}
+
+    /** Most pointers a briefing with weak coverage gives instead of its sections. */
+    static final int NEAREST = 3;
 
     /** Warning prefix for an unsatisfied pin. */
     static final String UNKNOWN_PIN_PREFIX = "unknown pin: ";
@@ -100,15 +109,18 @@ public final class BriefingAclGate {
                                         final List< String > requestedPins,
                                         final Predicate< String > canView,
                                         final BiFunction< BundleCoverage, List< BundleSection >, BundleCoverage > rescore ) {
-        final List< BundleSection > keptSections = original.sections().stream()
+        final List< BundleSection > viewable = original.sections().stream()
                 .filter( s -> canView.test( s.slug() ) ).toList();
-        final List< BriefingItem > keptItems = original.items().stream()
+        final List< BriefingItem > viewableItems = original.items().stream()
                 .filter( i -> canView.test( i.slug() ) ).toList();
-        final boolean thinned = keptSections.size() < original.sections().size();
-        final BundleCoverage coverage = recount( original.coverage(), keptSections, thinned, rescore );
+        final boolean thinned = viewable.size() < original.sections().size();
+        final Delivered delivered = deliver( original.prompt(), viewable, viewableItems,
+                recount( original.coverage(), viewable, thinned, rescore ) );
+        final List< BundleSection > keptSections = delivered.sections();
+        final List< BriefingItem > keptItems = delivered.items();
         // The retrieval backend does not ACL-filter, so the raw retrieval coverage counts pages this caller
         // cannot view. Recount it the same way: the raw figure is for the server-side query log only.
-        final BundleCoverage retrievalCoverage = recount( original.retrievalCoverage(), keptSections, thinned, rescore );
+        final BundleCoverage retrievalCoverage = recount( original.retrievalCoverage(), viewable, thinned, rescore );
 
         int usedTokens = 0;
         for ( final BundleSection s : keptSections ) {
@@ -135,8 +147,35 @@ public final class BriefingAclGate {
             }
         }
 
-        return new ContextBriefing( original.prompt(), keptSections, coverage,
+        return new ContextBriefing( original.prompt(), keptSections, delivered.coverage(),
                 keptItems, warnings, original.budgetTokens(), usedTokens, retrievalCoverage );
+    }
+
+    /** What a briefing carries once the coverage of its sections is known. */
+    private record Delivered( List< BundleSection > sections, List< BriefingItem > items, BundleCoverage coverage ) { }
+
+    private static Delivered deliver( final String prompt, final List< BundleSection > sections,
+                                      final List< BriefingItem > items, final BundleCoverage coverage ) {
+        if ( sections.isEmpty() || !BundleCoverage.WEAK.equals( coverage.confidence() ) ) {
+            return new Delivered( sections, items, coverage );
+        }
+        final List< BundleSection > named = sections.stream().filter( s -> QueryIdentifiers.namesPage( prompt, s.slug() )
+                || QueryIdentifiers.namesSection( prompt, s.headingPath() ) ).toList();
+        if ( !named.isEmpty() ) {
+            return new Delivered( named, items, new BundleCoverage( named.size(), BundleCoverage.distinctPages( named ),
+                    coverage.topSimilarity(), BundleCoverage.PARTIAL ) );
+        }
+        final List< BriefingItem > out = new ArrayList<>( items );
+        final Set< String > listed = new LinkedHashSet<>();
+        items.stream().filter( BriefingItem::included ).forEach( i -> listed.add( i.slug() ) );
+        final int full = listed.size() + NEAREST;
+        for ( final BundleSection s : sections ) {
+            if ( listed.size() < full && listed.add( s.slug() ) ) {
+                out.add( new BriefingItem( s.slug(), s.canonicalId(), s.slug(), String.join( " › ", s.headingPath() ),
+                        ItemAssembler.ORIGIN_NEAREST, false, null ) );
+            }
+        }
+        return new Delivered( List.of(), out, BundleCoverage.recount( coverage, List.of() ) );
     }
 
     /**

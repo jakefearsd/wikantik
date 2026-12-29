@@ -158,6 +158,7 @@ public class RetrieveContextTool extends AbstractMcpTool {
             .description( "Discover which wiki pages/sections are relevant to a query. Returns {query, pages: [{name, url, " +
                 "score, summary, cluster, tags, contributingChunks, relatedPages, author, lastModified}], " +
                 "coverage: {pageCount, topSimilarity, confidence}}. score is a rank score (1/rank), comparable only within one response. " +
+                "Above about 45,000 characters the answer carries truncated: true and the lower-ranked pages' chunks have no text. " +
                 "To COMPOSE AN ANSWER, prefer assemble_bundle (cited section text). One call usually suffices — raise " +
                 "maxPages/chunksPerPage rather than re-querying with reworded queries. Unknown filter keys are refused, and filters.tags must be an array of strings. Ground any claim only in the " +
                 "returned chunk text; do not add specifics that are not present." )
@@ -167,6 +168,9 @@ public class RetrieveContextTool extends AbstractMcpTool {
             .annotations( READ_ONLY_ANNOTATIONS )
             .build();
     }
+
+    private static final String TRUNCATED_HINT = "The answer was too large: the contributingChunks of the lower-ranked pages have no "
+            + "text, only the headingPath. Read such a section with read_pages(slugs, heading), or ask for fewer pages.";
 
     private static final java.util.Set< String > FILTER_KEYS = java.util.Set.of(
             "cluster", "tags", "type", "author", "modifiedAfter", "modifiedBefore" );
@@ -213,10 +217,31 @@ public class RetrieveContextTool extends AbstractMcpTool {
             response.addProperty( "query", result.query() );
             response.add( "pages", pages );
             response.add( "coverage", coverage );
+            fit( response, pages );
             return McpToolUtils.jsonResult( KnowledgeMcpUtils.GSON, response );
         } catch ( final IllegalArgumentException e ) {
             LOG.info( "retrieve_context rejected invalid argument: {}", e.getMessage() );
             return McpToolUtils.errorResult( KnowledgeMcpUtils.GSON, e.getMessage() );
+        }
+    }
+
+    /**
+     * Keeps the answer below {@link AnswerSize#MAX_CHARS}: from the lowest-ranked page up, the chunks lose their text
+     * and keep their heading paths, so every page found is still named with the sections that matched.
+     */
+    private static void fit( final com.google.gson.JsonObject response, final com.google.gson.JsonArray pages ) {
+        int over = AnswerSize.of( response ) - AnswerSize.MAX_CHARS;
+        if ( over <= 0 ) {
+            return;
+        }
+        response.addProperty( "truncated", true );
+        response.addProperty( "hint", TRUNCATED_HINT );
+        over = AnswerSize.of( response ) - AnswerSize.MAX_CHARS;
+        for ( int i = pages.size() - 1; i >= 0 && over > 0; i-- ) {
+            final com.google.gson.JsonObject page = pages.get( i ).getAsJsonObject();
+            final int before = AnswerSize.of( page );
+            page.getAsJsonArray( "contributingChunks" ).forEach( c -> c.getAsJsonObject().remove( "text" ) );
+            over -= before - AnswerSize.of( page );
         }
     }
 

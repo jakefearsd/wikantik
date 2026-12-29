@@ -385,4 +385,15 @@ class MarkdownBriefingRendererTest {
         assertTrue( md.contains( "briefing trimmed to fit budget" ) );
         assertFalse( md.contains( "Ptr39" ) );
     }
+
+    @Test
+    void nearestMatchesAreLinksUnderTheirOwnHeading() {
+        final String md = MarkdownBriefingRenderer.render( new ContextBriefing( "q", List.of(),
+            new BundleCoverage( 0, 0, 0.31, BundleCoverage.WEAK ),
+            List.of( new BriefingItem( "HostDocker2", "01X", "HostDocker2", "Host › Ports", "nearest", false, null ) ),
+            List.of(), 4000, 0 ) );
+        assertTrue( md.contains( "\n## Nearest matches\n" ), md );
+        assertTrue( md.contains( "- `HostDocker2` › Host › Ports\n" ), md );
+        assertFalse( md.contains( "Available on request" ), md );
+    }
 }

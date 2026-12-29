@@ -211,7 +211,7 @@ always returns Markdown.
 The `get_briefing` MCP tool takes `pins`, `clusters`, `prompt`, `budget` and `scope_mode` (no `format`) and returns Markdown. Called with a `prompt` but no `pins` or `clusters` and no `budget`, it uses a budget of 2000.
 Called without `clusters` but with sections retrieved for the `prompt`, the MCP tool's Markdown carries one extra line after the coverage line, naming up to five clusters those sections belong to (most frequent first) and telling the caller to call again with `clusters=[...]` or use `list_clusters`. The REST briefing does not carry this line.
 
-**The Markdown briefing fits its budget.** Assembly charges only page and section bodies to the budget; `get_briefing` and `format=md` then count the rendered text, headings and pointer lists included, and trim until it fits. Items are removed one at a time in this order: the last "Available on request" pointer, the last "Elsewhere in the wiki" pointer, the last cited-contract pointer, the last task-relevant section, then cited bodies, then standing bodies. A trimmed briefing carries the warning `briefing trimmed to fit budget: <n> items dropped`; a budget too small for anything but the header carries `budget below the briefing header; nothing but the header fits`. The briefing log records what was served. `format=json` is not trimmed this way. The smallest budget is 200.
+**The Markdown briefing fits its budget.** Assembly charges only page and section bodies to the budget; `get_briefing` and `format=md` then count the rendered text, headings and pointer lists included, and trim until it fits. Items are removed one at a time in this order: the last "Available on request" pointer, the last "Elsewhere in the wiki" pointer, the last cited-contract pointer, the last "Nearest matches" pointer, the last task-relevant section, then cited bodies, then standing bodies. A trimmed briefing carries the warning `briefing trimmed to fit budget: <n> items dropped`; a budget too small for anything but the header carries `budget below the briefing header; nothing but the header fits`. The briefing log records what was served. `format=json` is not trimmed this way. The smallest budget is 200.
 
 At least one of `pins`, `clusters` or `prompt` is required, otherwise the
 endpoint returns `400`. Input is capped at 25 pins and 10 clusters (200 members
@@ -272,13 +272,19 @@ Cited pointers do not count against it: that tier is already bounded by
 whole cap before the first cited page. Pinned pages are never capped, and `elsewhere`
 pointers spend no budget and have their own cap.
 
+**Weak coverage.** Sections that hardly match the prompt are not delivered. When the coverage of the sections the
+caller may view is `weak`, up to 3 `nearest` pointers (page and heading path, one per page, none for a page delivered in
+full) take their place, as in `assemble_bundle`. A section the prompt names, by its page's exact name or by an identifier
+such as `SA-92`, is still delivered, and the coverage then reads `partial`. Coverage `unknown` (keyword search only)
+delivers its sections. No page text takes the place of the withheld sections, but in a briefing that had to be trimmed, more pointer lines fit.
+
 ### Rendered markdown
 
 `format=md` (and `get_briefing`) emit a `# Wiki context briefing` title and coverage line,
 then these headings in this order, each omitted when it would be empty (so a briefing
 without clusters has the same headings as before).
 
-1. `## Task-relevant sections`
+1. `## Task-relevant sections`, or `## Nearest matches` (links only) when coverage is `weak`
 2. `## Standing context` (pins and tier-1 member bodies)
 3. `## Contracts this project cites` (tier-2 bodies, then tier-2 items trimmed to pointer lines)
 4. `## Elsewhere in the wiki` (out-of-scope pointers, grouped by cluster, as
@@ -296,7 +302,8 @@ sentence, `<n> further sections from other projects are listed under "Elsewhere 
 
 `format=json` is unchanged except for additive fields on `items[]`:
 
-- `origin` takes two new values alongside `pin` and `cluster`: `cited` (tier 2) and
+- `origin` takes three new values alongside `pin` and `cluster`: `nearest` (a hit of a briefing with
+  weak coverage, always `included: false`; its `summary` holds the heading path), `cited` (tier 2) and
   `elsewhere` (an out-of-scope hit, always `included: false`; its `summary` holds the
   heading path of the matching section).
 - `cluster` is the page's primary cluster for `cited` and `elsewhere` items so a reader can

@@ -31,7 +31,8 @@ At the start of a new session or task, before doing any other work, call
 
 The response is injection-ready markdown starting `# Wiki context briefing`,
 with a coverage line and then, each omitted when empty: `## Task-relevant
-sections`, `## Standing context`, `## Contracts this project cites` (shared
+sections` (or `## Nearest matches`, links only, when nothing matched your
+prompt well), `## Standing context`, `## Contracts this project cites` (shared
 pages the project's own pages link to), `## Elsewhere in the wiki` (pointers to
 relevant pages outside the project) and `## Available on request` (pointers) —
 treat it as authoritative standing context for the rest of the session.
@@ -90,7 +91,10 @@ stop as soon as one step gives you what you need:
    `assemble_bundle` under-returned or you need to find *which* pages are
    relevant before reading them in full.
 2. **`read_pages`** (≤20 slugs per call) — pull full page bodies once you
-   know which pages matter, to read past what a section snippet showed.
+   know which pages matter, to read past what a section snippet showed. A page
+   too large for one answer comes with `truncated: true`, its beginning and an
+   `outline`: call again with a `heading` from it. `full: true` returns the
+   whole text, which your client may write to a file.
 3. **`get_page_neighbors`** — when the question is how pages relate: a page's
    wikilinks in and out, plus the other pages of its cluster.
 4. **`sparql_query`** — for counts, enumeration, or any question whose

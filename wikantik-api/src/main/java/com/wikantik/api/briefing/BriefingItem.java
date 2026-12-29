@@ -23,8 +23,8 @@ package com.wikantik.api.briefing;
  *
  * <p>{@code origin} says why it is there: {@code "pin"} (requested by name), {@code "cluster"} (a
  * member of a requested cluster), {@code "cited"} (a page outside the requested clusters that at
- * least one member links to) or {@code "elsewhere"} (an out-of-scope hit for the prompt, always a
- * pointer). {@code included == false} means a budget-trimmed pointer (title/summary only,
+ * least one member links to), {@code "elsewhere"} (an out-of-scope hit for the prompt, always a
+ * pointer) or {@code "nearest"} (a hit too weak to deliver as a section, always a pointer). {@code included == false} means a budget-trimmed pointer (title/summary only,
  * {@code content} is null). {@code cluster} is the page's primary cluster where the assembler sets
  * it ({@code cited} and {@code elsewhere} items, so a reader can tell whose page it is); otherwise
  * null.</p>

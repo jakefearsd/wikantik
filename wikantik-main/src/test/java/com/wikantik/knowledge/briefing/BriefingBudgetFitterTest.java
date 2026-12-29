@@ -93,6 +93,17 @@ class BriefingBudgetFitterTest {
     }
 
     @Test
+    void nearestMatchesOutlastTheOtherPointers() {
+        final ContextBriefing others = briefing( 100000, 0, 12, 8, 30, 0 );
+        final List< BriefingItem > items = new ArrayList<>( others.items() );
+        items.add( new BriefingItem( "Near", "near", "Near", "Heading", "nearest", false, null ) );
+        final ContextBriefing b = new ContextBriefing( "q", List.of(), others.coverage(), items, List.of(), 200, 0 );
+        final ContextBriefing fitted = BriefingBudgetFitter.fit( b, MarkdownBriefingRenderer::render );
+        assertTrue( fitted.items().size() < items.size(), "something had to go" );
+        assertTrue( fitted.items().stream().anyMatch( i -> "nearest".equals( i.origin() ) ), fitted.items().toString() );
+    }
+
+    @Test
     void trimOrderIsPointersThenElsewhereThenCitedThenSections() {
         final ContextBriefing full = briefing( 100000, 6, 12, 8, 30, 0 );
         final ContextBriefing noPointers = briefing( 100000, 6, 12, 8, 0, 0 );

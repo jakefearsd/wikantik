@@ -261,7 +261,8 @@ class PrivateClusterDenseIT {
                 Map.of( "query", QUERY, "includeWeak", true, "maxSections", 12 ) );
         assertTrue( bundle.contains( "\"edited\":\"" ), bundle );
         assertTrue( bundle.contains( "Superseded by DenseCycleNew" ), bundle );
-        final String briefing = get( anonymous, "/api/briefing?prompt=" + q + "&format=md" ).body();
+        // The prompt names the page: QUERY alone matches weakly here, and a weak briefing gives links instead of sections.
+        final String briefing = get( anonymous, "/api/briefing?prompt=" + q + "%20" + PUBLIC_PAGE + "&format=md" ).body();
         assertTrue( briefing.contains( "> Superseded by DenseCycleNew (2026-12-28): rim brakes." ), briefing );
         assertFalse( briefing.contains( "caliper pistons" ), "the superseded text is left out: " + briefing );
     }
@@ -308,6 +309,41 @@ class PrivateClusterDenseIT {
         assertFalse( raw.contains( "behind the coal" ) || raw.contains( "\"slug\":\"DenseTeapotCellar\"" ), "a private page leaked: " + raw );
         // The answer for a hidden page is the answer for a name nobody uses, but for the pages that mention it.
         assertFalse( raw.contains( "it-private" ), raw );
+    }
+
+    /** A page too large for one answer comes as its beginning and an outline, and every outline entry can be read. */
+    @Test
+    void aPageTooLargeForOneAnswerComesWithAnOutline() throws Exception {
+        final StringBuilder log = new StringBuilder( "---\nsummary: kiln firing log\n---\n# Kiln log\n\nzzopening line.\n\n" );
+        for ( int i = 1; i <= 40; i++ ) {
+            log.append( "## KF-" ).append( i ).append( ": Firing number " ).append( i ).append( "\n\nzzfiring" ).append( i ).append( ". " )
+                    .append( "The cones bent early. ".repeat( 90 ) ).append( "\n\n" );
+        }
+        put( "DenseKilnLog", log.toString() );
+        final McpSession mcp = new McpSession( "knowledge-mcp" );
+        final String raw = mcp.call( "read_pages", Map.of( "slugs", java.util.List.of( "DenseKilnLog" ) ) );
+        assertTrue( raw.length() <= 45_000 && raw.contains( "zzopening" ) && !raw.contains( "zzfiring40" ), raw );
+        final JsonObject answer = JsonParser.parseString( raw ).getAsJsonObject();
+        assertTrue( answer.get( "truncated" ).getAsBoolean(), raw );
+        final JsonArray outline = answer.getAsJsonArray( "pages" ).get( 0 ).getAsJsonObject().getAsJsonArray( "outline" );
+        assertEquals( 41, outline.size(), raw );
+        final String last = outline.get( 40 ).getAsJsonObject().get( "heading" ).getAsString();
+        assertTrue( mcp.call( "read_pages", Map.of( "slugs", java.util.List.of( "DenseKilnLog" ), "heading", last ) )
+                .contains( "zzfiring40" ), last );
+        assertTrue( mcp.call( "read_pages", Map.of( "slugs", java.util.List.of( "DenseKilnLog" ), "full", true ) )
+                .contains( "zzfiring40" ), "full returns the whole page" );
+    }
+
+    /** A prompt nothing matches well gets links, not the text of the nearest sections; one that names a page gets its text. */
+    @Test
+    void aBriefingWithWeakCoverageLinksToTheNearestSections() throws Exception {
+        put( "DenseOrchardNotes", "---\nsummary: orchard pruning\n---\n# Orchard pruning\n\nzzorchardtext Prune the apple trees in late winter.\n" );
+        await( "the named page never came with its text", () -> get( anonymous, "/api/briefing?prompt=DenseOrchardNotes&format=md" ).body(),
+                body -> body.contains( "zzorchardtext" ) );
+        final String weak = get( anonymous, "/api/briefing?prompt=quarterly%20semiconductor%20export%20tariffs%20in%20Paraguay&format=md" ).body();
+        assertTrue( weak.contains( "_Coverage: weak" ), weak );
+        assertTrue( weak.contains( "## Nearest matches" ), weak );
+        assertFalse( weak.contains( "## Task-relevant sections" ), weak );
     }
 
     /** The slug of the first page of the bundle for {@code query}, or an empty text when there is none. */

@@ -19,6 +19,7 @@
 package com.wikantik.knowledge.mcp;
 
 import com.wikantik.api.briefing.BriefingAssemblyService;
+import com.wikantik.api.briefing.BriefingItem;
 import com.wikantik.api.briefing.BriefingLogService;
 import com.wikantik.api.briefing.BriefingRequest;
 import com.wikantik.api.briefing.ContextBriefing;
@@ -29,6 +30,7 @@ import com.wikantik.api.querylog.ActorType;
 import com.wikantik.api.querylog.QueryLogService;
 import com.wikantik.api.querylog.SourceSurface;
 import com.wikantik.api.bundle.BundleAssemblyService;
+import com.wikantik.api.bundle.BundleSection;
 import com.wikantik.knowledge.briefing.BriefingAclGate;
 import com.wikantik.knowledge.briefing.BriefingBudgetFitter;
 import com.wikantik.knowledge.briefing.BriefingLogEntries;
@@ -47,6 +49,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -223,7 +226,7 @@ public class GetBriefingTool extends AbstractMcpTool {
         final PageCurrency known = currency.snapshot();
         final Function< ContextBriefing, String > render = b -> {
             final String md = MarkdownBriefingRenderer.render( b, known );
-            return clusters.isEmpty() && !b.sections().isEmpty() ? withClusterHint( md, b ) : md;
+            return clusters.isEmpty() && !matchedPages( b ).isEmpty() ? withClusterHint( md, b ) : md;
         };
         final ContextBriefing served = BriefingBudgetFitter.fit( gated, render );
 
@@ -262,7 +265,13 @@ public class GetBriefingTool extends AbstractMcpTool {
         return markdown.substring( 0, secondBreak + 1 ) + hint + "\n" + markdown.substring( secondBreak + 1 );
     }
 
-    /** Up to {@link #HINT_CLUSTERS} clusters the briefing's retrieved sections belong to, most frequent first. */
+    /** The page of each hit for the prompt: the sections, or the nearest matches when coverage was weak. */
+    private static List< String > matchedPages( final ContextBriefing briefing ) {
+        return Stream.concat( briefing.sections().stream().map( BundleSection::slug ),
+                briefing.items().stream().filter( i -> "nearest".equals( i.origin() ) ).map( BriefingItem::slug ) ).toList();
+    }
+
+    /** Up to {@link #HINT_CLUSTERS} clusters the pages the prompt matched belong to, most frequent first. */
     private List< String > topClusters( final ContextBriefing briefing ) {
         if ( clusterLookup == null ) {
             return List.of();
@@ -275,8 +284,8 @@ public class GetBriefingTool extends AbstractMcpTool {
             return List.of();
         }
         final Map< String, Integer > counts = new LinkedHashMap<>();
-        for ( final var section : briefing.sections() ) {
-            for ( final String cluster : memberships.getOrDefault( section.slug(), List.of() ) ) {
+        for ( final String slug : matchedPages( briefing ) ) {
+            for ( final String cluster : memberships.getOrDefault( slug, List.of() ) ) {
                 counts.merge( cluster, 1, Integer::sum );
             }
         }

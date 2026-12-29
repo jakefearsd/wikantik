@@ -103,6 +103,12 @@ public class ReadPagesTool extends AbstractMcpTool {
                         + "With several matches the first is returned and headingMatches counts them. A page without the heading answers {slug, error: heading_not_found, headings}.",
                 "examples", List.of( "Failure modes" ) ) );
 
+        properties.put( "full", Map.of(
+                "type", "boolean",
+                "description", "Return every page or section whole, whatever its size. Default false: above about "
+                        + "45,000 characters in one answer the largest pages come as their beginning plus an outline.",
+                "examples", List.of( false ) ) );
+
         final Map< String, Object > missingEntry = new LinkedHashMap<>();
         missingEntry.put( "slug", "Missing" );
         missingEntry.put( "content", null );
@@ -123,7 +129,9 @@ public class ReadPagesTool extends AbstractMcpTool {
                               "a 200 response; the call only fails on input validation. Use " +
                               "get_page for a single-page metadata fetch when you only need the summary. " +
                               "Pass heading to read one section of each page instead of the whole page " +
-                              "(e.g. a section assemble_bundle returned a part of)." )
+                              "(e.g. a section assemble_bundle returned a part of). A page that would make the answer too " +
+                              "large comes with truncated: true, its beginning, totalChars and an outline [{heading, level, " +
+                              "chars}] whose heading values can be passed back as heading; full: true turns this off." )
                 .inputSchema( new McpSchema.JsonSchema( "object", properties,
                         List.of( "slugs" ), null, null, null ) )
                 .outputSchema( outputSchema )
@@ -156,14 +164,24 @@ public class ReadPagesTool extends AbstractMcpTool {
                     "slugs is required and must contain at least one entry" );
         }
 
-        final String heading = McpToolUtils.getString( arguments, "heading" );
-        final String wantedHeading = heading == null || heading.isBlank() ? null : heading.strip();
-        final List< Map< String, Object > > out = new ArrayList<>( slugs.size() );
-        for ( final String slug : slugs ) {
-            out.add( readOne( slug, wantedHeading ) );
+        final Object full = arguments.get( "full" );
+        if ( full != null && !( full instanceof Boolean ) ) {
+            return McpToolUtils.errorResult( KnowledgeMcpUtils.GSON, "full must be true or false" );
         }
 
-        return McpToolUtils.jsonResult( KnowledgeMcpUtils.GSON, Map.of( "pages", out ) );
+        final String heading = McpToolUtils.getString( arguments, "heading" );
+        final String wantedHeading = heading == null || heading.isBlank() ? null : heading.strip();
+        final List< PageFit.Read > reads = new ArrayList<>( slugs.size() );
+        for ( final String slug : slugs ) {
+            reads.add( readOne( slug, wantedHeading ) );
+        }
+        final Map< String, Object > answer = new LinkedHashMap<>();
+        if ( !Boolean.TRUE.equals( full ) && PageFit.fit( reads ) ) {
+            answer.put( "truncated", true );
+            answer.put( "hint", PageFit.HINT );
+        }
+        answer.put( "pages", reads.stream().map( PageFit.Read::entry ).toList() );
+        return McpToolUtils.jsonResult( KnowledgeMcpUtils.GSON, answer );
     }
 
     /** Trims, drops nulls and blanks, and removes duplicates while keeping the caller's order. */
@@ -182,7 +200,7 @@ public class ReadPagesTool extends AbstractMcpTool {
      * batch must still return the other pages. The entry key order (slug, content, error) is the
      * wire order clients see.
      */
-    private Map< String, Object > readOne( final String slug, final String heading ) {
+    private PageFit.Read readOne( final String slug, final String heading ) {
         final Map< String, Object > entry = new LinkedHashMap<>();
         entry.put( "slug", slug );
         // Guest view-ACL: a restricted page is hidden as not_found — indistinguishable from a
@@ -209,11 +227,11 @@ public class ReadPagesTool extends AbstractMcpTool {
             } else {
                 putSection( entry, text, heading );
             }
+            return new PageFit.Read( entry, text, heading );
         } catch ( final Exception e ) {
             LOG.warn( "read_pages: lookup failed for {}: {}", slug, e.getMessage() );
             return failed( entry, "internal_error" );
         }
-        return entry;
     }
 
     /** Fills {@code entry} with the section {@code heading} selects, or with {@code heading_not_found} and the page's headings. */
@@ -232,10 +250,10 @@ public class ReadPagesTool extends AbstractMcpTool {
     }
 
     /** Marks {@code entry} as a per-page failure (null content plus the error code) and counts it. */
-    private Map< String, Object > failed( final Map< String, Object > entry, final String error ) {
+    private PageFit.Read failed( final Map< String, Object > entry, final String error ) {
         entry.put( "content", null );
         entry.put( "error", error );
         if ( metrics != null ) metrics.recordPartialFailure( error );
-        return entry;
+        return new PageFit.Read( entry, null, null );
     }
 }

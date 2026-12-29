@@ -94,6 +94,53 @@ class BriefingAclGateTest {
         assertEquals( 0.9, gated.retrievalCoverage().topSimilarity(), 1e-9, "the retrieval-derived similarity is kept" );
     }
 
+    // --------------------------------------------------- weak coverage
+
+    private static ContextBriefing weak( final String prompt, final List< BundleSection > sections,
+                                         final List< BriefingItem > items ) {
+        return new ContextBriefing( prompt, sections,
+            new BundleCoverage( sections.size(), sections.size(), 0.31, BundleCoverage.WEAK ), items, List.of(), 4000, 900 );
+    }
+
+    @Test
+    void weakSectionsBecomeAtMostThreePointers() {
+        final BriefingItem hub = new BriefingItem( "Hub", "01Hub", "Hub", "", "cluster", true, "body" );
+        final ContextBriefing gated = BriefingAclGate.gate(
+            weak( "prompt", List.of( sec( "A", "a" ), sec( "Secret", "s" ), sec( "A", "a2" ), sec( "Hub", "h" ), sec( "B", "b" ),
+                sec( "C", "c" ), sec( "D", "d" ) ), List.of( hub ) ),
+            List.of(), slug -> !"Secret".equals( slug ), ( cov, kept ) -> BundleCoverage.recount( cov, kept ) );
+
+        assertTrue( gated.sections().isEmpty(), "text of sections that hardly match is not delivered" );
+        assertEquals( BundleCoverage.WEAK, gated.coverage().confidence() );
+        assertEquals( 0, gated.coverage().sectionCount() );
+        assertEquals( List.of( "Hub", "A", "B", "C" ), gated.items().stream().map( BriefingItem::slug ).toList(),
+            "one pointer per page, none for a page delivered whole or hidden" );
+        final BriefingItem a = gated.items().get( 1 );
+        assertEquals( "nearest", a.origin() );
+        assertEquals( "H", a.summary(), "the heading path says where to look" );
+        assertFalse( a.included() );
+        assertEquals( 1, gated.usedTokens(), "only the hub's body is charged" );
+    }
+
+    @Test
+    void aSectionThePromptNamesIsDeliveredHoweverWeak() {
+        final ContextBriefing gated = BriefingAclGate.gate(
+            weak( "check HostDocker2 ports", List.of( sec( "Other", "o" ), sec( "HostDocker2", "ports" ) ), List.of() ),
+            List.of(), slug -> true );
+
+        assertEquals( List.of( "HostDocker2" ), gated.sections().stream().map( BundleSection::slug ).toList() );
+        assertEquals( BundleCoverage.PARTIAL, gated.coverage().confidence() );
+        assertTrue( gated.items().isEmpty(), "an answer was found, so no pointers to near misses" );
+    }
+
+    @Test
+    void sectionsOfUnknownCoverageAreDelivered() {
+        final ContextBriefing original = new ContextBriefing( "prompt", List.of( sec( "A", "a" ) ),
+            new BundleCoverage( 1, 1, -1.0, BundleCoverage.UNKNOWN ), List.of(), List.of(), 4000, 1 );
+        assertEquals( 1, BriefingAclGate.gate( original, List.of(), slug -> true ).sections().size(),
+            "keyword-only search says nothing about similarity" );
+    }
+
     @Test
     void retrievalCoverageOfAFullyHiddenResultRevealsNothing() {
         final ContextBriefing original = new ContextBriefing( "prompt", List.of( sec( "SecretPage", "TOP SECRET" ) ),

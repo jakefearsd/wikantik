@@ -60,9 +60,9 @@ public final class QueryIdentifiers {
         return PAGE_NAME.matcher( query ).results().map( MatchResult::group ).distinct().limit( MAX ).toList();
     }
 
-    /** Whether {@code query} holds the page's exact name. */
+    /** Whether {@code query} holds the page's exact name, wherever it stands: {@link #MAX} limits lookups, not this test. */
     public static boolean namesPage( final String query, final String slug ) {
-        return pageNamesIn( query ).contains( slug );
+        return query != null && PAGE_NAME.matcher( query ).results().anyMatch( m -> m.group().equals( slug ) );
     }
 
     /**

@@ -36,7 +36,7 @@ import java.util.function.Predicate;
  *
  * <p>While the render exceeds {@code budgetTokens} it removes one block at a time, re-rendering after
  * each removal, in this order: the last "Available on request" pointer, the last "Elsewhere in the
- * wiki" pointer, the last cited-contract pointer, the last task-relevant section, then the full bodies
+ * wiki" pointer, the last cited-contract pointer, the last "Nearest matches" pointer, the last task-relevant section, then the full bodies
  * (cited contracts, then pinned or cluster pages). It stops when the render fits or only the header is
  * left. Run it after {@link BriefingAclGate}, so it never sees content the caller may not view.</p>
  */
@@ -85,18 +85,23 @@ public final class BriefingBudgetFitter {
         return ItemAssembler.ORIGIN_ELSEWHERE.equals( item.origin() );
     }
 
-    /** A pin or cluster-member item (neither cited nor elsewhere) whose full body is included. */
-    private static boolean isStanding( final BriefingItem item ) {
-        return item.included() && !isCited( item ) && !isElsewhere( item );
+    private static boolean isNearest( final BriefingItem item ) {
+        return ItemAssembler.ORIGIN_NEAREST.equals( item.origin() );
+    }
+
+    /** A pin or cluster-member item, as opposed to one of the other origins. */
+    private static boolean isOwn( final BriefingItem item ) {
+        return !isCited( item ) && !isElsewhere( item ) && !isNearest( item );
     }
 
     private static boolean dropNext( final List< BundleSection > sections, final List< BriefingItem > items ) {
-        return dropLast( items, item -> !item.included() && !isCited( item ) && !isElsewhere( item ) )
+        return dropLast( items, item -> !item.included() && isOwn( item ) )
             || dropLast( items, BriefingBudgetFitter::isElsewhere )
             || dropLast( items, item -> isCited( item ) && !item.included() )
+            || dropLast( items, BriefingBudgetFitter::isNearest )
             || dropLastSection( sections )
             || dropLast( items, BriefingBudgetFitter::isCited )
-            || dropLast( items, BriefingBudgetFitter::isStanding );
+            || dropLast( items, item -> item.included() && isOwn( item ) );
     }
 
     private static boolean dropLastSection( final List< BundleSection > sections ) {

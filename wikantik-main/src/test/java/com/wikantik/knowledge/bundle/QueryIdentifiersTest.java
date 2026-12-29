@@ -85,4 +85,10 @@ class QueryIdentifiersTest {
         assertFalse( QueryIdentifiers.namesPage( "hostdocker2 ports", "HostDocker2" ) );
         assertFalse( QueryIdentifiers.namesPage( "ports", "HostDocker2" ) );
     }
+
+    /** The limit saves lookups; whether a given page is named costs none. */
+    @Test
+    void aPageIsNamedHoweverManyNamesComeBeforeIt() {
+        assertTrue( QueryIdentifiers.namesPage( "move the GitHub JavaScript PostgreSQL job to HostDocker2", "HostDocker2" ) );
+    }
 }

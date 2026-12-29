@@ -34,7 +34,7 @@ import java.util.Map;
 
 /**
  * Renders a {@link ContextBriefing} to injection-ready markdown: a coverage summary followed by
- * retrieval-driven sections, standing (full-content) context, the contracts the project cites, the
+ * retrieval-driven sections (or, when nothing matched well, links to the nearest ones), standing (full-content) context, the contracts the project cites, the
  * out-of-scope pages found elsewhere in the wiki (grouped by cluster), budget-trimmed pointers, and
  * any assembly warnings. Every heading is omitted when it would be empty. A retrieved section carries what the
  * {@link PageCurrency} given knows about it: its dates in the heading and its change notes above the text.
@@ -70,6 +70,7 @@ public final class MarkdownBriefingRenderer {
             }
         }
 
+        appendNearest( sb, tiers.nearest() );
         appendStanding( sb, tiers.standing() );
         appendCited( sb, tiers.cited() );
         appendElsewhere( sb, tiers.elsewhere() );
@@ -95,25 +96,41 @@ public final class MarkdownBriefingRenderer {
 
     /** The briefing's items split by origin — the one place origin decides which heading an item lands under. */
     private record Tiers( List< BriefingItem > standing, List< BriefingItem > cited,
-                          List< BriefingItem > elsewhere, List< BriefingItem > pointers ) {
+                          List< BriefingItem > elsewhere, List< BriefingItem > nearest,
+                          List< BriefingItem > pointers ) {
 
         static Tiers of( final List< BriefingItem > items ) {
             final List< BriefingItem > standing = new ArrayList<>();
             final List< BriefingItem > cited = new ArrayList<>();
             final List< BriefingItem > elsewhere = new ArrayList<>();
+            final List< BriefingItem > nearest = new ArrayList<>();
             final List< BriefingItem > pointers = new ArrayList<>();
             for ( final BriefingItem item : items ) {
                 if ( ItemAssembler.ORIGIN_CITED.equals( item.origin() ) ) {
                     cited.add( item );
                 } else if ( ItemAssembler.ORIGIN_ELSEWHERE.equals( item.origin() ) ) {
                     elsewhere.add( item );
+                } else if ( ItemAssembler.ORIGIN_NEAREST.equals( item.origin() ) ) {
+                    nearest.add( item );
                 } else if ( item.included() ) {
                     standing.add( item );
                 } else {
                     pointers.add( item );
                 }
             }
-            return new Tiers( standing, cited, elsewhere, pointers );
+            return new Tiers( standing, cited, elsewhere, nearest, pointers );
+        }
+    }
+
+    private static void appendNearest( final StringBuilder sb, final List< BriefingItem > nearest ) {
+        if ( nearest.isEmpty() ) return;
+        sb.append( "\n## Nearest matches\n\nNothing in the wiki matched the prompt well. The closest sections:\n\n" );
+        for ( final BriefingItem item : nearest ) {
+            sb.append( "- `" ).append( item.slug() ).append( '`' );
+            if ( !item.summary().isBlank() ) {
+                sb.append( " › " ).append( item.summary() );
+            }
+            sb.append( '\n' );
         }
     }
 

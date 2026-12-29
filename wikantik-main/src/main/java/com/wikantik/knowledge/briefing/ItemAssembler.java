@@ -57,6 +57,8 @@ final class ItemAssembler {
     static final String ORIGIN_CLUSTER = "cluster";
     static final String ORIGIN_CITED = "cited";
     static final String ORIGIN_ELSEWHERE = "elsewhere";
+    /** A near miss of a briefing with weak coverage; set by {@link BriefingAclGate}, not here. */
+    static final String ORIGIN_NEAREST = "nearest";
 
     private final Logger log;
     private final PageManager pageManager;

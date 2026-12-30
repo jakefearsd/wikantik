@@ -201,6 +201,27 @@ public class KnowledgeMcpToolsIT {
                 "list_pages_by_filter must expose pages/results/count/data: " + body );
     }
 
+    /** The whole wiki, listed the way an agent does it: no answer is too large for its client, and no page comes twice. */
+    @Test
+    void listPagesByFilter_pagesThroughTheWholeWikiInAnswersAClientCanShow() {
+        final java.util.Set< String > seen = new java.util.HashSet<>();
+        final Map< String, Object > args = new java.util.HashMap<>( Map.of( "limit", 1000 ) );
+        for ( int calls = 0; calls < 100; calls++ ) {
+            final JsonObject body = callSuccess( "list_pages_by_filter", args );
+            assertTrue( body.toString().length() <= 45_000, "answer of " + body.toString().length() + " characters" );
+            body.getAsJsonArray( "pages" ).forEach( p -> {
+                final String id = p.getAsJsonObject().get( "canonicalId" ).getAsString();
+                assertTrue( seen.add( id ), "listed twice: " + p );
+            } );
+            if ( !body.has( "nextCursor" ) ) {
+                assertFalse( seen.isEmpty(), "no page listed" );
+                return;
+            }
+            args.put( "cursor", body.get( "nextCursor" ).getAsString() );
+        }
+        org.junit.jupiter.api.Assertions.fail( "the list never ended after " + seen.size() + " pages" );
+    }
+
     // ---- list_metadata_values ----
 
     @Test

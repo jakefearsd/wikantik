@@ -28,7 +28,7 @@ Tool-versioned content decays in ~a year; decision-rule content decays slowly. F
 
 ```
 for cluster in [operations-research, data-science-practice, software-engineering-practices]:
-    pages = list_pages_by_filter(cluster=cluster)
+    pages = list_pages_by_filter(cluster=cluster)   # while the answer has a nextCursor, call again with it as cursor
     verify_pages(slugs=<those pages>, checks=["metadata_completeness"])   # admin-mcp; returns verified_at
     flag pages where verified_at is absent OR older than 12 months
 ```
@@ -47,7 +47,7 @@ exists before you call it a content gap.
 ### Step 1 — Map the wiki
 
 `list_clusters` (knowledge-mcp) gives the clusters; `list_pages_by_filter(cluster=…)` gives each
-cluster's pages. For a **scoped audit**, do this for the one cluster only.
+cluster's pages (while an answer has a `nextCursor`, call again with it as `cursor`). For a **scoped audit**, do this for the one cluster only.
 
 ### Step 2 — Lint each cluster
 

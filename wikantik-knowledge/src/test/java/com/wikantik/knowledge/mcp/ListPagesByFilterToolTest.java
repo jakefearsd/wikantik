@@ -253,6 +253,65 @@ class ListPagesByFilterToolTest {
         assertFalse( gated.has( "truncated" ), "the mark would tell the caller that hidden pages exist" );
     }
 
+    /** {@code n} pages whose descriptors take about {@code summaryChars} characters each. */
+    private static List< PageDescriptor > longPages( final int n, final int summaryChars ) {
+        final List< PageDescriptor > out = new java.util.ArrayList<>();
+        for ( int i = 0; i < n; i++ ) {
+            out.add( new PageDescriptor( String.format( "01ID%04d", i ), "Page" + i, "Page " + i, PageType.ARTICLE, null,
+                    List.of(), "s".repeat( summaryChars ), Instant.EPOCH, false ) );
+        }
+        return out;
+    }
+
+    private static String text( final McpSchema.CallToolResult result ) {
+        return ( ( McpSchema.TextContent ) result.content().get( 0 ) ).text();
+    }
+
+    /** An answer above the size a client still shows never reaches the agent: the list is cut there, and paging gets the rest. */
+    @Test
+    void aListTooLargeForOneAnswerIsCutAndPagingReturnsEveryPageOnce() {
+        final List< PageDescriptor > all = longPages( 300, 400 );
+        final ListPagesByFilterTool tool = new ListPagesByFilterTool( serviceOver( all ) );
+        final List< String > seen = new java.util.ArrayList<>();
+        final Map< String, Object > args = new java.util.HashMap<>( Map.of( "limit", 1000 ) );
+        int calls = 0;
+        while ( calls++ < 20 ) {
+            final McpSchema.CallToolResult result = tool.execute( args );
+            assertTrue( text( result ).length() <= AnswerSize.MAX_CHARS, "answer of " + text( result ).length() );
+            seen.addAll( slugs( result ) );
+            assertEquals( slugs( result ).size(), body( result ).get( "count" ).getAsInt() );
+            if ( !body( result ).has( "nextCursor" ) ) {
+                assertFalse( body( result ).has( "truncated" ) );
+                break;
+            }
+            assertTrue( body( result ).get( "truncated" ).getAsBoolean() );
+            assertTrue( text( result ).length() > AnswerSize.MAX_CHARS - 1_000, "room for another page was left unused" );
+            args.put( "cursor", body( result ).get( "nextCursor" ).getAsString() );
+        }
+        assertEquals( all.stream().map( PageDescriptor::slug ).toList(), seen );
+    }
+
+    /** One huge descriptor must not stop the paging. */
+    @Test
+    void aPageLargerThanAnAnswerIsStillReturnedAlone() {
+        final List< PageDescriptor > all = new java.util.ArrayList<>( longPages( 1, AnswerSize.MAX_CHARS + 10 ) );
+        all.add( new PageDescriptor( "01ZZ", "Last", "Last", PageType.ARTICLE, null, List.of(), "s", Instant.EPOCH, false ) );
+        final ListPagesByFilterTool tool = new ListPagesByFilterTool( serviceOver( all ) );
+        final var first = tool.execute( Map.of() );
+        assertEquals( List.of( "Page0" ), slugs( first ) );
+        assertEquals( List.of( "Last" ), slugs( tool.execute( Map.of( "cursor", body( first ).get( "nextCursor" ).getAsString() ) ) ) );
+    }
+
+    /** The mark of a list cut for its size counts visible pages only, as the one for the limit does. */
+    @Test
+    void aSizeCutWithOnlyHiddenPagesLeftIsNotMarked() {
+        final List< PageDescriptor > all = longPages( 300, 400 );
+        final PageViewGate gate = slug -> Integer.parseInt( slug.substring( 4 ) ) < 50;
+        final var result = body( new ListPagesByFilterTool( serviceOver( all ), gate ).execute( Map.of( "limit", 1000 ) ) );
+        assertEquals( 50, result.get( "count" ).getAsInt() );
+        assertFalse( result.has( "truncated" ), "the mark would tell the caller that hidden pages exist" );
+    }
+
     @Test
     void theCursorIsDeclared() {
         assertTrue( ToolSchemas.properties( new ListPagesByFilterTool( mock( StructuralIndexService.class ) )

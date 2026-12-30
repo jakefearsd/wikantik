@@ -39,6 +39,9 @@ public class ListPagesByFilterTool extends AbstractMcpTool {
 
     public static final String TOOL_NAME = "list_pages_by_filter";
 
+    /** Characters kept for the answer's other fields: count, truncated and nextCursor. */
+    private static final int ENVELOPE = 200;
+
     private final StructuralIndexService service;
     private final PageViewGate viewGate;
 
@@ -69,7 +72,7 @@ public class ListPagesByFilterTool extends AbstractMcpTool {
                 "description", "ISO-8601 timestamp; include pages modified on or after this instant.",
                 "examples", List.of( "2026-01-01T00:00:00Z" ) ) );
         props.put( "limit",          Map.of( "type", "integer",
-                "description", "Maximum number of pages (default 100, max 1000).",
+                "description", "Maximum number of pages (default 100, max 1000). An answer that would be too large holds fewer.",
                 "examples", List.of( 50 ) ) );
         props.put( "cursor",         Map.of( "type", "string",
                 "description", "nextCursor of the previous answer: continue the list after it.",
@@ -96,7 +99,8 @@ public class ListPagesByFilterTool extends AbstractMcpTool {
                         "The tags filter also matches inline #tags; descriptors carry them in inlineTags. " +
                         "type must be one of hub, article, reference, runbook, design; any other value is refused. " +
                         "Returns {pages: [PageDescriptor], count}; count is the number returned, and truncated: true with a " +
-                        "nextCursor means that more pages match (pass it as cursor, or raise limit). Prefer this over free-text retrieval for " +
+                        "nextCursor means that more pages match: pass it as cursor and repeat until there is none. An answer stays " +
+                        "below 45,000 characters (about 80 pages), whatever the limit. Prefer this over free-text retrieval for " +
                         "structural queries — it reads the canonical page index directly and does not depend " +
                         "on the retrieval pipeline." )
                 .inputSchema( new McpSchema.JsonSchema( "object", props, List.of(), null, null, null ) )
@@ -127,8 +131,8 @@ public class ListPagesByFilterTool extends AbstractMcpTool {
                 arguments.get( "limit" ) instanceof Number n ? n.intValue() : 100,
                 Optional.ofNullable( (String) arguments.get( "cursor" ) ) );
         final List< PageDescriptor > visible = visiblePages( filter );
-        final boolean truncated = visible.size() > filter.limit();
-        final List< PageDescriptor > shown = truncated ? visible.subList( 0, filter.limit() ) : visible;
+        final List< PageDescriptor > shown = visible.subList( 0, fitting( visible, filter.limit() ) );
+        final boolean truncated = shown.size() < visible.size();
         final Map< String, Object > out = new LinkedHashMap<>();
         out.put( "pages", shown );
         out.put( "count", shown.size() );
@@ -137,6 +141,20 @@ public class ListPagesByFilterTool extends AbstractMcpTool {
             out.put( "nextCursor", shown.get( shown.size() - 1 ).canonicalId() );
         }
         return McpToolUtils.jsonResult( KnowledgeMcpUtils.GSON, out );
+    }
+
+    /** How many of {@code pages} go into one answer: at most {@code limit} and what AnswerSize allows, but at least one. */
+    private static int fitting( final List< PageDescriptor > pages, final int limit ) {
+        int count = 0;
+        int chars = ENVELOPE;
+        while ( count < Math.min( limit, pages.size() ) ) {
+            chars += AnswerSize.of( pages.get( count ) ) + 1;
+            if ( count > 0 && chars > AnswerSize.MAX_CHARS ) {
+                break;
+            }
+            count++;
+        }
+        return count;
     }
 
     /**

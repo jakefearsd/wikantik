@@ -212,7 +212,7 @@ public final class WikiPrompts {
 
                     Follow these steps:
 
-                    1. **Find cluster members**: On `/knowledge-mcp`, use `list_pages_by_filter` with cluster="{clusterSlug}".
+                    1. **Find cluster members**: On `/knowledge-mcp`, use `list_pages_by_filter` with cluster="{clusterSlug}"; while the answer has a `nextCursor`, call again with it as `cursor`.
 
                     2. **Read the cluster**: Use `read_pages` (`/knowledge-mcp`) with the cluster page names to get \
                     all existing cluster content.

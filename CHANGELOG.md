@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Fixed (development): `bin/docker-cleanup.sh`, which every `bin/run-tests.sh` runs first, now removes what a killed `bin/compat-check.sh`, `bin/backup/verify-restore.sh` or `bin/e2e/bluegreen-e2e.sh` left; before, their containers kept running, and the blue/green scratch folder made the next `mvn clean` fail. Its search for orphaned database volumes had matched nothing of ours since PostgreSQL 18 and could only have matched another project's; it now removes just the empty volumes our in-memory databases leave.
+
 ## [2.11.11] - 2026-12-30
 
 - Fixed: `sparql_query` with `format: "compact"` works in clients that validate answers, such as Claude Code, which refused every one. The rows were also sent as `structuredContent`, where MCP allows only an object, not an array. They now come as text only; the text itself is unchanged.

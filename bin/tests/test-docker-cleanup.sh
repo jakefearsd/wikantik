@@ -3,7 +3,8 @@
 # resources THIS repo's test suite leaks: stale per-module IT
 # postgres/keycloak/authentik containers (when a module's build dies before
 # Maven's post-integration-test `pg-stop` teardown runs), a leftover shared
-# IT embedder compose stack, and orphaned anonymous IT-database volumes.
+# IT embedder compose stack, what a killed compat-check, verify-restore or
+# blue/green end-to-end left, and the empty volumes of our in-memory databases.
 #
 # Style: PATH-shimmed `docker` (same discipline as test-container.sh /
 # test-backup.sh) — no real container, compose stack, or volume is ever
@@ -30,7 +31,8 @@ trap 'rm -rf "${TMP}"' EXIT
 PGVECTOR_MAJOR="$(grep -oE '<pgvector\.image>[^<]+</pgvector\.image>' pom.xml \
     | sed -E 's#.*[:-]pg([0-9]+)</pgvector\.image>#\1#')"
 [[ -n "${PGVECTOR_MAJOR}" ]] || fail "test setup: could not read pgvector major version from pom.xml"
-MISMATCH_MAJOR=$(( PGVECTOR_MAJOR + 1 ))
+# What a volume of one of our databases holds: PGDATA is on tmpfs, so only the empty mount point.
+OUR_VOLUME="./${PGVECTOR_MAJOR} ./${PGVECTOR_MAJOR}/docker"
 
 # A real IT module artifactId (must exist on disk) and the container names
 # its pom actually declares, so the allowlist assertions are grounded in the
@@ -54,16 +56,27 @@ mkdir -p "${STUB}"
 CALLS="${TMP}/docker.calls"
 CONTAINERS_FILE="${TMP}/containers.out"   # `docker ps -a --format {{.Names}}`
 VOLUMES_FILE="${TMP}/volumes.out"         # `docker volume ls -f dangling=true -f label=...`
+NAMED_VOLUMES_FILE="${TMP}/named.out"     # `docker volume ls` without the dangling filter
+NETWORKS_FILE="${TMP}/networks.out"       # `docker network ls`
+IMAGES_FILE="${TMP}/images.out"           # `docker image ls`
+BGE2E_FILE="${TMP}/bge2e.out"             # anything listed by the compose label of wikantik-bge2e
 EMBED_PS_FILE="${TMP}/embed_ps.out"       # `docker compose -p wikantik-embed-test ... ps ...`
-PGVER_DIR="${TMP}/pgver"                  # PGVER_DIR/<vol>.pgver + .size
+LISTING_DIR="${TMP}/listing"              # LISTING_DIR/<vol>: the first paths inside that volume
+export XDG_RUNTIME_DIR="${TMP}/run"       # where the blue/green end-to-end keeps its lock
+mkdir -p "${XDG_RUNTIME_DIR}"
+export BGE2E_WORK="${TMP}/bge2e-work"     # its scratch folder (target/bluegreen-e2e in real life)
 
 reset_fixtures() {
     : > "${CALLS}"
     : > "${CONTAINERS_FILE}"
     : > "${VOLUMES_FILE}"
     : > "${EMBED_PS_FILE}"
-    rm -rf "${PGVER_DIR}"
-    mkdir -p "${PGVER_DIR}"
+    : > "${NAMED_VOLUMES_FILE}"
+    : > "${NETWORKS_FILE}"
+    : > "${IMAGES_FILE}"
+    : > "${BGE2E_FILE}"
+    rm -rf "${LISTING_DIR}"
+    mkdir -p "${LISTING_DIR}"
     rm -f "${TMP}/docker.info.rc"
 }
 reset_fixtures
@@ -71,6 +84,10 @@ reset_fixtures
 cat > "${STUB}/docker" <<STUBEOF
 #!/usr/bin/env bash
 echo "\$*" >> "${CALLS}"
+if [[ "\$*" == *"label=com.docker.compose.project=wikantik-bge2e"* ]]; then
+  cat "${BGE2E_FILE}" 2>/dev/null
+  exit 0
+fi
 case "\$1" in
   info)
     exit "\$(cat "${TMP}/docker.info.rc" 2>/dev/null || echo 0)"
@@ -81,7 +98,13 @@ case "\$1" in
     ;;
   volume)
     case "\$2" in
-      ls) cat "${VOLUMES_FILE}" 2>/dev/null ;;
+      ls)
+        if [[ "\$*" == *"dangling=true"* ]]; then
+          cat "${VOLUMES_FILE}" 2>/dev/null
+        else
+          cat "${NAMED_VOLUMES_FILE}" 2>/dev/null
+        fi
+        ;;
       rm) : ;;
     esac
     exit 0
@@ -96,21 +119,26 @@ case "\$1" in
     exit 0
     ;;
   run)
-    vol=""
     for a in "\$@"; do
       case "\$a" in
-        *:/vol:ro) vol="\${a%%:*}" ;;
+        *:/w) chmod -R u+w "\${a%:/w}"; rm -rf "\${a%:/w}"/* ;;
+        *:/vol/*:ro)
+          vol="\${a%%:*}"
+          echo "\${vol} \$(cat "${LISTING_DIR}/\${vol}" 2>/dev/null)"
+          ;;
       esac
     done
-    if [[ "\$*" == *"PG_VERSION"* ]]; then
-      cat "${PGVER_DIR}/\${vol}.pgver" 2>/dev/null
-    elif [[ "\$*" == *"du -sb"* ]]; then
-      cat "${PGVER_DIR}/\${vol}.size" 2>/dev/null
-    fi
     exit 0
     ;;
   rm) exit 0 ;;
-  image) exit 0 ;;
+  network)
+    [[ "\$2" == ls ]] && cat "${NETWORKS_FILE}" 2>/dev/null
+    exit 0
+    ;;
+  image)
+    [[ "\$2" == ls ]] && cat "${IMAGES_FILE}" 2>/dev/null
+    exit 0
+    ;;
   *) exit 0 ;;
 esac
 STUBEOF
@@ -120,10 +148,9 @@ run_cleanup() {
     PATH="${STUB}:${PATH}" "${SCRIPT}" "$@"
 }
 
-add_anon_volume() { # add_anon_volume NAME PG_VERSION_CONTENT [SIZE_BYTES]
+add_anon_volume() { # add_anon_volume NAME PATHS_INSIDE
     echo "$1" >> "${VOLUMES_FILE}"
-    [[ -n "${2:-}" ]] && printf '%s' "$2" > "${PGVER_DIR}/$1.pgver"
-    printf '%s' "${3:-1048576}" > "${PGVER_DIR}/$1.size"
+    printf '%s' "${2:-}" > "${LISTING_DIR}/$1"
 }
 
 # ===========================================================================
@@ -132,7 +159,7 @@ add_anon_volume() { # add_anon_volume NAME PG_VERSION_CONTENT [SIZE_BYTES]
 test_dry_run_is_default_and_nondestructive() {
     reset_fixtures
     echo "${ALLOWED_PG}" > "${CONTAINERS_FILE}"
-    add_anon_volume "deadbeef1111" "${PGVECTOR_MAJOR}"
+    add_anon_volume "deadbeef1111" "${OUR_VOLUME}"
 
     local out rc=0
     out="$(run_cleanup)" || rc=$?
@@ -172,10 +199,9 @@ test_apply_removes_only_allowlisted_names
 test_other_project_resources_never_selected() {
     reset_fixtures
     printf '%s\n%s\n' "pressroom-app-1" "roller-postgres-1" > "${CONTAINERS_FILE}"
-    # Named volume from another project's stack — no PG_VERSION fixture, so
-    # even if it slipped past docker's real anonymous/dangling filters this
-    # is the script's second line of defense.
-    echo "pressroom_pgdata" >> "${VOLUMES_FILE}"
+    # Named volume from another project's stack, holding something, so even if it
+    # slipped past docker's real anonymous/dangling filters this is the script's second line of defense.
+    add_anon_volume "pressroom_pgdata" "./${PGVECTOR_MAJOR} ./${PGVECTOR_MAJOR}/docker ./${PGVECTOR_MAJOR}/docker/PG_VERSION"
 
     run_cleanup --apply >/dev/null || { fail "--apply exited non-zero"; return; }
 
@@ -199,7 +225,7 @@ test_ollama_models_and_dev_embedder_untouched() {
     reset_fixtures
     echo "container-id-123" > "${EMBED_PS_FILE}"
     # Even if a compose-managed named volume somehow appeared here, it must
-    # never be removed by the anonymous-volume sweep (no PG_VERSION content).
+    # never be removed by the anonymous-volume sweep (it is not empty).
     echo "wikantik-embed-test_ollama-models" >> "${VOLUMES_FILE}"
 
     run_cleanup --apply >/dev/null || { fail "--apply exited non-zero"; return; }
@@ -259,23 +285,92 @@ test_kc_and_authentik_sidecars_are_per_module() {
 test_kc_and_authentik_sidecars_are_per_module
 
 # ===========================================================================
-# 5b. An anonymous dangling volume whose PG_VERSION does not match the IT
-#     major version is not selected.
+# 5b. Only the volume our own databases leave is removed: their data is in
+#     memory, so it holds nothing but the empty mount point. A volume with a
+#     database in it belongs to another project (Wikantik On-Call's end-to-end
+#     runs the same PostgreSQL major), and an empty one tells nobody's name.
 # ===========================================================================
-test_pg_version_mismatch_not_selected() {
+test_only_our_empty_database_volume_is_removed() {
     reset_fixtures
-    add_anon_volume "wrongversionvol" "${MISMATCH_MAJOR}"
-    add_anon_volume "matchingversionvol" "${PGVECTOR_MAJOR}"
+    add_anon_volume "ouremptyvol" "${OUR_VOLUME}"
+    add_anon_volume "otherdatabase" "${OUR_VOLUME} ./${PGVECTOR_MAJOR}/docker/PG_VERSION"
+    add_anon_volume "oldlayoutdatabase" "./PG_VERSION ./base ./global"
+    add_anon_volume "emptyvol" ""
 
     run_cleanup --apply >/dev/null || { fail "--apply exited non-zero"; return; }
 
-    grep -q "volume rm wrongversionvol" "${CALLS}" \
-        && { fail "removed a volume whose PG_VERSION (${MISMATCH_MAJOR}) does not match the IT major (${PGVECTOR_MAJOR})"; return; }
-    grep -q "volume rm matchingversionvol" "${CALLS}" \
-        || { fail "did not remove the volume whose PG_VERSION genuinely matches"; return; }
-    ok "a PG_VERSION mismatch excludes the volume; a genuine match is removed"
+    grep -q "volume rm ouremptyvol" "${CALLS}" || { fail "did not remove the empty volume of one of our databases"; return; }
+    local v
+    for v in otherdatabase oldlayoutdatabase emptyvol; do
+        grep -q "volume rm ${v}" "${CALLS}" && { fail "removed ${v}, which is not ours"; return; }
+    done
+    ok "an anonymous volume is removed only when it holds just our databases' empty mount point"
 }
-test_pg_version_mismatch_not_selected
+test_only_our_empty_database_volume_is_removed
+
+# ===========================================================================
+# 5c. What a killed compat-check or verify-restore left is removed; a run that
+#     is still alive keeps its containers.
+# ===========================================================================
+test_killed_per_run_resources_are_removed() {
+    reset_fixtures
+    local dead live dsfx lsfx
+    bash -c 'exit 0' & dead=$!; wait "${dead}"
+    # a live process whose command line names the script, as a real run's does
+    bash -c 'sleep 30; :' bin/compat-check.sh & live=$!
+    dsfx="$(printf '%05x%04x' "${dead}" 4660)"; lsfx="$(printf '%05x%04x' "${live}" 4660)"
+    printf '%s\n' "wikantik-compat-db-${dsfx}" "wikantik-compat-new-${lsfx}" "wikantik-verify-restore-${dead}" \
+        "wikantik-compat-notes" "other-wikantik-compat-db-${dsfx}" > "${CONTAINERS_FILE}"
+    printf '%s\n' "wikantik-compat-pgdata-${dsfx}" "wikantik-compat-pages-${lsfx}" > "${NAMED_VOLUMES_FILE}"
+    printf '%s\n' "wikantik-compat-net-${dsfx}" "wikantik-compat-net-${lsfx}" > "${NETWORKS_FILE}"
+    printf '%s\n' "wikantik:compat-new-${dsfx}" "wikantik:compat-build-${lsfx}" "wikantik:latest" > "${IMAGES_FILE}"
+
+    run_cleanup --apply >/dev/null || fail "--apply exited non-zero"
+    kill "${live}" 2>/dev/null; wait "${live}" 2>/dev/null
+
+    local want
+    for want in "rm -f -v wikantik-compat-db-${dsfx}" "rm -f -v wikantik-verify-restore-${dead}" \
+        "volume rm wikantik-compat-pgdata-${dsfx}" "network rm wikantik-compat-net-${dsfx}" "rmi wikantik:compat-new-${dsfx}"; do
+        grep -qxF "${want}" "${CALLS}" || { fail "a killed run's leftover stayed: ${want}"; return; }
+    done
+    grep -qE "rm .*${lsfx}|rmi .*${lsfx}" "${CALLS}" && { fail "removed something of a run that is still alive"; return; }
+    grep -qE "(rm|rmi) .*(wikantik-compat-notes|other-wikantik|wikantik:latest)" "${CALLS}" \
+        && { fail "removed a name that is not a run's own"; return; }
+    ok "a killed compat-check's and verify-restore's leftovers are removed; a live run's are not"
+}
+test_killed_per_run_resources_are_removed
+
+# ===========================================================================
+# 5d. The blue/green end-to-end's compose project: removed after a killed run,
+#     left alone while a run holds its lock.
+# ===========================================================================
+test_killed_bluegreen_e2e_is_removed() {
+    local lock="${XDG_RUNTIME_DIR}/wikantik-bge2e.lock"
+    reset_fixtures; echo "bge2e-container" > "${BGE2E_FILE}"
+    ( exec 7>>"${lock}"; flock -n 7; run_cleanup --apply 7>&- >/dev/null )
+    grep -q "wikantik-bge2e down" "${CALLS}" && { fail "tore down a blue/green run that holds its lock"; return; }
+
+    reset_fixtures; echo "bge2e-container" > "${BGE2E_FILE}"
+    run_cleanup --apply >/dev/null || { fail "--apply exited non-zero"; return; }
+    grep -q "compose -p wikantik-bge2e down -v --remove-orphans" "${CALLS}" \
+        || { fail "a killed blue/green run's containers stayed"; return; }
+
+    reset_fixtures
+    run_cleanup --apply >/dev/null
+    grep -q "wikantik-bge2e down" "${CALLS}" && { fail "tore down a project that has nothing left"; return; }
+
+    # Its app wrote files the developer cannot delete, and mvn clean stops at them. A read-only folder stands in.
+    reset_fixtures
+    mkdir -p "${BGE2E_WORK}/pages/OLD"; touch "${BGE2E_WORK}/pages/OLD/x"; chmod 500 "${BGE2E_WORK}/pages/OLD"
+    ( exec 7>>"${lock}"; flock -n 7; run_cleanup --apply 7>&- >/dev/null )
+    [[ -d "${BGE2E_WORK}/pages/OLD" ]] || { fail "removed the scratch folder of a running blue/green end-to-end"; return; }
+    run_cleanup >/dev/null
+    [[ -d "${BGE2E_WORK}/pages/OLD" ]] || { fail "dry-run removed the scratch folder"; return; }
+    run_cleanup --apply >/dev/null
+    [[ ! -e "${BGE2E_WORK}" ]] || { fail "a killed blue/green run's scratch folder stayed"; chmod -R u+w "${BGE2E_WORK}"; return; }
+    ok "a killed blue/green end-to-end is torn down with its volumes and scratch folder; a running one is not touched"
+}
+test_killed_bluegreen_e2e_is_removed
 
 # ===========================================================================
 # 6. Absent resources are tolerated — nothing to clean is not a failure.

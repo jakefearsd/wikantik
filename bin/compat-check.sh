@@ -205,7 +205,7 @@ on_exit() {
         kill -TERM "${CHILD_PID}" 2>/dev/null; wait "${CHILD_PID}" 2>/dev/null
     fi
     if [[ "${KEEP}" == 1 ]]; then
-        say "kept (--keep). Logs and files: ${WORK}"
+        say "kept (--keep) until you remove it or bin/docker-cleanup.sh --apply runs (every bin/run-tests.sh does). Logs and files: ${WORK}"
         local c v n
         for c in "${CONTAINERS[@]:-}"; do [[ -n "${c}" ]] && say "container ${c}"; done
         for v in "${VOLUMES[@]:-}";    do [[ -n "${v}" ]] && say "volume ${v}"; done

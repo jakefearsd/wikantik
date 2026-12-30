@@ -132,6 +132,10 @@ function renderEditor(pageName = 'TestPage') {
   );
 }
 
+// Live validation starts 400 ms after the last change and shows "Checking…" until it answers; on a busy
+// machine that can exceed the default wait of one second.
+const VALIDATED = { timeout: 4000 };
+
 async function waitForEditor() {
   // #19 — wait for the inner editable (the stubbed CodeMirror textarea), which
   // mounts after the wrapper div and after the page's async load resolves.
@@ -617,7 +621,7 @@ describe('live frontmatter validation', () => {
     });
     renderEditor('Sample');
     const save = await screen.findByTestId('editor-save');
-    await waitFor(() => expect(save.disabled).toBe(true));
+    await waitFor(() => expect(save.disabled).toBe(true), VALIDATED);
   });
 
   it('a blocked Save offers "Show first problem", which scrolls to the first error field', async () => {
@@ -625,7 +629,7 @@ describe('live frontmatter validation', () => {
       violations: [{ field: 'type', severity: 'ERROR', code: 'x', message: 'bad type' }],
     });
     renderEditor('Sample');
-    const link = await screen.findByTestId('editor-show-first-problem');
+    const link = await screen.findByTestId('editor-show-first-problem', {}, VALIDATED);
     const target = document.createElement('div');
     target.setAttribute('data-field', 'type');
     target.scrollIntoView = vi.fn();
@@ -640,7 +644,7 @@ describe('live frontmatter validation', () => {
       violations: [{ field: 'nope', severity: 'ERROR', code: 'x', message: 'bad' }],
     });
     renderEditor('Sample');
-    const link = await screen.findByTestId('editor-show-first-problem');
+    const link = await screen.findByTestId('editor-show-first-problem', {}, VALIDATED);
     fireEvent.click(link);
     expect(document.activeElement).toBe(screen.getByTestId('frontmatter-validation-summary'));
   });
@@ -689,7 +693,7 @@ describe('live frontmatter validation', () => {
     });
     renderEditor('Sample');
     const save = await screen.findByTestId('editor-save');
-    expect(await screen.findByText('1 warning')).toBeTruthy();
+    expect(await screen.findByText('1 warning', {}, VALIDATED)).toBeTruthy();
     expect(save.disabled).toBe(false);
   });
 });
@@ -744,7 +748,7 @@ describe('math validation', () => {
     expect(await screen.findByTestId('math-validation-summary')).toBeInTheDocument();
     expect(screen.getByText('Unclosed brace in LaTeX expression')).toBeInTheDocument();
     // Frontmatter valid strip should still show (no frontmatter errors set)
-    expect(screen.getByText(/frontmatter valid/i)).toBeInTheDocument();
+    expect(await screen.findByText(/frontmatter valid/i, {}, VALIDATED)).toBeInTheDocument();
   });
 
   it('a 422 access_rule_shape shows the refusal message, not frontmatter field errors', async () => {
@@ -767,7 +771,7 @@ describe('math validation', () => {
     expect(refusal).toHaveTextContent('Line 3');
     expect(refusal).toHaveTextContent('put it in `code`');
     await waitFor(() => expect(mockToastError).toHaveBeenCalledWith('An access rule on this page cannot be read'));
-    expect(screen.getByText(/frontmatter valid/i)).toBeInTheDocument();
+    expect(await screen.findByText(/frontmatter valid/i, {}, VALIDATED)).toBeInTheDocument();
   });
 
   it('a 422 access_rule_shape names the frontmatter field of a rule there, and the body line of one in the body', async () => {

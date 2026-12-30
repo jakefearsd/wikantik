@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.11.9] - 2026-12-29
+
 - Changed: `read_pages` and `retrieve_context` keep an answer below 45,000 characters, the size a coding agent's client still shows the agent; 12 of 113 answers in three weeks were larger and went to a file instead. In `read_pages` the smallest pages come whole, and a page that does not fit comes with `truncated: true`, its beginning, `totalChars` and an `outline` whose headings can be passed back as `heading`. `full: true` returns everything as before. In `retrieve_context` the chunks of the lower-ranked pages lose their text and keep their heading paths.
 - Changed: a briefing whose sections hardly match the prompt (coverage `weak`) gives up to 3 links under "Nearest matches" instead of the text of those sections, as `assemble_bundle` does. In JSON they are items with the new origin `nearest`. A section the prompt names, by page name or identifier, is still delivered.
 

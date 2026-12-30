@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.11.10] - 2026-12-29
+
 - Changed: `list_pages_by_filter` keeps an answer below 45,000 characters, like `read_pages`. A larger list is cut there, about 80 pages, with `truncated: true` and the `nextCursor` that continues it. The default call (100 pages) had grown to 51,799 characters, more than a coding agent's client shows.
 
 ## [2.11.9] - 2026-12-29

@@ -92,7 +92,15 @@ public class KnowledgeMcpToolsIT {
         final McpSchema.CallToolResult result = mcp.callTool( new McpSchema.CallToolRequest( tool, args ) );
         assertFalse( Boolean.TRUE.equals( result.isError() ),
                 tool + " must not return an error result: " + textBody( result ) );
+        assertStructuredContentIsAnObject( tool, result );
         return parseFirstText( result );
+    }
+
+    /** MCP allows only an object as structuredContent; a client that validates answers refuses anything else. */
+    private static void assertStructuredContentIsAnObject( final String tool, final McpSchema.CallToolResult result ) {
+        final Object structured = result.structuredContent();
+        assertTrue( structured == null || structured instanceof Map,
+                tool + " must send an object or nothing as structuredContent: " + structured );
     }
 
     private static JsonObject callExpectError( final String tool, final Map< String, Object > args ) {
@@ -324,6 +332,19 @@ public class KnowledgeMcpToolsIT {
         assertTrue( body.has( "results" ), "SPARQL SELECT must return a results envelope: " + body );
         assertTrue( body.toString().contains( "Hub" ),
                 "the Hub class IRI is among the results" );
+    }
+
+    @Test
+    void sparqlQuery_compactAnswersAFlatArrayThatAClientAccepts() {
+        final McpSchema.CallToolResult result = mcp.callTool( new McpSchema.CallToolRequest( "sparql_query", Map.of(
+                "query", "SELECT ?c WHERE { ?c a <http://www.w3.org/2002/07/owl#Class> } LIMIT 5",
+                "format", "compact" ) ) );
+        final String text = textBody( result );
+        assertFalse( Boolean.TRUE.equals( result.isError() ), "compact must not error: " + text );
+        assertStructuredContentIsAnObject( "sparql_query", result );
+        final JsonArray rows = JsonParser.parseString( text ).getAsJsonArray();
+        assertEquals( 5, rows.size(), text );
+        assertTrue( rows.get( 0 ).getAsJsonObject().has( "c" ), text );
     }
 
     @Test

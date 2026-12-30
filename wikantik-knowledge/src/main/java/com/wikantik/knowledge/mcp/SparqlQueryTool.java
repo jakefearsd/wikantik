@@ -151,7 +151,8 @@ public class SparqlQueryTool extends AbstractMcpTool {
     /** Renders a query execution's results by query form (SELECT/ASK/CONSTRUCT/DESCRIBE). */
     private McpSchema.CallToolResult formatResult( final QueryExecution qe, final Query query, final boolean compact ) {
         if ( compact && query.isSelectType() ) {
-            return McpToolUtils.jsonResult( KnowledgeMcpUtils.GSON, compactRows( qe.execSelect() ) );
+            // Text only: structuredContent must be an object, and a client that validates refuses this array.
+            return McpToolUtils.jsonTextResult( KnowledgeMcpUtils.GSON, compactRows( qe.execSelect() ) );
         }
         final ByteArrayOutputStream out = new ByteArrayOutputStream();
         if ( query.isSelectType() ) {

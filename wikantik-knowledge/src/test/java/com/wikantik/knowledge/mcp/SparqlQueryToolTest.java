@@ -20,6 +20,7 @@ package com.wikantik.knowledge.mcp;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Map;
@@ -63,6 +64,18 @@ class SparqlQueryToolTest {
         assertFalse( json.contains( "\"bindings\"" ), "compact omits the W3C envelope, got: " + json );
         assertTrue( json.contains( "\"c\"" ) && json.contains( "ns/wikantik#" ),
                 "compact still carries the var key + binding value: " + json );
+    }
+
+    @Test
+    void compactFormatIsTextOnly() {
+        // MCP allows only an object as structuredContent: Claude Code refused every compact answer, a top-level array.
+        for ( final String limit : java.util.List.of( "3", "0" ) ) {
+            final var result = new SparqlQueryTool( loadedManager() ).execute( Map.of(
+                    "query", "SELECT ?c WHERE { ?c a <http://www.w3.org/2002/07/owl#Class> } LIMIT " + limit,
+                    "format", "compact" ) );
+            assertFalse( result.isError() );
+            assertNull( result.structuredContent(), "LIMIT " + limit + ": " + result.structuredContent() );
+        }
     }
 
     @Test

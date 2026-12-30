@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.11.11] - 2026-12-30
+
 - Fixed: `sparql_query` with `format: "compact"` works in clients that validate answers, such as Claude Code, which refused every one. The rows were also sent as `structuredContent`, where MCP allows only an object, not an array. They now come as text only; the text itself is unchanged.
 
 ## [2.11.10] - 2026-12-29

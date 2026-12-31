@@ -73,7 +73,16 @@ describe('AdminApiKeysPage', () => {
         renderWithQueryClient(<MemoryRouter><AdminApiKeysPage /></MemoryRouter>);
         fireEvent.click(await screen.findByRole('button', { name: /\+ Generate Key/i }));
         const values = Array.from(screen.getByRole('combobox').querySelectorAll('option')).map((o) => o.value);
-        expect(values).toEqual(['tools', 'mcp_read', 'mcp_agent', 'mcp_admin', 'all']);
+        expect(values).toEqual(['tools', 'mcp_read', 'mcp_agent', 'mcp_admin', 'all', 'attest']);
+    });
+
+    it('labels and describes the attest scope', async () => {
+        renderWithQueryClient(<MemoryRouter><AdminApiKeysPage /></MemoryRouter>);
+        fireEvent.click(await screen.findByRole('button', { name: /\+ Generate Key/i }));
+        expect(screen.queryByText(/records design approvals/i)).not.toBeInTheDocument();
+        expect(screen.getByRole('option', { name: 'Attest (record design approvals)' })).toHaveValue('attest');
+        fireEvent.change(screen.getByRole('combobox'), { target: { value: 'attest' } });
+        expect(screen.getByText(/records design approvals/i)).toHaveTextContent('not even All');
     });
 
     it('marks a key stored under the legacy mcp scope name', async () => {

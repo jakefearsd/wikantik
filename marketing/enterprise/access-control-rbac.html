@@ -195,9 +195,10 @@
             <li><code>mcp_agent</code> — the same, plus the pages of private clusters, and session briefings; read-only.</li>
             <li><code>mcp_admin</code> — the full admin MCP at <code>/wikantik-admin-mcp</code>, and <code>/knowledge-mcp</code> too. The MCP scopes are a hierarchy: <code>mcp_read</code> sits inside <code>mcp_agent</code>, which sits inside <code>mcp_admin</code>, never the reverse.</li>
             <li><code>tools</code> — the OpenAPI <code>/tools/*</code> endpoints only.</li>
-            <li><code>all</code> — every key-protected surface.</li>
+            <li><code>all</code> — every key-protected surface except one that requires <code>attest</code>.</li>
+            <li><code>attest</code> — reserved for products that record design approvals; no other scope includes it.</li>
           </ul>
-          <p>Non-administrators can mint only <code>tools</code> and <code>mcp_read</code> keys; <code>mcp_agent</code>, <code>mcp_admin</code> and <code>all</code> are issued by an administrator. Key issuance and revocation are written to the <a href="/enterprise/audit-log.html">audit log</a>. The older <code>mcp</code> scope name is still accepted as an alias for <code>mcp_admin</code>, and every use of it is logged as a warning.</p>
+          <p>Non-administrators can mint only <code>tools</code> and <code>mcp_read</code> keys; <code>mcp_agent</code>, <code>mcp_admin</code>, <code>all</code> and <code>attest</code> are issued by an administrator. Key issuance and revocation are written to the <a href="/enterprise/audit-log.html">audit log</a>. The older <code>mcp</code> scope name is still accepted as an alias for <code>mcp_admin</code>, and every use of it is logged as a warning.</p>
 
           <h2 id="people-are-shown-by-display-name">People are shown by display name</h2>
           <p>Public identity is the display name. Login names (an email address under Google sign-in) are shown only to their owner and to administrators, and authorship is stored by login but resolved to a display name on every reader surface, the public ontology included. Display names are unique and cannot impersonate a login, role or group. When an account is deleted its content shows "former member", and the login cannot be registered again.</p>

@@ -2850,7 +2850,7 @@ None.
 | `keys` | object[] | The caller's active keys. |
 | `keys[].id` | integer | Key id. |
 | `keys[].label` | string | Free-text label given at creation; may be absent. |
-| `keys[].scope` | string | Scope wire name: mcp_read, mcp_agent, mcp_admin, tools or all. |
+| `keys[].scope` | string | Scope wire name: mcp_read, mcp_agent, mcp_admin, tools, all or attest. |
 | `keys[].legacyScope` | boolean | True when the key still carries the pre-2.4.54 'mcp' scope name. |
 | `keys[].createdAt` | string | ISO-8601 creation time. |
 | `keys[].lastUsedAt` | string | ISO-8601 time of last use; absent when never used. |
@@ -2866,14 +2866,14 @@ None.
 
 Creates an API key bound to the caller's own account. The plaintext token is in the response once and cannot be retrieved later. Success is HTTP 201.
 
-**Auth:** `session` (A session cookie or HTTP Basic credentials. The keys belong to the caller; a bearer API key cannot manage keys. Without administrator rights only the scopes tools and mcp_read may be minted; mcp_agent, mcp_admin and all need AllPermission.). **Rate tier:** `standard`. **Served by:** `SelfApiKeyOps`, mapped at `/api/self/apikeys`.
+**Auth:** `session` (A session cookie or HTTP Basic credentials. The keys belong to the caller; a bearer API key cannot manage keys. Without administrator rights only the scopes tools and mcp_read may be minted; mcp_agent, mcp_admin and all need AllPermission; attest is refused for every caller and is issued on /admin/apikeys only.). **Rate tier:** `standard`. **Served by:** `SelfApiKeyOps`, mapped at `/api/self/apikeys`.
 
 **Parameters**
 
 | Name | In | Required | Default | Description |
 |---|---|---|---|---|
 | `label` | body | no |  | Free-text label shown in the key list. |
-| `scope` | body | no | `mcp_read (all for administrators)` | One of mcp_read, mcp_agent, mcp_admin, tools, all. The legacy name 'mcp' is still accepted as mcp_admin. |
+| `scope` | body | no | `mcp_read (all for administrators)` | One of mcp_read, mcp_agent, mcp_admin, tools, all. attest is refused here (403). The legacy name 'mcp' is still accepted as mcp_admin. |
 
 **Response fields**
 
@@ -2881,7 +2881,7 @@ Creates an API key bound to the caller's own account. The plaintext token is in 
 |---|---|---|
 | `id` | integer | Key id. |
 | `label` | string | Free-text label given at creation; may be absent. |
-| `scope` | string | Scope wire name: mcp_read, mcp_agent, mcp_admin, tools or all. |
+| `scope` | string | Scope wire name: mcp_read, mcp_agent, mcp_admin, tools, all or attest. |
 | `legacyScope` | boolean | True when the key still carries the pre-2.4.54 'mcp' scope name. |
 | `createdAt` | string | ISO-8601 creation time. |
 | `lastUsedAt` | string | ISO-8601 time of last use; absent when never used. |
@@ -2916,7 +2916,7 @@ Revokes one of the caller's keys and issues a new one with the same label and sc
 |---|---|---|
 | `id` | integer | Key id. |
 | `label` | string | Free-text label given at creation; may be absent. |
-| `scope` | string | Scope wire name: mcp_read, mcp_agent, mcp_admin, tools or all. |
+| `scope` | string | Scope wire name: mcp_read, mcp_agent, mcp_admin, tools, all or attest. |
 | `legacyScope` | boolean | True when the key still carries the pre-2.4.54 'mcp' scope name. |
 | `createdAt` | string | ISO-8601 creation time. |
 | `lastUsedAt` | string | ISO-8601 time of last use; absent when never used. |

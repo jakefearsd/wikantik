@@ -447,7 +447,7 @@ override. Set `wikantik.cookieAssertions=false` if you do not want the feature.
 ### API keys and agent access
 
 API keys are SHA-256 hashed; only the hash is stored and the plaintext is shown once.
-`ApiKeyService.Scope` has five values:
+`ApiKeyService.Scope` has six values:
 
 | Scope | Wire value | Reaches |
 |---|---|---|
@@ -455,14 +455,15 @@ API keys are SHA-256 hashed; only the hash is stored and the plaintext is shown 
 | `MCP_AGENT` | `mcp_agent` | `/knowledge-mcp` and `/api/briefing`, private clusters included (read-only) |
 | `MCP_ADMIN` | `mcp_admin` | `/wikantik-admin-mcp` and `/knowledge-mcp` (full admin) |
 | `TOOLS` | `tools` | `/tools/*` only |
-| `ALL` | `all` | every key-protected surface; the default when an administrator's `POST` omits `scope` (a non-admin self-service `POST` defaults to `mcp_read`) |
+| `ALL` | `all` | every key-protected surface except one that requires `attest`; the default when an administrator's `POST` omits `scope` (a non-admin self-service `POST` defaults to `mcp_read`) |
+| `ATTEST` | `attest` | design approvals only (`/api/pins/*` and `/api/attestations`, not built yet); no other scope satisfies it |
 
 The MCP scopes are a rank hierarchy (`mcp_read` is contained in `mcp_agent`, which is contained in `mcp_admin`); `tools` is
 separate. Before 2.4.54 the full-admin scope was named `mcp`; that name is still accepted as an
 alias and keys stored under it remain full-admin (see
 [Legacy `mcp` scope name](ApiKeys.md#legacy-mcp-scope-name)).
 Prefer the narrowest scope. Non-administrators can self-mint only `tools` and
-`mcp_read` keys; `mcp_agent`, `mcp_admin` and `all` keys are issued by an administrator at `/admin/apikeys`. The
+`mcp_read` keys; `mcp_agent`, `mcp_admin`, `all` and `attest` keys are issued by an administrator at `/admin/apikeys`. The
 `/api/*` REST surface uses session or Basic authentication. It accepts API keys in two places: `/api/attachments/*`
 (`mcp_admin`) and `/api/briefing` (`mcp_agent`).
 

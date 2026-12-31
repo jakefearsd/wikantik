@@ -20,8 +20,9 @@ endpoints), and migration `V010__api_keys.sql` for the table.
 ## Prerequisites
 
 Migrations `V010__api_keys.sql`, `V058__api_keys_scope_chk_mcp_read.sql`,
-`V061__api_keys_scope_mcp_admin.sql` and `V108__api_keys_scope_mcp_agent.sql` must have been applied (without
-`V061` the database rejects a new `mcp_admin` key, without `V108` a new `mcp_agent` key). They are idempotent and run automatically on every deploy via
+`V061__api_keys_scope_mcp_admin.sql`, `V108__api_keys_scope_mcp_agent.sql` and `V109__api_keys_scope_attest.sql`
+must have been applied (without `V061` the database rejects a new `mcp_admin` key, without `V108` a new `mcp_agent`
+key, without `V109` a new `attest` key). They are idempotent and run automatically on every deploy via
 `bin/deploy-local.sh` and `bin/redeploy.sh` (both call `bin/db/migrate.sh`).
 
 The `api_keys` table:
@@ -38,12 +39,12 @@ CREATE TABLE IF NOT EXISTS api_keys (
     last_used_at    TIMESTAMP,
     revoked_at      TIMESTAMP,
     revoked_by      VARCHAR(100),
-    CONSTRAINT api_keys_scope_chk CHECK (scope IN ('mcp', 'mcp_admin', 'mcp_agent', 'mcp_read', 'tools', 'all'))
+    CONSTRAINT api_keys_scope_chk CHECK (scope IN ('mcp', 'mcp_admin', 'mcp_agent', 'mcp_read', 'tools', 'all', 'attest'))
 );
 ```
 
 `V010` created the `CHECK` as `('mcp', 'tools', 'all')`; `V058` added `mcp_read`, `V061` added
-`mcp_admin` and `V108` added `mcp_agent` (existing rows are not rewritten; see [Legacy `mcp` scope name](#legacy-mcp-scope-name)).
+`mcp_admin`, `V108` added `mcp_agent` and `V109` added `attest` (existing rows are not rewritten; see [Legacy `mcp` scope name](#legacy-mcp-scope-name)).
 
 ## Admin UI
 
@@ -59,7 +60,7 @@ Click **+ Generate Key**. A modal prompts for:
 |---|---|---|
 | Principal (login) | Yes | The Wikantik login name the key is bound to. It is used for attribution and the audit trail; it does **not** limit what the key can do (see [Scope enforcement](#scope-enforcement)). The principal must exist in the user database; unknown logins are rejected with HTTP 400. |
 | Label | No | Free-form note identifying where the key is used (e.g. "OpenWebUI production"). |
-| Scope | Yes | `tools` (OpenAPI `/tools/*` only), `mcp_read` (read-only, `/knowledge-mcp` only), `mcp_agent` (the same, private clusters included), `mcp_admin` (full admin — covers both MCP endpoints), or `all` (everything). See [Scope enforcement](#scope-enforcement) for the hierarchy. |
+| Scope | Yes | `tools` (OpenAPI `/tools/*` only), `mcp_read` (read-only, `/knowledge-mcp` only), `mcp_agent` (the same, private clusters included), `mcp_admin` (full admin — covers both MCP endpoints), `all` (everything but `attest`), or `attest` (design approvals only). See [Scope enforcement](#scope-enforcement) for the hierarchy. |
 
 After clicking **Generate**, a second modal displays the **plaintext token**
 once. Copy it now — after closing this dialog only the 12-character fingerprint
@@ -95,13 +96,14 @@ retained.
 ## Scope enforcement
 
 Each key is scoped at creation time. `ApiKeyService.Scope` is
-`MCP_READ` / `MCP_AGENT` / `MCP_ADMIN` / `TOOLS` / `ALL` (wire values `mcp_read` / `mcp_agent` / `mcp_admin` /
-`tools` / `all`). The **MCP family is a rank hierarchy** — `MCP_READ ⊂ MCP_AGENT ⊂ MCP_ADMIN` — so a
+`MCP_READ` / `MCP_AGENT` / `MCP_ADMIN` / `TOOLS` / `ALL` / `ATTEST` (wire values `mcp_read` / `mcp_agent` /
+`mcp_admin` / `tools` / `all` / `attest`). The **MCP family is a rank hierarchy** — `MCP_READ ⊂ MCP_AGENT ⊂ MCP_ADMIN` — so a
 higher-privilege key satisfies a lower-privilege requirement, but not the
 reverse: a `mcp_admin` (or `all`) key can call `/knowledge-mcp` too, but an
 `mcp_read` or `mcp_agent` key cannot reach `/wikantik-admin-mcp`. `TOOLS` is orthogonal to
 the MCP family (it matches only itself): a `tools` key is useless on both MCP
-endpoints, and an MCP key is refused on `/tools/*`. `ALL` covers everything.
+endpoints, and an MCP key is refused on `/tools/*`. `ALL` covers every scope except `ATTEST`
+(see [The `attest` scope](#the-attest-scope)).
 
 | Endpoint | Required scope | Keys that satisfy it |
 |---|---|---|
@@ -135,6 +137,16 @@ for coding agents, which need the host pages and runbooks that search engines an
 
 After a rollback to a release that does not know `mcp_agent`, such a key matches nothing and is refused.
 
+### The `attest` scope
+
+`attest` is for a product that records design approvals (design requirement DPA-01 on the wiki page
+`SimpleAgilityDesignApprovalApi`). It stands alone: only an `attest` key satisfies it (`all` does not), and an
+`attest` key satisfies no other scope. Only an administrator can issue one, on `/admin/apikeys`; self-service refuses
+to create or rotate it for everyone, administrators included. The endpoints that require it (`/api/pins/*`,
+`/api/attestations`) are not built yet, so no endpoint accepts such a key today.
+
+After a rollback to a release that does not know `attest`, such a key matches nothing and is refused.
+
 ### Legacy `mcp` scope name
 
 Before 2.4.54 the full-admin MCP scope was named `mcp`. It is now `mcp_admin`, and `mcp`
@@ -157,7 +169,7 @@ remains accepted as an alias:
 Use **Admin → API Keys → + Generate Key** (admin) and pick the scope in the dialog, or
 send `scope` in the `POST` body. A non-administrator can mint only `tools` and `mcp_read`
 keys through **Preferences → API Keys** (see [Self-service keys](#self-service-keys));
-`mcp_agent`, `mcp_admin` and `all` keys come from an administrator through `/admin/apikeys`. Choose the
+`mcp_agent`, `mcp_admin`, `all` and `attest` keys come from an administrator through `/admin/apikeys`. Choose the
 narrowest scope that does the job:
 
 | You want a key that… | Scope | Issue it with |
@@ -166,7 +178,8 @@ narrowest scope that does the job:
 | Reads `/knowledge-mcp` and the briefing, private clusters included (a coding agent) | `mcp_agent` | `{"principalLogin": "agent", "scope": "mcp_agent"}` |
 | Uses the full admin MCP surface (`/wikantik-admin-mcp`, and `/knowledge-mcp` too) | `mcp_admin` | `{"principalLogin": "curator", "scope": "mcp_admin"}` |
 | Calls only the OpenAPI `/tools/*` endpoints (for example OpenWebUI) | `tools` | `{"principalLogin": "owui", "scope": "tools"}` |
-| Reaches every key-protected surface | `all` | `{"principalLogin": "ops", "scope": "all"}` |
+| Reaches every key-protected surface except those that require `attest` | `all` | `{"principalLogin": "ops", "scope": "all"}` |
+| Records design approvals (a calling product) | `attest` | `{"principalLogin": "product", "scope": "attest"}` |
 
 If `scope` is omitted from an admin `POST`, the key is created with scope `all`. (A
 non-admin self-service `POST` that omits it gets `mcp_read`.)
@@ -381,7 +394,8 @@ to show).
 
 **`POST /api/self/apikeys`** — generate a key. Body: `{"label": "...", "scope":
 "tools"}` (a non-admin may choose `tools` or `mcp_read`; omitted defaults to `mcp_read`.
-An administrator (a caller holding `AllPermission`) may choose any scope and defaults to `all`). A non-admin asking for `mcp_agent`, `mcp_admin` (or the legacy
+An administrator (a caller holding `AllPermission`) may choose any scope except `attest`, which gets `403` for
+everyone, and defaults to `all`). A non-admin asking for `mcp_agent`, `mcp_admin` (or the legacy
 `mcp`) or `all` gets `403`
 ("Scope 'mcp_admin' requires administrator rights ... you may create keys with scope
 mcp_read, tools"); an unknown scope gets `400` with the list of valid scopes.

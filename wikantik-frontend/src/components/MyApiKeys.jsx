@@ -5,7 +5,8 @@ import { useAuth } from '../hooks/useAuth';
 
 // The server lets only administrators self-mint mcp_agent, mcp_admin and all;
 // everyone else may mint tools and mcp_read. Mirror that here so the picker never
-// offers a scope the server will refuse.
+// offers a scope the server will refuse. `attest` is never offered here: the server
+// issues it only on the admin key screen.
 const SELF_SERVICE_SCOPES = ['tools', 'mcp_read'];
 const ADMIN_SCOPES = ['tools', 'mcp_read', 'mcp_agent', 'mcp_admin', 'all'];
 const EMPTY_KEY_FORM = { label: '', scope: 'tools' };
@@ -134,7 +135,9 @@ export default function MyApiKeys() {
                 <td>{fmt(k.createdAt)}</td>
                 <td>{fmt(k.lastUsedAt)}</td>
                 <td>
-                  <button className="btn btn-ghost" onClick={() => rotate(k.id)} disabled={busy}>Rotate</button>
+                  {k.scope === 'attest'
+                    ? <span className="form-hint">Reissued by an administrator</span>
+                    : <button className="btn btn-ghost" onClick={() => rotate(k.id)} disabled={busy}>Rotate</button>}
                   <button className="btn btn-ghost" onClick={() => setConfirmRevoke(k)} disabled={busy}>Revoke</button>
                 </td>
               </tr>

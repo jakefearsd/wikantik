@@ -74,6 +74,19 @@ describe('MyApiKeys', () => {
     expect(within(toolsCell).queryByText(/legacy/)).toBeNull();
   });
 
+  it('offers no Rotate on an attest key, which only the admin key screen reissues', async () => {
+    api.self.listApiKeys.mockResolvedValue({ keys: [
+      ...KEYS, { id: 9, label: 'work approvals', scope: 'attest', createdAt: '2026-12-31T10:00:00Z', lastUsedAt: null },
+    ] });
+    render(<MemoryRouter><MyApiKeys /></MemoryRouter>);
+    const row = (await screen.findByText('work approvals')).closest('tr');
+    expect(within(row).queryByRole('button', { name: 'Rotate' })).toBeNull();
+    expect(within(row).getByRole('button', { name: 'Revoke' })).toBeInTheDocument();
+    expect(within(row).getByText(/reissued by an administrator/i)).toBeInTheDocument();
+    const laptop = screen.getByText('laptop').closest('tr');
+    expect(within(laptop).getByRole('button', { name: 'Rotate' })).toBeInTheDocument();
+  });
+
   it('offers a non-admin the self-service scopes', async () => {
     expect(await openScopeOptions()).toEqual(['tools', 'mcp_read']);
   });

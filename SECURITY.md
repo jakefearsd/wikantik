@@ -112,8 +112,9 @@ For reference, current production defaults include:
 - API-key authentication on the MCP servers and `/tools/*`, with scopes:
   `mcp_read` (read-only, `/knowledge-mcp` only), `mcp_agent` (the same plus
   private clusters; issued by administrators only), `mcp_admin` (full admin,
-  `/wikantik-admin-mcp` and `/knowledge-mcp`), `tools` and `all`, so a
-  leaked read-only agent key cannot also write content. With no key service
+  `/wikantik-admin-mcp` and `/knowledge-mcp`), `tools`, `all` and `attest`
+  (design approvals; issued by administrators only and not covered by `all`),
+  so a leaked read-only agent key cannot also write content. With no key service
   and no CIDR allowlist, these endpoints answer 503 to everyone.
 - Private clusters (`wikantik.access.privateClusters`) hide whole
   clusters from everyone but administrators and named groups on every

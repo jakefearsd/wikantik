@@ -367,6 +367,17 @@ class SelfApiKeysResourceTest {
     }
 
     @Test
+    void nonAdminCannotMintAttestScope() throws Exception {
+        final SelfApiKeysResource servlet = newServlet();
+        final HttpServletResponse response = mockResponse( new StringWriter() );
+
+        servlet.doPost( postRequest( null, "{\"label\":\"x\",\"scope\":\"attest\"}" ), response );
+
+        verify( response ).setStatus( HttpServletResponse.SC_FORBIDDEN );
+        verify( mockService, never() ).generate( anyString(), any(), any(), anyString() );
+    }
+
+    @Test
     void nonAdminCannotMintAllScope() throws Exception {
         final SelfApiKeysResource servlet = newServlet();
         final HttpServletResponse response = mockResponse( new StringWriter() );
@@ -537,6 +548,37 @@ class SelfApiKeysResourceTest {
 
         verify( response ).setStatus( HttpServletResponse.SC_CREATED );
         verify( mockService ).generate( "admin", "x", ApiKeyService.Scope.ALL, "admin" );
+    }
+
+    @Test
+    void realAdminSessionCannotMintAttestScope() throws Exception {
+        final HttpServletRequest request = loggedInRequest( com.wikantik.auth.Users.ADMIN,
+                com.wikantik.auth.Users.ADMIN_PASS, "{\"label\":\"x\",\"scope\":\"attest\"}" );
+        final StringWriter out = new StringWriter();
+        final HttpServletResponse response = mockResponse( out );
+
+        realServlet().doPost( request, response );
+
+        verify( response ).setStatus( HttpServletResponse.SC_FORBIDDEN );
+        final String message = com.google.gson.JsonParser.parseString( out.toString() )
+                .getAsJsonObject().get( "message" ).getAsString();
+        assertTrue( message.contains( "/admin/apikeys" ), "403 must say where the key is issued: " + message );
+        verify( mockService, never() ).generate( anyString(), any(), any(), anyString() );
+    }
+
+    @Test
+    void selfServiceRotateOfAnAttestKeyIsRefusedForAnAdminAndKeyKept() throws Exception {
+        final HttpServletRequest request = loggedInRequest( com.wikantik.auth.Users.ADMIN,
+                com.wikantik.auth.Users.ADMIN_PASS, "" );
+        when( request.getPathInfo() ).thenReturn( "/7/rotate" );
+        when( mockService.findById( 7 ) ).thenReturn( Optional.of( rec( 7, "admin", "ci", ApiKeyService.Scope.ATTEST ) ) );
+        final HttpServletResponse response = mockResponse( new StringWriter() );
+
+        realServlet().doPost( request, response );
+
+        verify( response ).setStatus( HttpServletResponse.SC_FORBIDDEN );
+        verify( mockService, never() ).revoke( anyInt(), anyString() );
+        verify( mockService, never() ).generate( anyString(), any(), any(), anyString() );
     }
 
     private HttpServletResponse doPostWith( final String pathInfo, final String body, final StringWriter out )

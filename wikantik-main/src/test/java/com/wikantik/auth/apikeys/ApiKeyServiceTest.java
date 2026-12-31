@@ -71,6 +71,14 @@ class ApiKeyServiceTest {
     }
 
     @Test
+    void anAttestKeyIsStoredAndVerifiesAsAttest() {
+        final ApiKeyService.Generated g = service.generate(
+                "product", "approvals", ApiKeyService.Scope.ATTEST, "admin" );
+
+        assertEquals( ApiKeyService.Scope.ATTEST, service.verify( g.plaintext() ).orElseThrow().scope() );
+    }
+
+    @Test
     void verifyReturnsEmptyForUnknownToken() {
         service.generate( "alice", null, ApiKeyService.Scope.ALL, "admin" );
         assertTrue( service.verify( "wkk_definitely-not-a-real-token" ).isEmpty() );

@@ -62,7 +62,7 @@ class ToolViewsTest {
     void onlyKeysCoveringTheAgentScopeGetTheAgentView( final Scope scope ) {
         final CallerView expected = switch ( scope ) {
             case MCP_AGENT, MCP_ADMIN, ALL -> CallerView.AGENT;
-            case MCP_READ, TOOLS, UNKNOWN -> CallerView.GUEST;
+            case MCP_READ, TOOLS, ATTEST, UNKNOWN -> CallerView.GUEST;
         };
         assertEquals( expected, CallerView.of( exchange( scope ) ), scope.wire() );
     }

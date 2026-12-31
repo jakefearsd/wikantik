@@ -58,13 +58,28 @@ class ApiKeyScopeTest {
     @Test
     void allCoversEverythingAndToolsIsOrthogonal() {
         for ( final Scope required : Scope.values() ) {
-            assertEquals( required != Scope.UNKNOWN, Scope.ALL.matches( required ), "ALL vs " + required );
+            assertEquals( required != Scope.UNKNOWN && required != Scope.ATTEST, Scope.ALL.matches( required ),
+                    "ALL vs " + required );
         }
         // TOOLS (OpenAPI /tools/*) is a separate surface: neither direction crosses into MCP.
         assertTrue( Scope.TOOLS.matches( Scope.TOOLS ) );
         assertFalse( Scope.TOOLS.matches( Scope.MCP_READ ) );
         assertFalse( Scope.MCP_ADMIN.matches( Scope.TOOLS ) );
         assertFalse( Scope.MCP_READ.matches( Scope.TOOLS ) );
+    }
+
+    @Test
+    void attestStandsAlone() {
+        assertEquals( Scope.ATTEST, Scope.fromWire( "attest" ) );
+        assertEquals( Scope.ATTEST, Scope.fromStored( "attest" ) );
+        assertTrue( Scope.ATTEST.matches( Scope.ATTEST ) );
+        assertFalse( Scope.ALL.matches( Scope.ATTEST ), "an 'all' key must not be able to write an approval" );
+        for ( final Scope other : Scope.values() ) {
+            if ( other != Scope.ATTEST ) {
+                assertFalse( other.matches( Scope.ATTEST ), other + " must not satisfy attest" );
+                assertFalse( Scope.ATTEST.matches( other ), "attest must not satisfy " + other );
+            }
+        }
     }
 
     @Test
@@ -84,7 +99,7 @@ class ApiKeyScopeTest {
         assertTrue( Scope.isLegacyWire( " MCP " ) );
         assertFalse( Scope.isLegacyWire( "mcp_admin" ) );
         assertFalse( Scope.isLegacyWire( null ) );
-        assertEquals( "mcp_read, mcp_agent, mcp_admin, tools, all", Scope.validWireNames(),
+        assertEquals( "mcp_read, mcp_agent, mcp_admin, tools, all, attest", Scope.validWireNames(),
                 "error messages advertise only the current names" );
     }
 

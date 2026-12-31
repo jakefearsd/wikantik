@@ -17,6 +17,12 @@ const SCOPE_OPTIONS = [
   { value: 'mcp_agent', label: 'MCP agent (read, private clusters included)' },
   { value: 'mcp_admin', label: 'MCP admin (full)' },
   { value: 'all', label: 'All (MCP admin + Tools)' },
+  {
+    value: 'attest',
+    label: 'Attest (record design approvals)',
+    description: 'For a product that records design approvals. It reads the pin data of every page, private '
+      + 'clusters included, and does nothing else. No other scope, not even All, includes it.',
+  },
 ];
 
 const BULK_ACTIONS = [
@@ -257,6 +263,7 @@ function ApiKeyFormModal({ isOpen, onClose, onSave }) {
   if (!isOpen) return null;
 
   const set = (key) => (e) => setForm(f => ({ ...f, [key]: e.target.value }));
+  const scopeDescription = SCOPE_OPTIONS.find(opt => opt.value === form.scope)?.description;
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -308,6 +315,7 @@ function ApiKeyFormModal({ isOpen, onClose, onSave }) {
                 <option key={opt.value} value={opt.value}>{opt.label}</option>
               ))}
             </select>
+            {scopeDescription && <p className="form-hint">{scopeDescription}</p>}
           </div>
 
           <div className="modal-actions" style={{ marginTop: 'var(--space-lg)' }}>

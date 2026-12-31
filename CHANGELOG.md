@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Added: API-key scope `attest` for products that record design approvals (migration V109). An `all` key does not satisfy it, and it satisfies no other scope. Only an administrator issues it, on `/admin/apikeys`; self-service refuses it for everyone. No endpoint requires it yet.
+
 ## [2.11.12] - 2026-12-30
 
 - Changed: `full: true` on `read_pages` lifts the 45,000-character limit only for a page asked for alone. Agents set it by habit on batches of three to five pages, and every such answer above the limit (53,000 to 126,000 characters) ended up in a file on the agent's side. A batch now always fits, with `truncated: true` and an outline for the pages that were cut.

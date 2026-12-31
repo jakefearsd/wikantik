@@ -123,7 +123,8 @@ public class ApiKeyService {
      * minted earlier keep full admin access, and each use of one is reported by
      * {@link LegacyScopeUseLog}. {@code MCP_READ} is confined to the read-only, ACL-gated
      * {@code /knowledge-mcp} endpoint. {@code TOOLS} (the OpenAPI {@code /tools/*} surface)
-     * is orthogonal and matches only itself; {@code ALL} matches everything.</p>
+     * is orthogonal and matches only itself; {@code ALL} matches every scope except {@code ATTEST}, which only an
+     * {@code attest} key satisfies.</p>
      *
      * <p>{@link #UNKNOWN} is not a scope anyone can hold or request: it is what a stored row whose scope text this
      * build does not recognise reads as. It keeps a row whose scope this build does not know (a later release's new
@@ -142,6 +143,12 @@ public class ApiKeyService {
         MCP_ADMIN( "mcp_admin", 3 ),
         TOOLS( "tools", 0 ),
         ALL( "all", 0 ),
+        /**
+         * A calling product that records design approvals (wiki page SimpleAgilityDesignApprovalApi, DPA-01).
+         * Stands alone: only an {@code attest} key satisfies it, {@link #ALL} included in the refusal, and it
+         * satisfies nothing else. Only an administrator issues one, on {@code /admin/apikeys}.
+         */
+        ATTEST( "attest", 0 ),
         /** A stored scope text this build does not know; matches no scope and can never be minted or requested. */
         UNKNOWN( "unknown", 0 );
 
@@ -165,12 +172,16 @@ public class ApiKeyService {
 
         /**
          * True if a key holding <em>this</em> scope may access a surface/tool that
-         * requires {@code required}. {@code ALL} covers everything; within the MCP
+         * requires {@code required}. {@code ATTEST} is satisfied only by {@code ATTEST} and satisfies nothing
+         * else; {@code ALL} covers every other scope; within the MCP
          * family a higher rank covers a lower one; otherwise the scopes must be equal.
          */
         public boolean matches( final Scope required ) {
             if ( this == UNKNOWN || required == UNKNOWN ) {
                 return false;
+            }
+            if ( this == ATTEST || required == ATTEST ) {
+                return this == required;
             }
             if ( this == ALL ) {
                 return true;

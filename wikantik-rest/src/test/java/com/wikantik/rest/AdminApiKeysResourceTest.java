@@ -289,6 +289,23 @@ class AdminApiKeysResourceTest {
     }
 
     @Test
+    void createIssuesAnAttestKey() throws Exception {
+        when( mockService.generate( anyString(), any(), any( ApiKeyService.Scope.class ), any() ) )
+                .thenAnswer( inv -> new ApiKeyService.Generated( "wkk_t", new ApiKeyService.Record(
+                        8, "h", inv.getArgument( 0 ), null, inv.getArgument( 2 ),
+                        Instant.now(), "admin", null, null, null, false ) ) );
+
+        final JsonObject body = new JsonObject();
+        body.addProperty( "principalLogin", "janne" );
+        body.addProperty( "scope", "attest" );
+
+        final JsonObject obj = gson.fromJson( doPost( body.toString() ), JsonObject.class );
+
+        assertEquals( "wkk_t", obj.get( "token" ).getAsString(), "no token issued: " + obj );
+        assertEquals( "attest", obj.get( "scope" ).getAsString() );
+    }
+
+    @Test
     void createRejectsUnknownScope() throws Exception {
         final JsonObject body = new JsonObject();
         body.addProperty( "principalLogin", "janne" );

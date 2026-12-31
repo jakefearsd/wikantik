@@ -53,7 +53,8 @@ import java.util.stream.Collectors;
  * <ul>
  *   <li>{@code GET    /api/self/apikeys}            — caller's active keys (metadata only)</li>
  *   <li>{@code POST   /api/self/apikeys}            — generate {label, scope}; token shown once.
- *       A caller without AllPermission may mint only {@link #SELF_SERVICE_SCOPES}</li>
+ *       A caller without AllPermission may mint only {@link #SELF_SERVICE_SCOPES}; nobody mints {@code attest}
+ *       here</li>
  *   <li>{@code POST   /api/self/apikeys/{id}/rotate}— revoke + reissue (same label/scope)</li>
  *   <li>{@code DELETE /api/self/apikeys/{id}}       — revoke</li>
  * </ul>
@@ -66,7 +67,8 @@ public class SelfApiKeysResource extends RestServletBase {
 
     /**
      * Scopes a caller without {@link AllPermission} may mint for themselves. {@code mcp_admin} and
-     * {@code all} reach the admin MCP surface, so only administrators may self-mint them.
+     * {@code all} reach the admin MCP surface, so only administrators may self-mint them. {@code attest} is refused
+     * for every caller: it is issued on {@code /admin/apikeys} only.
      */
     static final Set< ApiKeyService.Scope > SELF_SERVICE_SCOPES =
             Collections.unmodifiableSet( EnumSet.of( ApiKeyService.Scope.TOOLS, ApiKeyService.Scope.MCP_READ ) );

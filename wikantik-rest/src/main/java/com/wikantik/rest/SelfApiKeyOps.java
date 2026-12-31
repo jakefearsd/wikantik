@@ -148,15 +148,19 @@ final class SelfApiKeyOps {
     /** True if a caller with the given admin standing may hold a self-minted key of {@code scope}. */
     private static boolean mayMint( final boolean admin, final ApiKeyService.Scope scope ) {
         // A key whose stored scope this build does not know cannot be reissued: it has no scope to reissue.
-        return scope != ApiKeyService.Scope.UNKNOWN
+        // An attest key is issued on the admin screen only, so not even an administrator mints one here.
+        return scope != ApiKeyService.Scope.UNKNOWN && scope != ApiKeyService.Scope.ATTEST
                 && ( admin || SelfApiKeysResource.SELF_SERVICE_SCOPES.contains( scope ) );
     }
 
     private void refuseScope( final HttpServletResponse response, final String login,
             final ApiKeyService.Scope scope ) throws IOException {
-        LOG.info( "Self API key scope '{}' refused for non-admin {}", scope.wire(), login );
-        servlet.sendError( response, HttpServletResponse.SC_FORBIDDEN, "Scope '" + scope.wire()
-                + "' requires administrator rights — you may create keys with scope " + SelfApiKeysResource.SELF_SERVICE_SCOPE_NAMES );
+        LOG.info( "Self API key scope '{}' refused for {}", scope.wire(), login );
+        final String why = scope == ApiKeyService.Scope.ATTEST
+                ? "' is issued only by an administrator, on /admin/apikeys"
+                : "' requires administrator rights — you may create keys with scope "
+                        + SelfApiKeysResource.SELF_SERVICE_SCOPE_NAMES;
+        servlet.sendError( response, HttpServletResponse.SC_FORBIDDEN, "Scope '" + scope.wire() + why );
     }
 
     private void respondWithToken( final HttpServletResponse response, final ApiKeyService.Generated g )

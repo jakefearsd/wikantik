@@ -148,6 +148,28 @@ class ReadPagesSizeTest {
         assertFalse( answer.has( "truncated" ) );
     }
 
+    /** Every {@code full} answer a client could not show had been a batch, so it lifts the limit for one page only. */
+    @Test
+    void fullDoesNotLiftTheLimitForABatch() {
+        page( "Big", log( 60, 3_000 ) );
+        page( "Small", "# Small\n\n" + "a".repeat( 9_000 ) );
+        final String raw = read( Map.of( "slugs", List.of( "Big", "Small" ), "full", true ) );
+        assertTrue( raw.length() <= AnswerSize.MAX_CHARS, "answer of " + raw.length() );
+        final JsonObject answer = json( raw );
+        assertTrue( answer.get( "truncated" ).getAsBoolean() );
+        assertTrue( entry( answer, 0 ).get( "truncated" ).getAsBoolean() );
+        assertFalse( entry( answer, 1 ).has( "truncated" ) );
+        assertTrue( answer.get( "hint" ).getAsString().contains( "one page" ), answer.get( "hint" ).getAsString() );
+    }
+
+    @Test
+    void fullCountsThePagesAskedForNotTheirRepeats() {
+        final String text = log( 60, 3_000 );
+        page( "Log", text );
+        final JsonObject answer = json( read( Map.of( "slugs", List.of( "Log", " Log ", "" ), "full", true ) ) );
+        assertEquals( text, entry( answer, 0 ).get( "content" ).getAsString() );
+    }
+
     @Test
     void inABatchTheSmallPagesComeWholeAndInTheOrderAsked() {
         final String big = log( 60, 3_000 );

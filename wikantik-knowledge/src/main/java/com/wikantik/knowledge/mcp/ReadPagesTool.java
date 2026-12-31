@@ -105,8 +105,9 @@ public class ReadPagesTool extends AbstractMcpTool {
 
         properties.put( "full", Map.of(
                 "type", "boolean",
-                "description", "Return every page or section whole, whatever its size. Default false: above about "
-                        + "45,000 characters in one answer the largest pages come as their beginning plus an outline.",
+                "description", "Rarely needed. Return one page or section whole although it is above about 45,000 "
+                        + "characters; many clients then show only the path of a file. Works for a single slug only: with "
+                        + "several, the largest still come as their beginning plus an outline.",
                 "examples", List.of( false ) ) );
 
         final Map< String, Object > missingEntry = new LinkedHashMap<>();
@@ -131,7 +132,7 @@ public class ReadPagesTool extends AbstractMcpTool {
                               "Pass heading to read one section of each page instead of the whole page " +
                               "(e.g. a section assemble_bundle returned a part of). A page that would make the answer too " +
                               "large comes with truncated: true, its beginning, totalChars and an outline [{heading, level, " +
-                              "chars}] whose heading values can be passed back as heading; full: true turns this off." )
+                              "chars}] whose heading values can be passed back as heading. A page that fits always comes whole." )
                 .inputSchema( new McpSchema.JsonSchema( "object", properties,
                         List.of( "slugs" ), null, null, null ) )
                 .outputSchema( outputSchema )
@@ -176,7 +177,9 @@ public class ReadPagesTool extends AbstractMcpTool {
             reads.add( readOne( slug, wantedHeading ) );
         }
         final Map< String, Object > answer = new LinkedHashMap<>();
-        if ( !Boolean.TRUE.equals( full ) && PageFit.fit( reads ) ) {
+        // One page asked for whole is a choice; a batch of them is a habit whose answer no client shows.
+        final boolean whole = Boolean.TRUE.equals( full ) && reads.size() == 1;
+        if ( !whole && PageFit.fit( reads ) ) {
             answer.put( "truncated", true );
             answer.put( "hint", PageFit.HINT );
         }

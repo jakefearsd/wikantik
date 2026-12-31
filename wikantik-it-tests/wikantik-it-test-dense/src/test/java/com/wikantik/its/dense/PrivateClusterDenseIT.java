@@ -332,6 +332,8 @@ class PrivateClusterDenseIT {
                 .contains( "zzfiring40" ), last );
         assertTrue( mcp.call( "read_pages", Map.of( "slugs", java.util.List.of( "DenseKilnLog" ), "full", true ) )
                 .contains( "zzfiring40" ), "full returns the whole page" );
+        final String batch = mcp.call( "read_pages", Map.of( "slugs", java.util.List.of( "DenseKilnLog", "Main" ), "full", true ) );
+        assertTrue( batch.length() <= 45_000 && !batch.contains( "zzfiring40" ), "full does not lift the limit for a batch" );
     }
 
     /** A prompt nothing matches well gets links, not the text of the nearest sections; one that names a page gets its text. */

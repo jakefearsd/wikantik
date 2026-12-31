@@ -178,8 +178,9 @@ the environment.
   heading starts with, only mentioned in the text, still matches poorly: ask for its subject instead. A query with a
   page's exact name (`HostDocker2 ports`) returns that page first.
 - **Read a large page by section.** `read_pages` returns a page that is too large for one answer as its beginning and an
-  outline. Pick a heading from the outline and call again with it. A program that needs the whole text passes
-  `full: true`; a coding agent's client usually writes such an answer to a file.
+  outline. Pick a heading from the outline and call again with it. Do not set `full: true` by habit: a page that fits
+  comes whole anyway. It lifts the limit for one page asked for alone, for a program that needs the whole text; a
+  coding agent's client usually writes such an answer to a file.
 - **Follow `notes`.** Where a section and its change note disagree, the note is right.
 
 The [wiki-context skill](../../clients/skills/wiki-context/SKILL.md) puts these rules in a form an agent can load.
@@ -267,7 +268,7 @@ any change note that covers it (see [RagContextBundle.md](RagContextBundle.md#ch
 | `get_briefing` | Session-start context briefing as injection-ready markdown; call once at the start of a session |
 | `retrieve_context` | Discover which pages and sections are relevant to a query. In an answer above about 45,000 characters (`truncated: true`) the chunks of the lower-ranked pages keep their `headingPath` and lose their text |
 | `get_page` | Fetch one page's frontmatter metadata and URL by name |
-| `read_pages` | Batched raw-markdown read of up to 20 pages. Optional `heading` returns one section of each page (its sub-sections included, frontmatter left out); it accepts the heading text, the anchor from a section URL, or a start only one heading has (`SA-92`), and a page without that heading answers `heading_not_found` with its heading list. An answer stays below about 45,000 characters: a page that does not fit comes with `truncated: true`, its beginning, `totalChars` and an `outline` of `{heading, level, chars}` whose `heading` values can be passed back; `full: true` returns everything |
+| `read_pages` | Batched raw-markdown read of up to 20 pages. Optional `heading` returns one section of each page (its sub-sections included, frontmatter left out); it accepts the heading text, the anchor from a section URL, or a start only one heading has (`SA-92`), and a page without that heading answers `heading_not_found` with its heading list. An answer stays below about 45,000 characters: a page that does not fit comes with `truncated: true`, its beginning, `totalChars` and an `outline` of `{heading, level, chars}` whose `heading` values can be passed back; `full: true` with a single slug returns that page whole, with several it changes nothing |
 | `get_page_for_agent` | Token-budgeted page projection: summary, key facts, outline, verification state, and `draft_active` (true while someone is editing the page collaboratively or its shared draft holds unpublished changes; your write still lands and merges into the draft, but a human may publish over it soon) |
 | `get_page_by_id` | Resolve a rename-stable `canonical_id` to the current page descriptor |
 | `get_page_neighbors` | A page's 1-hop Page Graph neighborhood without bodies: wikilinks out and in, plus cluster siblings and hub |

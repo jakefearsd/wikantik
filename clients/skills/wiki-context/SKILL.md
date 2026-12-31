@@ -93,8 +93,8 @@ stop as soon as one step gives you what you need:
 2. **`read_pages`** (≤20 slugs per call) — pull full page bodies once you
    know which pages matter, to read past what a section snippet showed. A page
    too large for one answer comes with `truncated: true`, its beginning and an
-   `outline`: call again with a `heading` from it. `full: true` returns the
-   whole text, which your client may write to a file.
+   `outline`: call again with a `heading` from it. Leave `full` out: a page
+   that fits comes whole anyway, and for several pages it changes nothing.
 3. **`get_page_neighbors`** — when the question is how pages relate: a page's
    wikilinks in and out, plus the other pages of its cluster.
 4. **`sparql_query`** — for counts, enumeration, or any question whose

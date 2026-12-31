@@ -43,8 +43,8 @@ final class PageFit {
     private static final int ENTRY = 200;
 
     static final String HINT = "The pages marked truncated did not fit: their content is only the beginning. Read a section by "
-            + "passing a heading from its outline as heading, read the page on its own, or pass full: true for the whole "
-            + "text whatever its size.";
+            + "passing a heading from its outline as heading, or read the page on its own. full: true gives the whole text "
+            + "of one page asked for alone.";
 
     /**
      * A page as read.

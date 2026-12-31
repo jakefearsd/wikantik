@@ -85,6 +85,16 @@
       ]
     },
     {
+      "name": "PinsApiKeyFilter",
+      "class": "com.wikantik.rest.PinsApiKeyFilter",
+      "chain": "springSecurityFilterChain",
+      "async": true,
+      "initParams": {},
+      "patterns": [
+        "/api/pins/*"
+      ]
+    },
+    {
       "name": "BasicAuthFilter",
       "class": "com.wikantik.rest.BasicAuthFilter",
       "chain": "springSecurityFilterChain",
@@ -596,6 +606,15 @@
       "initParams": {},
       "patterns": [
         "/api/briefing"
+      ]
+    },
+    {
+      "name": "PinsResource",
+      "class": "com.wikantik.rest.PinsResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/api/pins/*"
       ]
     },
     {

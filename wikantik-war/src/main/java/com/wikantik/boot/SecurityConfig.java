@@ -33,6 +33,7 @@ import com.wikantik.rest.AttachmentApiKeyFilter;
 import com.wikantik.rest.BriefingApiKeyFilter;
 import com.wikantik.rest.BasicAuthFilter;
 import com.wikantik.rest.MustChangePasswordFilter;
+import com.wikantik.rest.PinsApiKeyFilter;
 import com.wikantik.rest.RememberMeAuthFilter;
 import com.wikantik.scim.ScimAccessFilter;
 import org.springframework.context.annotation.Bean;
@@ -97,6 +98,9 @@ class SecurityConfig {
         final ChainedFilter attachmentKey = ChainedFilter.of( "AttachmentApiKeyFilter", new AttachmentApiKeyFilter() );
         // Bearer keys on the session-start briefing; the same place, for the same reason.
         final ChainedFilter briefingKey = ChainedFilter.of( "BriefingApiKeyFilter", new BriefingApiKeyFilter() );
+        // Bearer keys holding attest on /api/pins, and nothing else there: first in its chain, because it answers every
+        // other request itself, so no Basic header is tried and no session is made (DPA-01).
+        final ChainedFilter pinsKey = ChainedFilter.of( "PinsApiKeyFilter", new PinsApiKeyFilter() );
         // Restores a session from the remember-me cookie. After BasicAuthFilter, because explicit credentials win;
         // before AdminAuthFilter.
         final ChainedFilter rememberMe = ChainedFilter.of( "RememberMeAuthFilter", new RememberMeAuthFilter() );
@@ -111,6 +115,7 @@ class SecurityConfig {
         // Shows the outcome to Spring.
         final ChainedFilter reader = ChainedFilter.of( "WikiAuthenticationFilter", new WikiAuthenticationFilter() );
         return new SecurityChains(
+                chain( "/api/pins/*", pinsKey, basic, rememberMe, mustChange, reader ),
                 chain( "/api/attachments/*", basic, attachmentKey, rememberMe, mustChange, reader ),
                 chain( "/api/briefing", basic, briefingKey, rememberMe, mustChange, reader ),
                 chain( "/api/*", basic, rememberMe, mustChange, reader ),

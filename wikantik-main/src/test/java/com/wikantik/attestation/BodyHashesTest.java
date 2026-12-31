@@ -237,4 +237,16 @@ class BodyHashesTest {
         final String withSetext = "### A-1\n\nText.\n\nAppendix\n---\n\nMore.\n";
         assertEquals( BodyHashes.bodyHash( "### A-1\n\nText." ), section( withSetext, "A-1" ).hash() );
     }
+
+    @Test
+    void theTextOutsideEveryRequirementSectionHasAHashOfItsOwn() {
+        final String page = "---\ntags: [a]\n---\nIntro.\n\n### X-1: one\n\nRule one.\n\n#### Detail\n\nMore.\n";
+        final String hash = BodyHashes.outsideRequirementsHash( page );
+        assertEquals( hash, BodyHashes.outsideRequirementsHash( page.replace( "Rule one.", "Rule changed." ) ) );
+        assertEquals( hash, BodyHashes.outsideRequirementsHash( page.replace( "More.", "Other." ) ) );
+        assertEquals( hash, BodyHashes.outsideRequirementsHash( page + "\n### X-2: two\n\nRule two.\n" ) );
+        assertEquals( hash, BodyHashes.outsideRequirementsHash( "Intro.\r\n" ) );
+        assertNotEquals( hash, BodyHashes.outsideRequirementsHash( page.replace( "Intro.", "Preface." ) ) );
+        assertNotEquals( hash, BodyHashes.outsideRequirementsHash( page + "\n## After\n\nText.\n" ) );
+    }
 }

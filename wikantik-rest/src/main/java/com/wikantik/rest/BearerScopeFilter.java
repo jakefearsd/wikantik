@@ -78,6 +78,11 @@ abstract class BearerScopeFilter implements Filter {
         this.keys = keys;
     }
 
+    /** The JSON body for a key that is unknown, malformed, empty or revoked. */
+    String invalidKeyBody() {
+        return ApiKeyRequests.INVALID_KEY_BODY;
+    }
+
     @Override
     public void init( final FilterConfig filterConfig ) {
         final Engine engine = Wiki.engine().find( filterConfig.getServletContext(), null );
@@ -108,7 +113,7 @@ abstract class BearerScopeFilter implements Filter {
         }
         if ( found.isEmpty() ) {
             SECURITY.warn( "{} API access denied: invalid key, ip={}", surface, req.getRemoteAddr() );
-            ApiKeyRequests.deny( resp, HttpServletResponse.SC_UNAUTHORIZED, ApiKeyRequests.INVALID_KEY_BODY );
+            ApiKeyRequests.deny( resp, HttpServletResponse.SC_UNAUTHORIZED, invalidKeyBody() );
             return;
         }
         final ApiKeyService.Record record = found.get();

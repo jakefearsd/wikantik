@@ -70,10 +70,10 @@ class ContainerSurfaceTest {
     void theInventoryHoldsTheWholeSurface() throws Exception {
         final ContainerSurface surface = ContainerSurface.read( ContainerSurface.INVENTORY );
         assertEquals( 6, surface.listeners().size(), "listeners" );
-        assertEquals( 30, surface.filters().size(), "filters" );
+        assertEquals( 31, surface.filters().size(), "filters" );
         assertEquals( "CsrfProtectionFilter", surface.filters().get( surface.filters().size() - 1 ).name(), "last filter of the chain" );
-        assertEquals( 85, surface.servlets().size(), "servlets" );
-        assertEquals( 99, surface.servlets().stream().mapToInt( s -> s.patterns().size() ).sum(), "servlet url-patterns" );
+        assertEquals( 86, surface.servlets().size(), "servlets" );
+        assertEquals( 100, surface.servlets().stream().mapToInt( s -> s.patterns().size() ).sum(), "servlet url-patterns" );
         assertEquals( 6, surface.errorPages().size(), "error pages" );
     }
 }

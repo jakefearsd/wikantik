@@ -30,6 +30,8 @@ TRACE /admin/profiling/jfr
 TRACE /admin/profiling/jfr/ContractPage
 TRACE /admin/retrieval-quality
 TRACE /admin/retrieval-quality/ContractPage
+TRACE /api/pins
+TRACE /api/pins/ContractPage
 TRACE /api/import/obsidian
 TRACE /api/import/obsidian/ContractPage
 TRACE /api/collab
@@ -1935,6 +1937,35 @@ GET /api/briefing/ContractPage
 GET /api/briefing/ContractPage (administrator)
 == 404 {content-security-policy=[<policy>], content-type=[application/json;charset=UTF-8], cross-origin-resource-policy=[same-origin], referrer-policy=[no-referrer-when-downgrade], strict-transport-security=[max-age=63072000; includeSubDomains; preload], x-build-version=[<build>], x-content-type-options=[nosniff], x-frame-options=[DENY], x-permitted-cross-domain-policies=[none], x-robots-tag=[noindex]} {"error":true,"status":404,"message":"The requested resource [/wikantik-it-test-rest/api/briefing/ContractPage] is not available"}
 POST /api/briefing/ContractPage
+== 401 {cache-control=[private], content-type=[application/json;charset=UTF-8]} {"error":true,"status":401,"message":"Invalid API key"}
+GET /api/pins
+PUT /api/pins
+PATCH /api/pins
+DELETE /api/pins
+OPTIONS /api/pins
+FOO /api/pins
+GET /api/pins (administrator)
+PATCH /api/pins (administrator)
+OPTIONS /api/pins (administrator)
+FOO /api/pins (administrator)
+GET /api/pins/ContractPage
+PUT /api/pins/ContractPage
+PATCH /api/pins/ContractPage
+DELETE /api/pins/ContractPage
+OPTIONS /api/pins/ContractPage
+FOO /api/pins/ContractPage
+GET /api/pins/ContractPage (administrator)
+PATCH /api/pins/ContractPage (administrator)
+OPTIONS /api/pins/ContractPage (administrator)
+FOO /api/pins/ContractPage (administrator)
+== 401 {cache-control=[private], content-type=[application/json;charset=UTF-8]} 
+HEAD /api/pins
+HEAD /api/pins (administrator)
+HEAD /api/pins/ContractPage
+HEAD /api/pins/ContractPage (administrator)
+== 401 {content-type=[application/json;charset=UTF-8]} {"error":true,"status":401,"message":"Invalid API key"}
+POST /api/pins
+POST /api/pins/ContractPage
 == 404 {cache-control=[private], content-security-policy=[<policy>], content-type=[application/json;charset=UTF-8], cross-origin-resource-policy=[same-origin], referrer-policy=[no-referrer-when-downgrade], strict-transport-security=[max-age=63072000; includeSubDomains; preload], x-build-version=[<build>], x-content-type-options=[nosniff], x-frame-options=[DENY], x-permitted-cross-domain-policies=[none], x-robots-tag=[noindex]} {"error":true,"status":404,"message":"The requested resource [/wikantik-it-test-rest/api/page-graph/snapshot/ContractPage] is not available"}
 GET /api/page-graph/snapshot/ContractPage
 GET /api/page-graph/snapshot/ContractPage (administrator)

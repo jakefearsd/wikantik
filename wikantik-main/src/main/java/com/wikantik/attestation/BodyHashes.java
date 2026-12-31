@@ -91,6 +91,28 @@ public final class BodyHashes {
         return new RequirementSections( sections );
     }
 
+    /**
+     * The hash of the body with every requirement section taken out, by the same rule: whether two texts differ outside
+     * their requirements. It is compared within one answer only and is not a pin.
+     *
+     * @param pageText the whole stored text of the page, frontmatter included
+     */
+    public static String outsideRequirementsHash( final String pageText ) {
+        final String body = normalizeLineEndings( body( pageText ) );
+        final List< Heading > headings = new HeadingScan( body ).headings();
+        final StringBuilder outside = new StringBuilder();
+        int from = 0;
+        for ( int i = 0; i < headings.size(); i++ ) {
+            final Heading heading = headings.get( i );
+            // A heading before "from" is inside a section that is already left out.
+            if ( heading.start() >= from && IDENTIFIER.matcher( heading.text() ).lookingAt() ) {
+                outside.append( body, from, heading.start() );
+                from = sectionEnd( headings, i, body.length() );
+            }
+        }
+        return hash( outside.append( body.substring( from ) ).toString() );
+    }
+
     private static int sectionEnd( final List< Heading > headings, final int index, final int bodyEnd ) {
         final int level = headings.get( index ).level();
         return headings.stream().skip( index + 1L ).filter( h -> h.level() <= level )

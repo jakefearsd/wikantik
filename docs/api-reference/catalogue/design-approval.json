@@ -1,0 +1,533 @@
+{
+  "area": "Design approval pins",
+  "order": 35,
+  "intro": "Read calls for a product that records design approvals: describe a page, check the hashes it kept (pins) and list the pages that changed. The wiki page SimpleAgilityDesignApprovalApi is the specification.",
+  "endpoints": [
+    {
+      "method": "GET",
+      "path": "/api/pins/pages/{canonicalId}",
+      "pattern": "/api/pins/*",
+      "summary": "Describes a page for pinning: its hashes, requirement sections and approval state.",
+      "auth": "api-key",
+      "authNote": "Authorization: Bearer <key> with an API key of scope attest, which only an administrator issues. No session, Basic sign-in or other scope is accepted: a key of scope all is refused too. Errors use the standard envelope with a machine-readable reason where one is given. No answer holds page body text.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "canonicalId",
+          "in": "path",
+          "required": true,
+          "description": "The page's canonical id."
+        }
+      ],
+      "response": [
+        {
+          "field": "canonicalId",
+          "type": "string",
+          "description": "Rename-stable id of the page."
+        },
+        {
+          "field": "slug",
+          "type": "string",
+          "description": "Current page name."
+        },
+        {
+          "field": "title",
+          "type": "string",
+          "description": "Frontmatter title, else the page name."
+        },
+        {
+          "field": "url",
+          "type": "string",
+          "description": "Reader link to the page."
+        },
+        {
+          "field": "version",
+          "type": "integer",
+          "description": "Current version number."
+        },
+        {
+          "field": "bodyHash",
+          "type": "string",
+          "description": "v1: and the SHA-256 of the current body."
+        },
+        {
+          "field": "restricted",
+          "type": "boolean",
+          "description": "True when a reader who is not signed in cannot view the page (its access rule or a private cluster)."
+        },
+        {
+          "field": "sections",
+          "type": "object[]",
+          "description": "Requirement sections in page order."
+        },
+        {
+          "field": "sections[].id",
+          "type": "string",
+          "description": "Requirement identifier."
+        },
+        {
+          "field": "sections[].heading",
+          "type": "string",
+          "description": "Heading text."
+        },
+        {
+          "field": "sections[].level",
+          "type": "integer",
+          "description": "Heading level, 1 to 6."
+        },
+        {
+          "field": "sections[].hash",
+          "type": "string",
+          "description": "Hash of the section, sub-sections included."
+        },
+        {
+          "field": "sections[].ambiguous",
+          "type": "boolean",
+          "description": "Present and true when two headings share the identifier."
+        },
+        {
+          "field": "state",
+          "type": "string",
+          "description": "draft, approved, changed_since_approval, built or changed_since_built."
+        },
+        {
+          "field": "approved",
+          "type": "object or null",
+          "description": "The newest approval that is not withdrawn: id, version, bodyHash, by (display name), at."
+        },
+        {
+          "field": "built",
+          "type": "object or null",
+          "description": "The built record behind state built or changed_since_built, in the same shape."
+        },
+        {
+          "field": "approvedTextAvailable",
+          "type": "boolean",
+          "description": "True when the version the approval names still holds the approved text; false without an approval."
+        },
+        {
+          "field": "changedSinceApproval",
+          "type": "object",
+          "description": "Only in the two changed_since states and when the approved text is available: changed, added and removed requirement identifiers, and outsideRequirements."
+        },
+        {
+          "field": "diffUrl",
+          "type": "string",
+          "description": "Present with changedSinceApproval: the wiki's diff page from the approved version to the current one."
+        }
+      ],
+      "errors": [
+        {
+          "status": 404,
+          "when": "No page has this id, or it was deleted (reason page_missing)."
+        },
+        {
+          "status": 401,
+          "when": "No key, or an unknown or revoked one."
+        },
+        {
+          "status": 403,
+          "when": "The key does not hold attest (reason scope)."
+        },
+        {
+          "status": 404,
+          "when": "wikantik.attestation.enabled is false (no reason); every call answers this before any other check."
+        },
+        {
+          "status": 429,
+          "when": "Rate limit; Retry-After says how long to wait."
+        },
+        {
+          "status": 503,
+          "when": "The key store or the attestation tables are unavailable."
+        }
+      ],
+      "example": {
+        "request": "GET /api/pins/pages/01MB5C8BN8E9M28216JFHV8BY2",
+        "response": {
+          "canonicalId": "01MB5C8BN8E9M28216JFHV8BY2",
+          "slug": "OrderLedgerDesign",
+          "state": "draft"
+        }
+      },
+      "source": "wikantik-rest/src/main/java/com/wikantik/rest/PinsResource.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/pins/pages",
+      "pattern": "/api/pins/*",
+      "summary": "Finds a page by its name and describes it as /api/pins/pages/{canonicalId} does.",
+      "auth": "api-key",
+      "authNote": "Authorization: Bearer <key> with an API key of scope attest, which only an administrator issues. No session, Basic sign-in or other scope is accepted: a key of scope all is refused too. Errors use the standard envelope with a machine-readable reason where one is given. No answer holds page body text.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "slug",
+          "in": "query",
+          "required": true,
+          "description": "Page name."
+        }
+      ],
+      "response": [
+        {
+          "field": "canonicalId",
+          "type": "string",
+          "description": "Rename-stable id of the page."
+        },
+        {
+          "field": "slug",
+          "type": "string",
+          "description": "Current page name."
+        },
+        {
+          "field": "title",
+          "type": "string",
+          "description": "Frontmatter title, else the page name."
+        },
+        {
+          "field": "url",
+          "type": "string",
+          "description": "Reader link to the page."
+        },
+        {
+          "field": "version",
+          "type": "integer",
+          "description": "Current version number."
+        },
+        {
+          "field": "bodyHash",
+          "type": "string",
+          "description": "v1: and the SHA-256 of the current body."
+        },
+        {
+          "field": "restricted",
+          "type": "boolean",
+          "description": "True when a reader who is not signed in cannot view the page (its access rule or a private cluster)."
+        },
+        {
+          "field": "sections",
+          "type": "object[]",
+          "description": "Requirement sections in page order."
+        },
+        {
+          "field": "sections[].id",
+          "type": "string",
+          "description": "Requirement identifier."
+        },
+        {
+          "field": "sections[].heading",
+          "type": "string",
+          "description": "Heading text."
+        },
+        {
+          "field": "sections[].level",
+          "type": "integer",
+          "description": "Heading level, 1 to 6."
+        },
+        {
+          "field": "sections[].hash",
+          "type": "string",
+          "description": "Hash of the section, sub-sections included."
+        },
+        {
+          "field": "sections[].ambiguous",
+          "type": "boolean",
+          "description": "Present and true when two headings share the identifier."
+        },
+        {
+          "field": "state",
+          "type": "string",
+          "description": "draft, approved, changed_since_approval, built or changed_since_built."
+        },
+        {
+          "field": "approved",
+          "type": "object or null",
+          "description": "The newest approval that is not withdrawn: id, version, bodyHash, by (display name), at."
+        },
+        {
+          "field": "built",
+          "type": "object or null",
+          "description": "The built record behind state built or changed_since_built, in the same shape."
+        },
+        {
+          "field": "approvedTextAvailable",
+          "type": "boolean",
+          "description": "True when the version the approval names still holds the approved text; false without an approval."
+        },
+        {
+          "field": "changedSinceApproval",
+          "type": "object",
+          "description": "Only in the two changed_since states and when the approved text is available: changed, added and removed requirement identifiers, and outsideRequirements."
+        },
+        {
+          "field": "diffUrl",
+          "type": "string",
+          "description": "Present with changedSinceApproval: the wiki's diff page from the approved version to the current one."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "slug is missing (reason invalid)."
+        },
+        {
+          "status": 404,
+          "when": "No page of this name (reason page_missing)."
+        },
+        {
+          "status": 401,
+          "when": "No key, or an unknown or revoked one."
+        },
+        {
+          "status": 403,
+          "when": "The key does not hold attest (reason scope)."
+        },
+        {
+          "status": 404,
+          "when": "wikantik.attestation.enabled is false (no reason); every call answers this before any other check."
+        },
+        {
+          "status": 429,
+          "when": "Rate limit; Retry-After says how long to wait."
+        },
+        {
+          "status": 503,
+          "when": "The key store or the attestation tables are unavailable."
+        }
+      ],
+      "example": {
+        "request": "GET /api/pins/pages?slug=OrderLedgerDesign",
+        "response": {
+          "canonicalId": "01MB5C8BN8E9M28216JFHV8BY2",
+          "slug": "OrderLedgerDesign",
+          "state": "draft"
+        }
+      },
+      "source": "wikantik-rest/src/main/java/com/wikantik/rest/PinsResource.java"
+    },
+    {
+      "method": "POST",
+      "path": "/api/pins/check",
+      "pattern": "/api/pins/*",
+      "summary": "Says for each pin whether the text it names is still the current text. Changes nothing.",
+      "auth": "api-key",
+      "authNote": "Authorization: Bearer <key> with an API key of scope attest, which only an administrator issues. No session, Basic sign-in or other scope is accepted: a key of scope all is refused too. Errors use the standard envelope with a machine-readable reason where one is given. No answer holds page body text.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "pins",
+          "in": "body",
+          "required": true,
+          "description": "At most 500 objects."
+        },
+        {
+          "name": "pins[].ref",
+          "in": "body",
+          "required": true,
+          "description": "The caller's own name for the pin, returned unchanged and not stored."
+        },
+        {
+          "name": "pins[].canonicalId",
+          "in": "body",
+          "required": true,
+          "description": "The page."
+        },
+        {
+          "name": "pins[].requirement",
+          "in": "body",
+          "required": false,
+          "description": "Requirement identifier such as DPA-12; absent for a pin on the whole body."
+        },
+        {
+          "name": "pins[].hash",
+          "in": "body",
+          "required": true,
+          "description": "v1: and 64 lowercase hex characters."
+        }
+      ],
+      "response": [
+        {
+          "field": "results",
+          "type": "object[]",
+          "description": "One for each pin, in the order sent."
+        },
+        {
+          "field": "results[].ref",
+          "type": "string",
+          "description": "The pin's ref."
+        },
+        {
+          "field": "results[].result",
+          "type": "string",
+          "description": "current, stale, page_missing, section_missing or section_ambiguous."
+        },
+        {
+          "field": "results[].currentVersion",
+          "type": "integer",
+          "description": "The page's version; absent for page_missing."
+        },
+        {
+          "field": "results[].currentHash",
+          "type": "string",
+          "description": "Hash of the current body or section; absent when there is none to compare."
+        },
+        {
+          "field": "results[].pageState",
+          "type": "string",
+          "description": "The page's approval state; absent for page_missing."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "A field is missing or malformed (reason invalid; the message names it)."
+        },
+        {
+          "status": 413,
+          "when": "More than 500 pins, or a body over 1 MiB of characters (reason too_many)."
+        },
+        {
+          "status": 401,
+          "when": "No key, or an unknown or revoked one."
+        },
+        {
+          "status": 403,
+          "when": "The key does not hold attest (reason scope)."
+        },
+        {
+          "status": 404,
+          "when": "wikantik.attestation.enabled is false (no reason); every call answers this before any other check."
+        },
+        {
+          "status": 429,
+          "when": "Rate limit; Retry-After says how long to wait."
+        },
+        {
+          "status": 503,
+          "when": "The key store or the attestation tables are unavailable."
+        }
+      ],
+      "example": {
+        "request": "POST /api/pins/check {\"pins\":[{\"ref\":\"story:PLAT-15\",\"canonicalId\":\"01MB5C8BN8E9M28216JFHV8BY2\",\"requirement\":\"OLD-01\",\"hash\":\"v1:...\"}]}",
+        "response": {
+          "results": [
+            {
+              "ref": "story:PLAT-15",
+              "result": "current",
+              "currentVersion": 9,
+              "currentHash": "v1:...",
+              "pageState": "approved"
+            }
+          ]
+        }
+      },
+      "source": "wikantik-rest/src/main/java/com/wikantik/rest/PinsResource.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/pins/changes",
+      "pattern": "/api/pins/*",
+      "summary": "Lists the pages whose body or approval state changed, or that were deleted, after a cursor.",
+      "auth": "api-key",
+      "authNote": "Authorization: Bearer <key> with an API key of scope attest, which only an administrator issues. No session, Basic sign-in or other scope is accepted: a key of scope all is refused too. Errors use the standard envelope with a machine-readable reason where one is given. No answer holds page body text.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "since",
+          "in": "query",
+          "required": false,
+          "description": "The next value of an earlier answer, passed back as it is. Absent: no changes, and a cursor for \"from now\"."
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "description": "Rows in one answer, at least 1; more than 500 counts as 500.",
+          "default": "200"
+        }
+      ],
+      "response": [
+        {
+          "field": "changes",
+          "type": "object[]",
+          "description": "Each page once with its latest state, in the order of its last change."
+        },
+        {
+          "field": "changes[].canonicalId",
+          "type": "string",
+          "description": "The page."
+        },
+        {
+          "field": "changes[].version",
+          "type": "integer or null",
+          "description": "Current version; for a deleted page its last."
+        },
+        {
+          "field": "changes[].bodyHash",
+          "type": "string or null",
+          "description": "Current body hash; for a deleted page its last."
+        },
+        {
+          "field": "changes[].state",
+          "type": "string",
+          "description": "Approval state."
+        },
+        {
+          "field": "changes[].at",
+          "type": "string",
+          "description": "ISO-8601 UTC time of the last change."
+        },
+        {
+          "field": "changes[].deleted",
+          "type": "boolean",
+          "description": "The page is gone."
+        },
+        {
+          "field": "next",
+          "type": "string",
+          "description": "Opaque cursor to pass as since."
+        },
+        {
+          "field": "more",
+          "type": "boolean",
+          "description": "More rows are already there."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "since is not a cursor this wiki gave out, or limit is not a positive integer (reason invalid)."
+        },
+        {
+          "status": 401,
+          "when": "No key, or an unknown or revoked one."
+        },
+        {
+          "status": 403,
+          "when": "The key does not hold attest (reason scope)."
+        },
+        {
+          "status": 404,
+          "when": "wikantik.attestation.enabled is false (no reason); every call answers this before any other check."
+        },
+        {
+          "status": 429,
+          "when": "Rate limit; Retry-After says how long to wait."
+        },
+        {
+          "status": 503,
+          "when": "The key store or the attestation tables are unavailable."
+        }
+      ],
+      "example": {
+        "request": "GET /api/pins/changes?since=184467",
+        "response": {
+          "changes": [],
+          "next": "184467",
+          "more": false
+        }
+      },
+      "source": "wikantik-rest/src/main/java/com/wikantik/rest/PinsResource.java"
+    }
+  ]
+}

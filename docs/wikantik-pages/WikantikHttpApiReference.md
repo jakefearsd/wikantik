@@ -161,6 +161,10 @@ The usual error body:
 | POST | [`/tools/search_wiki`](#post-toolssearchwiki) | api-key | Hybrid (BM25 plus dense) keyword/semantic search over the wiki, shaped for LLM tool use: ranked pages with citation URLs, summaries and the best matching chunks. Results are limited to pages the key's owner may view. |
 | GET | [`/tools/page/{name}`](#get-toolspagename) | api-key | Fetches one page's Markdown body (frontmatter stripped) with summary, tags, author and a citation URL, truncated to a bounded length. |
 | GET | [`/tools/openapi.json`](#get-toolsopenapijson) | api-key | The tool server's OpenAPI 3.1 document describing search_wiki and get_page. /tools and /tools/ return the same document. Any other /tools path answers 501 {"error":"Tool endpoint not yet implemented"}. |
+| GET | [`/api/pins/pages/{canonicalId}`](#get-apipinspagescanonicalid) | api-key | Describes a page for pinning: its hashes, requirement sections and approval state. |
+| GET | [`/api/pins/pages`](#get-apipinspages) | api-key | Finds a page by its name and describes it as /api/pins/pages/\{canonicalId} does. |
+| POST | [`/api/pins/check`](#post-apipinscheck) | api-key | Says for each pin whether the text it names is still the current text. Changes nothing. |
+| GET | [`/api/pins/changes`](#get-apipinschanges) | api-key | Lists the pages whose body or approval state changed, or that were deleted, after a cursor. |
 
 ## Search, retrieval and server state
 
@@ -4408,4 +4412,250 @@ The tool server's OpenAPI 3.1 document describing search_wiki and get_page. /too
 | 403 | no key, an unknown key or a non-allowed IP (body {"error":"Access denied"}); a valid key whose scope is not tools or all (body {"error":"Key not authorized for tools"}) |
 | 429 | tool rate limit exceeded |
 | 503 | no key store, CIDR list or allowUnrestricted configured ({"error":"Tool server not configured"}), or the key store is unreachable |
+
+## Design approval pins
+
+Read calls for a product that records design approvals: describe a page, check the hashes it kept (pins) and list the pages that changed. The wiki page SimpleAgilityDesignApprovalApi is the specification.
+
+### `GET /api/pins/pages/{canonicalId}`
+
+Describes a page for pinning: its hashes, requirement sections and approval state.
+
+**Auth:** `api-key` (Authorization: Bearer \<key> with an API key of scope attest, which only an administrator issues. No session, Basic sign-in or other scope is accepted: a key of scope all is refused too. Errors use the standard envelope with a machine-readable reason where one is given. No answer holds page body text.). **Rate tier:** `standard`. **Served by:** `wikantik-rest/src/main/java/com/wikantik/rest/PinsResource.java`, mapped at `/api/pins/*`.
+
+**Parameters**
+
+| Name | In | Required | Default | Description |
+|---|---|---|---|---|
+| `canonicalId` | path | yes |  | The page's canonical id. |
+
+**Response fields**
+
+| Field | Type | Description |
+|---|---|---|
+| `canonicalId` | string | Rename-stable id of the page. |
+| `slug` | string | Current page name. |
+| `title` | string | Frontmatter title, else the page name. |
+| `url` | string | Reader link to the page. |
+| `version` | integer | Current version number. |
+| `bodyHash` | string | v1: and the SHA-256 of the current body. |
+| `restricted` | boolean | True when a reader who is not signed in cannot view the page (its access rule or a private cluster). |
+| `sections` | object[] | Requirement sections in page order. |
+| `sections[].id` | string | Requirement identifier. |
+| `sections[].heading` | string | Heading text. |
+| `sections[].level` | integer | Heading level, 1 to 6. |
+| `sections[].hash` | string | Hash of the section, sub-sections included. |
+| `sections[].ambiguous` | boolean | Present and true when two headings share the identifier. |
+| `state` | string | draft, approved, changed_since_approval, built or changed_since_built. |
+| `approved` | object or null | The newest approval that is not withdrawn: id, version, bodyHash, by (display name), at. |
+| `built` | object or null | The built record behind state built or changed_since_built, in the same shape. |
+| `approvedTextAvailable` | boolean | True when the version the approval names still holds the approved text; false without an approval. |
+| `changedSinceApproval` | object | Only in the two changed_since states and when the approved text is available: changed, added and removed requirement identifiers, and outsideRequirements. |
+| `diffUrl` | string | Present with changedSinceApproval: the wiki's diff page from the approved version to the current one. |
+
+**Errors**
+
+| Status | When |
+|---|---|
+| 404 | No page has this id, or it was deleted (reason page_missing). |
+| 401 | No key, or an unknown or revoked one. |
+| 403 | The key does not hold attest (reason scope). |
+| 404 | wikantik.attestation.enabled is false (no reason); every call answers this before any other check. |
+| 429 | Rate limit; Retry-After says how long to wait. |
+| 503 | The key store or the attestation tables are unavailable. |
+
+Example request:
+
+```bash
+GET /api/pins/pages/01MB5C8BN8E9M28216JFHV8BY2
+```
+
+Example response:
+
+```json
+{
+  "canonicalId": "01MB5C8BN8E9M28216JFHV8BY2",
+  "slug": "OrderLedgerDesign",
+  "state": "draft"
+}
+```
+
+### `GET /api/pins/pages`
+
+Finds a page by its name and describes it as /api/pins/pages/\{canonicalId} does.
+
+**Auth:** `api-key` (Authorization: Bearer \<key> with an API key of scope attest, which only an administrator issues. No session, Basic sign-in or other scope is accepted: a key of scope all is refused too. Errors use the standard envelope with a machine-readable reason where one is given. No answer holds page body text.). **Rate tier:** `standard`. **Served by:** `wikantik-rest/src/main/java/com/wikantik/rest/PinsResource.java`, mapped at `/api/pins/*`.
+
+**Parameters**
+
+| Name | In | Required | Default | Description |
+|---|---|---|---|---|
+| `slug` | query | yes |  | Page name. |
+
+**Response fields**
+
+| Field | Type | Description |
+|---|---|---|
+| `canonicalId` | string | Rename-stable id of the page. |
+| `slug` | string | Current page name. |
+| `title` | string | Frontmatter title, else the page name. |
+| `url` | string | Reader link to the page. |
+| `version` | integer | Current version number. |
+| `bodyHash` | string | v1: and the SHA-256 of the current body. |
+| `restricted` | boolean | True when a reader who is not signed in cannot view the page (its access rule or a private cluster). |
+| `sections` | object[] | Requirement sections in page order. |
+| `sections[].id` | string | Requirement identifier. |
+| `sections[].heading` | string | Heading text. |
+| `sections[].level` | integer | Heading level, 1 to 6. |
+| `sections[].hash` | string | Hash of the section, sub-sections included. |
+| `sections[].ambiguous` | boolean | Present and true when two headings share the identifier. |
+| `state` | string | draft, approved, changed_since_approval, built or changed_since_built. |
+| `approved` | object or null | The newest approval that is not withdrawn: id, version, bodyHash, by (display name), at. |
+| `built` | object or null | The built record behind state built or changed_since_built, in the same shape. |
+| `approvedTextAvailable` | boolean | True when the version the approval names still holds the approved text; false without an approval. |
+| `changedSinceApproval` | object | Only in the two changed_since states and when the approved text is available: changed, added and removed requirement identifiers, and outsideRequirements. |
+| `diffUrl` | string | Present with changedSinceApproval: the wiki's diff page from the approved version to the current one. |
+
+**Errors**
+
+| Status | When |
+|---|---|
+| 400 | slug is missing (reason invalid). |
+| 404 | No page of this name (reason page_missing). |
+| 401 | No key, or an unknown or revoked one. |
+| 403 | The key does not hold attest (reason scope). |
+| 404 | wikantik.attestation.enabled is false (no reason); every call answers this before any other check. |
+| 429 | Rate limit; Retry-After says how long to wait. |
+| 503 | The key store or the attestation tables are unavailable. |
+
+Example request:
+
+```bash
+GET /api/pins/pages?slug=OrderLedgerDesign
+```
+
+Example response:
+
+```json
+{
+  "canonicalId": "01MB5C8BN8E9M28216JFHV8BY2",
+  "slug": "OrderLedgerDesign",
+  "state": "draft"
+}
+```
+
+### `POST /api/pins/check`
+
+Says for each pin whether the text it names is still the current text. Changes nothing.
+
+**Auth:** `api-key` (Authorization: Bearer \<key> with an API key of scope attest, which only an administrator issues. No session, Basic sign-in or other scope is accepted: a key of scope all is refused too. Errors use the standard envelope with a machine-readable reason where one is given. No answer holds page body text.). **Rate tier:** `standard`. **Served by:** `wikantik-rest/src/main/java/com/wikantik/rest/PinsResource.java`, mapped at `/api/pins/*`.
+
+**Parameters**
+
+| Name | In | Required | Default | Description |
+|---|---|---|---|---|
+| `pins` | body | yes |  | At most 500 objects. |
+| `pins[].ref` | body | yes |  | The caller's own name for the pin, returned unchanged and not stored. |
+| `pins[].canonicalId` | body | yes |  | The page. |
+| `pins[].requirement` | body | no |  | Requirement identifier such as DPA-12; absent for a pin on the whole body. |
+| `pins[].hash` | body | yes |  | v1: and 64 lowercase hex characters. |
+
+**Response fields**
+
+| Field | Type | Description |
+|---|---|---|
+| `results` | object[] | One for each pin, in the order sent. |
+| `results[].ref` | string | The pin's ref. |
+| `results[].result` | string | current, stale, page_missing, section_missing or section_ambiguous. |
+| `results[].currentVersion` | integer | The page's version; absent for page_missing. |
+| `results[].currentHash` | string | Hash of the current body or section; absent when there is none to compare. |
+| `results[].pageState` | string | The page's approval state; absent for page_missing. |
+
+**Errors**
+
+| Status | When |
+|---|---|
+| 400 | A field is missing or malformed (reason invalid; the message names it). |
+| 413 | More than 500 pins, or a body over 1 MiB of characters (reason too_many). |
+| 401 | No key, or an unknown or revoked one. |
+| 403 | The key does not hold attest (reason scope). |
+| 404 | wikantik.attestation.enabled is false (no reason); every call answers this before any other check. |
+| 429 | Rate limit; Retry-After says how long to wait. |
+| 503 | The key store or the attestation tables are unavailable. |
+
+Example request:
+
+```bash
+POST /api/pins/check {"pins":[{"ref":"story:PLAT-15","canonicalId":"01MB5C8BN8E9M28216JFHV8BY2","requirement":"OLD-01","hash":"v1:..."}]}
+```
+
+Example response:
+
+```json
+{
+  "results": [
+    {
+      "ref": "story:PLAT-15",
+      "result": "current",
+      "currentVersion": 9,
+      "currentHash": "v1:...",
+      "pageState": "approved"
+    }
+  ]
+}
+```
+
+### `GET /api/pins/changes`
+
+Lists the pages whose body or approval state changed, or that were deleted, after a cursor.
+
+**Auth:** `api-key` (Authorization: Bearer \<key> with an API key of scope attest, which only an administrator issues. No session, Basic sign-in or other scope is accepted: a key of scope all is refused too. Errors use the standard envelope with a machine-readable reason where one is given. No answer holds page body text.). **Rate tier:** `standard`. **Served by:** `wikantik-rest/src/main/java/com/wikantik/rest/PinsResource.java`, mapped at `/api/pins/*`.
+
+**Parameters**
+
+| Name | In | Required | Default | Description |
+|---|---|---|---|---|
+| `since` | query | no |  | The next value of an earlier answer, passed back as it is. Absent: no changes, and a cursor for "from now". |
+| `limit` | query | no | `200` | Rows in one answer, at least 1; more than 500 counts as 500. |
+
+**Response fields**
+
+| Field | Type | Description |
+|---|---|---|
+| `changes` | object[] | Each page once with its latest state, in the order of its last change. |
+| `changes[].canonicalId` | string | The page. |
+| `changes[].version` | integer or null | Current version; for a deleted page its last. |
+| `changes[].bodyHash` | string or null | Current body hash; for a deleted page its last. |
+| `changes[].state` | string | Approval state. |
+| `changes[].at` | string | ISO-8601 UTC time of the last change. |
+| `changes[].deleted` | boolean | The page is gone. |
+| `next` | string | Opaque cursor to pass as since. |
+| `more` | boolean | More rows are already there. |
+
+**Errors**
+
+| Status | When |
+|---|---|
+| 400 | since is not a cursor this wiki gave out, or limit is not a positive integer (reason invalid). |
+| 401 | No key, or an unknown or revoked one. |
+| 403 | The key does not hold attest (reason scope). |
+| 404 | wikantik.attestation.enabled is false (no reason); every call answers this before any other check. |
+| 429 | Rate limit; Retry-After says how long to wait. |
+| 503 | The key store or the attestation tables are unavailable. |
+
+Example request:
+
+```bash
+GET /api/pins/changes?since=184467
+```
+
+Example response:
+
+```json
+{
+  "changes": [],
+  "next": "184467",
+  "more": false
+}
+```
 

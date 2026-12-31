@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, useSearchParams, Link } from 'react-router-dom';
 import { usePageDiff, usePageHistory, usePageSource } from '../queries/pages';
 import Spinner from './ui/Spinner';
 import '../styles/article.css';
@@ -62,7 +62,15 @@ function VersionSelect({ value, onChange, versions }) {
   );
 }
 
-/** The compare-versions route (`/diff/:name`): two version pickers and the server's rendered diff between them. */
+/** `value` as a version number if the page has that version, else null. */
+function knownVersion(value, versions) {
+  return versions?.find(v => String(v.version) === value)?.version ?? null;
+}
+
+/**
+ * The compare-versions route (`/diff/:name`): two version pickers and the server's rendered diff between them.
+ * `?from=<version>&to=<version>` sets the starting selection.
+ */
 export default function DiffViewer() {
   const { name } = useParams();
   const history = usePageHistory(name);
@@ -70,10 +78,12 @@ export default function DiffViewer() {
   const loading = history.isPending;
   const historyError = history.isError ? history.error?.message || 'Failed to load version history' : null;
 
-  // The user's picks, remembered with the page they were made on; until then the selection is derived from the
-  // history (from = oldest, to = newest), so a page change starts from that default again.
-  const [picked, setPicked] = useState({ name: null, from: null, to: null });
-  const mine = picked.name === name ? picked : null;
+  // The user's picks, remembered with the address they were made on; until then the selection comes from the query,
+  // else from the history (from = oldest, to = newest), so a page change starts from that default again.
+  const [searchParams] = useSearchParams();
+  const address = `${name}?${searchParams}`;
+  const [picked, setPicked] = useState({ address: null, from: null, to: null });
+  const mine = picked.address === address ? picked : null;
   let defaultFrom = null;
   let defaultTo = null;
   if (versions && versions.length >= 2) {
@@ -83,10 +93,10 @@ export default function DiffViewer() {
     defaultFrom = versions[0].version;
     defaultTo = versions[0].version;
   }
-  const fromVer = mine?.from ?? defaultFrom;
-  const toVer = mine?.to ?? defaultTo;
-  const setFromVer = (v) => setPicked({ name, from: v, to: toVer });
-  const setToVer = (v) => setPicked({ name, from: fromVer, to: v });
+  const fromVer = mine?.from ?? knownVersion(searchParams.get('from'), versions) ?? defaultFrom;
+  const toVer = mine?.to ?? knownVersion(searchParams.get('to'), versions) ?? defaultTo;
+  const setFromVer = (v) => setPicked({ address, from: v, to: toVer });
+  const setToVer = (v) => setPicked({ address, from: fromVer, to: v });
 
   const source = usePageSource(name);
   const canEdit = !!source.data?.permissions?.edit;

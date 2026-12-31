@@ -32,6 +32,7 @@ import useScrollSpy from '../hooks/useScrollSpy';
 import MetadataPanel from './MetadataPanel';
 import { HOME_PAGE, HOME_PATH } from '../utils/homePage';
 import DerivedProvenanceBanner from './DerivedProvenanceBanner';
+import ApprovalBanner from './ApprovalBanner';
 import LockedAccessRulesBanner from './LockedAccessRulesBanner';
 import SimilarPagesPanel from './SimilarPagesPanel';
 import BacklinksPanel from './BacklinksPanel';
@@ -742,6 +743,7 @@ export default function PageView() {
           initialCluster={pageCluster}
         />
       )}
+      <ApprovalBanner approval={page.approval} pageName={name} currentVersion={page.version} />
       <LockedAccessRulesBanner accessRules={page.accessRules} />
       <DerivedProvenanceBanner metadata={page.metadata} lastModified={page.lastModified} />
       <MetadataPanel metadata={page.metadata} resolved={page.resolved} />

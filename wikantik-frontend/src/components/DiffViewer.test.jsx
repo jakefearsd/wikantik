@@ -18,9 +18,9 @@ function EditProbe() {
   return <div data-testid="edit-probe">{JSON.stringify(loc.state)}</div>;
 }
 
-function renderDiffViewer(name = 'TestPage') {
+function renderDiffViewer(name = 'TestPage', search = '') {
   return renderWithQueryClient(
-    <MemoryRouter initialEntries={[`/diff/${name}`]}>
+    <MemoryRouter initialEntries={[`/diff/${name}${search}`]}>
       <Routes>
         <Route path="/diff/:name" element={<DiffViewer />} />
         <Route path="/edit/:name" element={<EditProbe />} />
@@ -155,5 +155,39 @@ describe('DiffViewer restore link', () => {
     expect(opts).toHaveLength(2);
     expect(opts[0]).toHaveAttribute('title', 'Ana, Ben, Cy');
     expect(screen.getAllByRole('option', { name: 'v1 — Dee (initial)' })).toHaveLength(2);
+  });
+});
+
+describe('DiffViewer starting selection from the address', () => {
+  const V3 = [{ version: 3 }, { version: 2 }, { version: 1 }];
+
+  beforeEach(() => {
+    api.getHistory.mockResolvedValue({ versions: V3 });
+    api.getDiff.mockResolvedValue({ diff: '<p>d</p>' });
+  });
+
+  const selected = async () => {
+    await screen.findByText(/^d$/);
+    return [screen.getByLabelText(/From version/i).value, screen.getByLabelText(/To version/i).value];
+  };
+
+  it('starts from ?from and ?to', async () => {
+    renderDiffViewer('TestPage', '?from=2&to=3');
+    expect(await selected()).toEqual(['2', '3']);
+    expect(api.getDiff).toHaveBeenCalledWith('TestPage', 2, 3);
+    expect(api.getDiff).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets the reader change the selection afterwards', async () => {
+    renderDiffViewer('TestPage', '?from=2&to=3');
+    await selected();
+    fireEvent.change(screen.getByLabelText(/From version/i), { target: { value: '1' } });
+    expect(screen.getByLabelText(/From version/i).value).toBe('1');
+    expect(screen.getByLabelText(/To version/i).value).toBe('3');
+  });
+
+  it.each(['?from=99&to=abc', '?from=&to=0', ''])('falls back to oldest and newest for "%s"', async (search) => {
+    renderDiffViewer('TestPage', search);
+    expect(await selected()).toEqual(['1', '3']);
   });
 });

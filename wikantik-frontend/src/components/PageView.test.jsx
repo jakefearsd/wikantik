@@ -201,6 +201,42 @@ describe('PageView at the home route', () => {
   }, TEST_TIMEOUT);
 });
 
+describe('PageView approval banner', () => {
+  const markup = () => screen.getByTestId('page-view').innerHTML;
+
+  it('adds nothing to a page without an approval object, and only the banner to one with it', async () => {
+    const plain = await mountAndSettle();
+    await waitFor(() => expect(screen.getByTestId('page-view').querySelector('mark')).not.toBeNull());
+    expect(screen.queryByTestId('approval-banner')).not.toBeInTheDocument();
+    const before = markup();
+    plain.unmount();
+    resetIslandForTests();
+
+    api.getPage.mockImplementation(async () => ({
+      ...PAGE, version: 12, approval: { state: 'approved', version: 9, at: '2027-01-04T10:30:00Z' },
+    }));
+    await mountAndSettle();
+    await waitFor(() => expect(screen.getByTestId('page-view').querySelector('mark')).not.toBeNull());
+    const banner = screen.getByTestId('approval-banner');
+    expect(banner).toHaveAttribute('role', 'status');
+    // Above the page text.
+    const article = screen.getByTestId('page-view').querySelector('article');
+    expect(banner.compareDocumentPosition(article) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    banner.remove();
+    expect(markup()).toBe(before);
+  }, TEST_TIMEOUT);
+
+  it('links the diff from the approved version to the version on screen', async () => {
+    api.getPage.mockImplementation(async () => ({
+      ...PAGE, name: 'Foo', version: 12,
+      approval: { state: 'changed_since_approval', version: 9, at: '2027-01-04T10:30:00Z', changed: [] },
+    }));
+    await mountAndSettle();
+    expect(screen.getByRole('link', { name: 'Show changes since version 9' }))
+      .toHaveAttribute('href', '/diff/Foo?from=9&to=12');
+  }, TEST_TIMEOUT);
+});
+
 describe('PageView comment integration', () => {
   it('renders the page and the Comments toggle reflecting the loaded thread count', async () => {
     await mountAndSettle();

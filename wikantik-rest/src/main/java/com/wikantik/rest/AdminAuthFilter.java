@@ -185,17 +185,15 @@ public class AdminAuthFilter implements Filter {
         if ( accept == null || !accept.contains( "text/html" ) ) {
             return false;
         }
-        // The bypass is ONLY safe for a path SpaRoutingFilter will answer with the
-        // React shell. SpaRoutingFilter treats any path containing a dot (and not
-        // ending in .html) as a static asset and forwards it to the servlet
-        // (SpaRoutingFilter.doFilter: `path.contains(".") && !path.endsWith(".html")`).
-        // For such a path, passing through here means the admin servlet runs WITH
-        // AUTH ALREADY SKIPPED — an unauthenticated admin-data leak (e.g.
-        // /admin/apikeys/a.b). Mirror that carve-out exactly so a dotted path can
-        // never both skip auth and reach a servlet: the two filters must agree on
-        // what "an SPA navigation" is, or the gap between them is the vulnerability.
-        final String path = servletRelativePath( req );
-        return !( path.contains( "." ) && !path.endsWith( ".html" ) );
+        // The bypass is ONLY safe for an address SpaRoutingFilter will answer with the React shell, and that
+        // filter judges the address as written. Two ways the filters once disagreed, each an unauthenticated
+        // leak of admin data:
+        //  - a dotted path (/admin/apikeys/a.b) is a static asset there and goes on to the controller;
+        //  - an address that only DECODES to /admin/... (/%61dmin/apikeys, //admin/apikeys, /admin;x=1/apikeys):
+        //    the container matches this filter on the decoded, normalised path, the shell filter does not
+        //    take the written one for a shell route, and the controller ran with the check already skipped.
+        // So the question is put to the shell filter's own rule: the gap between two rules is the hole.
+        return SpaRoutes.servesShellToBrowser( servletRelativePath( req ) );
     }
 
     /** Request path with the context path stripped, matching how SpaRoutingFilter

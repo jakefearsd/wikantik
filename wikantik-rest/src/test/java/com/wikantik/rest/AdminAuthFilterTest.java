@@ -233,6 +233,30 @@ class AdminAuthFilterTest {
     }
 
     /**
+     * The container matches this filter on the decoded, normalised path, so an address that only decodes to
+     * {@code /admin/...} arrives here too. SpaRoutingFilter judges the raw address and does not take it for a
+     * shell route, so letting it through unchecked hands the admin controller to an anonymous caller: the
+     * API-key list, the audit log, every admin GET.
+     */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource( strings = { "/%61dmin/apikeys", "//admin/apikeys",
+            "/admin;x=1/apikeys", "/x/../admin/apikeys", "/%2Fadmin/apikeys", "/Admin/apikeys" } )
+    void anAddressThatOnlyDecodesToAnAdminPathIsAuthChecked( final String address ) throws Exception {
+        final HttpServletRequest request = HttpMockFactory.createIsolatedHttpRequest( address );
+        Mockito.doReturn( "GET" ).when( request ).getMethod();
+        Mockito.doReturn( "text/html,application/xhtml+xml" ).when( request ).getHeader( "Accept" );
+
+        final HttpServletResponse response = HttpMockFactory.createHttpResponse();
+        Mockito.doReturn( new PrintWriter( new StringWriter() ) ).when( response ).getWriter();
+        final FilterChain chain = Mockito.mock( FilterChain.class );
+
+        filter.doFilter( request, response, chain );
+
+        verify( chain, never() ).doFilter( any(), any() );
+        verify( response ).setStatus( HttpServletResponse.SC_FORBIDDEN );
+    }
+
+    /**
      * The legitimate SPA route (no dot) must still pass through so the shell is
      * served — the UX reason the bypass exists. Guards against over-correcting
      * the security fix into a broken admin SPA.
@@ -386,11 +410,13 @@ class AdminAuthFilterTest {
         Mockito.doReturn( null ).when( request ).getContextPath();
         Mockito.doReturn( null ).when( request ).getRequestURI();
         final HttpServletResponse response = HttpMockFactory.createHttpResponse();
+        Mockito.doReturn( new PrintWriter( new StringWriter() ) ).when( response ).getWriter();
         final FilterChain chain = Mockito.mock( FilterChain.class );
 
         filter.doFilter( request, response, chain );
 
-        // no path means nothing that looks like an asset, so the shell navigation rule applies
-        verify( chain ).doFilter( request, response );
+        // No address is not an address the shell filter serves: it is checked like any other request.
+        verify( chain, never() ).doFilter( any(), any() );
+        verify( response ).setStatus( HttpServletResponse.SC_FORBIDDEN );
     }
 }

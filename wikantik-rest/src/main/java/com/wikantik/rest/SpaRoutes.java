@@ -156,6 +156,16 @@ final class SpaRoutes {
         return true;
     }
 
+    /**
+     * Whether a browser's request for an HTML document at {@code path} is answered here with the page shell and
+     * so never reaches a controller. {@code path} is the address as written (undecoded, context path stripped),
+     * the same text {@link SpaRoutingFilter} routes on. A filter that waves a "browser navigation" past its own
+     * check must ask this, and nothing looser: any address this does not claim goes on to a controller.
+     */
+    static boolean servesShellToBrowser( final String path ) {
+        return path != null && isSpaShellPath( path ) && !( path.contains( "." ) && !path.endsWith( ".html" ) );
+    }
+
     private static boolean isSpaShellPath( final String path ) {
         for ( final String prefix : SPA_PREFIXES ) {
             if ( path.startsWith( prefix ) ) {

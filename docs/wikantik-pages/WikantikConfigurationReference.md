@@ -4,7 +4,7 @@ cluster: wikantik-development
 canonical_id: 01M1S6EHZHT62VAB8JK3ZWM5BX
 type: article
 status: active
-date: '2026-12-29'
+date: '2026-12-31'
 summary: Every configuration key Wikantik reads, with its shipped default, type, override name and description. Generated from ini/wikantik.properties.
 tags:
 - configuration
@@ -732,6 +732,7 @@ Full descriptions (truncated above to keep the table scannable):
 | Key | Type | Default | Override | Description |
 |---|---|---|---|---|
 | `wikantik.verification.stale_days` | `int` | `90` | `wikantik_verification_stale_days` | A page's structural-index confidence decays once its last edit is older than this many days (ConfidenceComputer), independent of author trust. |
+| `wikantik.attestation.enabled` | `boolean` | `false` | `wikantik_attestation_enabled` | Switches the page attestation feature on (wiki page SimpleAgilityDesignApprovalApi). … |
 | `wikantik.frontmatter.autoDefaults` | `boolean` | `false` | `wikantik_frontmatter_autoDefaults` | When true, a preSave filter injects a default frontmatter block (title, type: article, tags, summary, auto-generated: true) into any page saved with no … |
 | `wikantik.frontmatter.defaultTags` | `int` | *(blank: no default tags are added. Note that this is the shipped value, so enabling wikantik.frontmatter.autoDefaults without also setting a number here generates every other default (title, type, summary) but NO tags. The code's "key entirely absent -> 3 tags" fallback cannot be reached from a deployment that inherits this file; set an explicit count to get tags.)* | `wikantik_frontmatter_defaultTags` | Number of keywords the auto-defaulting filter extracts into the generated tags: list (TagExtractor, log-dampened TF scoring). … |
 | `wikantik.frontmatter.enforcement.enabled` | `boolean` | `true` | `wikantik_frontmatter_enforcement_enabled` | Master flag for save-time frontmatter schema enforcement. … |
@@ -744,6 +745,7 @@ Full descriptions (truncated above to keep the table scannable):
 
 Full descriptions (truncated above to keep the table scannable):
 
+- **`wikantik.attestation.enabled`** — Switches the page attestation feature on (wiki page SimpleAgilityDesignApprovalApi). While true, the wiki keeps a row for each page with the hash of its current body, updated on every save, delete, rename and change on disk, and checked when the structural index is rebuilt. While false, nothing of the feature runs. Needs a datasource.
 - **`wikantik.frontmatter.autoDefaults`** — When true, a preSave filter injects a default frontmatter block (title, type: article, tags, summary, auto-generated: true) into any page saved with no frontmatter at all. Pages that already carry frontmatter, or that match the system-page predicate, are always left untouched.
 - **`wikantik.frontmatter.defaultTags`** — Number of keywords the auto-defaulting filter extracts into the generated tags: list (TagExtractor, log-dampened TF scoring). Only consulted when wikantik.frontmatter.autoDefaults is true.
 - **`wikantik.frontmatter.enforcement.enabled`** — Master flag for save-time frontmatter schema enforcement. ERROR violations (including malformed YAML) refuse the save; WARNING violations are stashed for the REST/MCP layer to surface on a successful response. Disable only while migrating an existing dirty corpus.

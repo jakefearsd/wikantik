@@ -389,6 +389,7 @@ public class DefaultPageRepository implements PageRepository {
         } else {
             writeLock.write( page.getName(), () -> provider.deleteVersion( page.getName(), page.getVersion() ) );
             // Note: removing the latest version does not itself reindex search or update references.
+            fireEvent( WikiPageEvent.PAGE_STORE_CHANGED, page.getName(), null );
         }
     }
 

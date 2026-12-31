@@ -141,6 +141,14 @@ public class DefaultStructuralIndexService implements StructuralIndexService {
      */
     private final DeferredSpineRows deferredRows = new DeferredSpineRows();
 
+    /** Passes what is read to the record of page bodies, when one is installed. */
+    private final BodyTracking bodies = new BodyTracking();
+
+    /** Installs the record of page bodies; {@code null} removes it. */
+    public void setBodyTracker( final PageBodyTracker tracker ) {
+        bodies.install( tracker );
+    }
+
     /** Installs the persist gate; the default always allows. */
     public void setPersistAllowed( final BooleanSupplier allowed ) {
         this.persistAllowed = java.util.Objects.requireNonNull( allowed, "allowed" );
@@ -154,6 +162,7 @@ public class DefaultStructuralIndexService implements StructuralIndexService {
                 current.get().pageCount(), unclaimed, start, null, 0L, 0L );
 
         final StructuralProjectionBuilder builder = new StructuralProjectionBuilder();
+        final BodyTracking.Rebuild bodyCheck = bodies.rebuild();
         Collection< Page > pages;
         try {
             pages = pageManager.getAllPages();
@@ -178,6 +187,7 @@ public class DefaultStructuralIndexService implements StructuralIndexService {
                 final Map< String, Object > fm = parsed.metadata();
 
                 String canonicalId = SpineFrontmatter.asString( fm.get( "canonical_id" ) );
+                bodyCheck.page( p, canonicalId, text );
                 final boolean authored = canonicalId != null && !canonicalId.isBlank();
                 if ( !authored ) {
                     canonicalId = UlidCreator.getUlid().toString();
@@ -203,8 +213,10 @@ public class DefaultStructuralIndexService implements StructuralIndexService {
             } catch ( final Exception e ) {
                 failed++;
                 LOG.warn( "rebuild(): failed to index page {}: {}", p.getName(), e.getMessage() );
+                bodyCheck.page( p, null, null );
             }
         }
+        bodyCheck.finish();
 
         verifications.reload();
         final StructuralProjection projection = builder.build();
@@ -297,7 +309,8 @@ public class DefaultStructuralIndexService implements StructuralIndexService {
      * writes the canonical-id and verification rows a standby indexed without writing. When the promotion's final
      * catch-up vouched for the projection ({@link #vouchProjection()}) and nothing has changed it since, the rows are
      * written from it, through the same per-page write a {@link #rebuild()} makes (same descriptors, the verification
-     * recomputed now), followed by the same reload of the verification rows: the corpus is not re-parsed. Otherwise
+     * recomputed now), followed by the same reload of the verification rows: the corpus is not re-parsed, unless page bodies are
+     * recorded ({@code wikantik.attestation.enabled}), when every page is read once more to check its row. Otherwise
      * (no vouch, the projection moved after it, or writing is not allowed) this is a full {@link #rebuild()}.
      */
     public synchronized void persistOrRebuild() {
@@ -309,6 +322,7 @@ public class DefaultStructuralIndexService implements StructuralIndexService {
         final long startNanos = System.nanoTime();
         final int written = deferredRows.writeAll( current.get().allPages(), this::persistCanonicalId );
         verifications.reload();
+        bodies.checkAll( pageManager );
         LOG.info( "Structural index persisted from the vouched projection: {} page(s) written, no re-parse, in {} ms",
                 written, java.time.Duration.ofNanos( System.nanoTime() - startNanos ).toMillis() );
     }
@@ -346,6 +360,7 @@ public class DefaultStructuralIndexService implements StructuralIndexService {
         deferredRows.forget( pageName );
         current.get().resolveCanonicalIdFromSlug( pageName )
                 .ifPresent( id -> applyIncrementalDelete( pageName, id, false ) );
+        bodies.goneUnlessPresent( sharers, pageName );
         return true;
     }
 
@@ -370,6 +385,7 @@ public class DefaultStructuralIndexService implements StructuralIndexService {
             }
             return PageTextReads.forIndex( pageManager, page, mustRead ).map( text -> {
                 applyIncrementalUpdate( page, text );
+                bodies.read( pageManager, page, text );
                 return true;
             } ).orElse( false );
         } catch ( final Exception e ) {
@@ -559,6 +575,7 @@ public class DefaultStructuralIndexService implements StructuralIndexService {
                           pageName );
                 return;
             }
+            bodies.goneUnlessPresent( sharers, pageName );
             final Optional< String > canonicalId = current.get().resolveCanonicalIdFromSlug( pageName );
             if ( canonicalId.isEmpty() ) {
                 return;

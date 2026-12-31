@@ -18,6 +18,7 @@
  */
 package com.wikantik.pagegraph.spine;
 
+import com.wikantik.api.exceptions.ProviderException;
 import com.wikantik.api.managers.PageManager;
 import com.wikantik.content.PageRenamer;
 import com.wikantik.event.PageLifecycleListener;
@@ -44,6 +45,7 @@ public class StructuralIndexEventListener extends PageLifecycleListener {
 
     private final DefaultStructuralIndexService service;
     private final Runnable afterChange;
+    private volatile PageManager store;
     private final java.util.List< Runnable > extraAfterChange = new java.util.concurrent.CopyOnWriteArrayList<>();
 
     public StructuralIndexEventListener( final DefaultStructuralIndexService service ) {
@@ -106,6 +108,43 @@ public class StructuralIndexEventListener extends PageLifecycleListener {
             service.onPageSaved( page );
         } finally {
             runAfterChange();
+        }
+    }
+
+    /**
+     * Follows changes of page text that no save or delete event tells of (the page file on disk, a direct write, a
+     * removed version): a page that is there is re-indexed as a save of it would be, one that is gone is dropped from
+     * the index, and nothing is retired. Set only while page bodies are recorded; without it such a change leaves the
+     * index alone.
+     */
+    public void followStoreChanges( final PageManager pages ) {
+        this.store = pages;
+    }
+
+    @Override
+    protected void onStoreChanged( final String page ) {
+        final PageManager pages = store;
+        if ( pages == null ) {
+            return;
+        }
+        try {
+            if ( mayExist( pages, page ) ) {
+                service.refreshPage( page );
+            } else {
+                service.dropPage( page );
+            }
+        } finally {
+            runAfterChange();
+        }
+    }
+
+    /** A lookup that fails counts as "exists". */
+    private static boolean mayExist( final PageManager pages, final String page ) {
+        try {
+            return pages.pageExists( page );
+        } catch ( final ProviderException e ) {
+            LOG.warn( "Could not check whether page {} exists; re-reading it: {}", page, e.getMessage(), e );
+            return true;
         }
     }
 

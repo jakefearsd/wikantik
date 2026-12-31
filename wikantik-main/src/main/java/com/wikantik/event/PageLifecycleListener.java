@@ -53,6 +53,7 @@ public abstract class PageLifecycleListener implements WikiEventListener {
                 switch ( pageEvent.getType() ) {
                     case WikiPageEvent.POST_SAVE_END -> onSaved( pageEvent.getPageName() );
                     case WikiPageEvent.PAGE_DELETED  -> onDeleted( pageEvent.getPageName() );
+                    case WikiPageEvent.PAGE_STORE_CHANGED -> onStoreChanged( pageEvent.getPageName() );
                     default                          -> { /* ignore other event types */ }
                 }
             }
@@ -67,6 +68,10 @@ public abstract class PageLifecycleListener implements WikiEventListener {
 
     /** A page was deleted ({@code PAGE_DELETED}). Default: nothing. */
     protected void onDeleted( final String page ) {
+    }
+
+    /** A page's stored text changed without a save or delete ({@code PAGE_STORE_CHANGED}). Default: nothing. */
+    protected void onStoreChanged( final String page ) {
     }
 
     /** A page was renamed. Default: nothing. */

@@ -171,6 +171,13 @@ public non-sealed class WikiPageEvent extends WikiEvent {
      */
     public static final int PAGE_REINDEX         = 28;
 
+    /**
+     * Indicates that a page's stored text changed, or the page went away, without a save or delete event: the page
+     * file changed on disk, the text was written directly, or a version was removed. Like {@link #PAGE_REINDEX} it is
+     * outside {@link #isValidType}'s range.
+     */
+    public static final int PAGE_STORE_CHANGED   = 29;
+
     private final String pagename;
 
     /** Login name of the authenticated user who caused the event, or {@code null} (system or anonymous). */

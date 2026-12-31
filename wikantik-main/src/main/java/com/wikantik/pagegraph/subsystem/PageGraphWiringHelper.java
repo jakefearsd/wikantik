@@ -26,6 +26,7 @@ import com.wikantik.core.subsystem.CoreSubsystem;
 import com.wikantik.pagegraph.DefaultPageGraphService;
 import com.wikantik.pagegraph.spine.ConfidenceComputer;
 import com.wikantik.pagegraph.spine.DefaultStructuralIndexService;
+import com.wikantik.pagegraph.spine.PageBodyTracker;
 import com.wikantik.pagegraph.spine.PageCanonicalIdsDao;
 import com.wikantik.pagegraph.spine.PageVerificationDao;
 import com.wikantik.pagegraph.spine.StructuralIndexEventListener;
@@ -67,6 +68,24 @@ public final class PageGraphWiringHelper {
             final FilterManager filterManager,
             final ReferenceManager referenceManager,
             final WikiEngine engine ) {
+        return wireStructuralSpine( props, persistenceSubsystem, coreSubsystem, pageManager, filterManager,
+                referenceManager, engine, null );
+    }
+
+    /**
+     * As {@link #wireStructuralSpine(Properties, PersistenceSubsystem.Services, CoreSubsystem.Services, PageManager,
+     * FilterManager, ReferenceManager, WikiEngine)}, also telling {@code bodyTracker} (null: nobody) of the pages the
+     * index reads. It is installed here so that the initial rebuild tells it too.
+     */
+    public static DefaultStructuralIndexService wireStructuralSpine(
+            final Properties props,
+            final PersistenceSubsystem.Services persistenceSubsystem,
+            final CoreSubsystem.Services coreSubsystem,
+            final PageManager pageManager,
+            final FilterManager filterManager,
+            final ReferenceManager referenceManager,
+            final WikiEngine engine,
+            final PageBodyTracker bodyTracker ) {
 
         final PageCanonicalIdsDao canonicalIdsDao = persistenceSubsystem.pageCanonicalIds();
         final PageVerificationDao pageVerificationDao = persistenceSubsystem.pageVerification();
@@ -86,6 +105,7 @@ public final class PageGraphWiringHelper {
         // catch-up vouched for it, by a full rebuild otherwise. With this task registered the promotion's final
         // catch-up skips its own full structural rebuild, and settles the index after the task ran.
         structuralIndex.setPersistAllowed( com.wikantik.ha.Ha::mayWrite );
+        structuralIndex.setBodyTracker( bodyTracker );
         com.wikantik.ha.Ha.deferToPromotion( com.wikantik.ha.PromotionTasks.STRUCTURAL_INDEX_PERSIST,
             structuralIndex::persistOrRebuild );
 
@@ -108,6 +128,9 @@ public final class PageGraphWiringHelper {
             new StructuralIndexEventListener( structuralIndex, pageGraphService::invalidateCache );
         final com.wikantik.page.subsystem.PageSubsystem.Services pages = engine.getPageSubsystem();
         structuralIndexListener.register( pageManager, filterManager, pages == null ? null : pages.pageRenamer() );
+        if ( bodyTracker != null ) {
+            structuralIndexListener.followStoreChanges( pageManager );
+        }
         engine.setManager( StructuralIndexEventListener.class, structuralIndexListener );
         wireRetirementCleanups( structuralIndex, persistenceSubsystem );
 

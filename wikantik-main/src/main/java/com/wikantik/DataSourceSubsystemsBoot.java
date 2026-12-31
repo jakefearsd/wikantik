@@ -176,7 +176,9 @@ final class DataSourceSubsystemsBoot {
             BootStep.abortRestOnFailure( "structural-spine", env -> {
                 made.structuralIndex = com.wikantik.pagegraph.subsystem.PageGraphWiringHelper.wireStructuralSpine(
                     env.props(), subsystems.persistence(), subsystems.core(),
-                    env.pageManager(), env.filterManager(), env.referenceManager(), engine );
+                    env.pageManager(), env.filterManager(), env.referenceManager(), engine,
+                    com.wikantik.attestation.AttestationWiring.bodyTracker(
+                        engine, env.props(), env.dataSource(), env.pageManager() ) );
             } ),
 
             // ForAgent + ContentIndexRebuild.

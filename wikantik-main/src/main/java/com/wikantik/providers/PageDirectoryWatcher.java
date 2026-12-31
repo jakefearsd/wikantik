@@ -26,6 +26,7 @@ import com.wikantik.api.core.Page;
 import com.wikantik.api.providers.PageProvider;
 import com.wikantik.api.spi.Wiki;
 import com.wikantik.cache.CachingManager;
+import com.wikantik.event.PageStoreChanges;
 import com.wikantik.event.WikiEventManager;
 import com.wikantik.event.WikiPageEvent;
 import com.wikantik.filters.FilterManager;
@@ -313,6 +314,7 @@ public class PageDirectoryWatcher extends WikiBackgroundThread {
         try {
             fileProvider.checkStaleWrite( pageName );
             invalidateCaches( pageName );
+            PageStoreChanges.announce( engine, RenderingSubsystemBridge.fromLegacyEngine( engine ).filterManager(), pageName );
 
             final ReferenceManager refMgr = PageGraphSubsystemBridge.fromLegacyEngine( engine ).referenceManager();
             if( refMgr != null ) {
@@ -349,6 +351,7 @@ public class PageDirectoryWatcher extends WikiBackgroundThread {
         LOG.info( "External deletion detected for page: {}", pageName );
         try {
             invalidateCaches( pageName );
+            PageStoreChanges.announce( engine, RenderingSubsystemBridge.fromLegacyEngine( engine ).filterManager(), pageName );
 
             final ReferenceManager refMgr = PageGraphSubsystemBridge.fromLegacyEngine( engine ).referenceManager();
             if( refMgr != null ) {

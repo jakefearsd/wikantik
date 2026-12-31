@@ -18,6 +18,7 @@
  */
 package com.wikantik.page.subsystem.lifecycle;
 
+import com.wikantik.event.PageStoreChanges;
 import com.wikantik.api.core.Context;
 import com.wikantik.api.core.Engine;
 import com.wikantik.api.core.Page;
@@ -212,6 +213,8 @@ public class DefaultPageLifecycle implements PageLifecycle {
         } finally {
             release( name, pl );
         }
+        // A direct write runs no filters and fires no save event (a rename's rewrite of a referrer, an ACL change).
+        PageStoreChanges.announce( engine, getFilterManager(), name );
     }
 
     @Override

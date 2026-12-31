@@ -66,6 +66,26 @@ public final class PageBodyStateRepository {
         }
     }
 
+    /** The rows of pages that are not deleted and are recorded under {@code slug}. */
+    public List< PageBodyState > findLiveBySlug( final String slug ) {
+        try {
+            return jdbc.query( "SELECT " + COLUMNS + " FROM page_body_state WHERE slug = ? AND NOT deleted",
+                    ps -> ps.setString( 1, slug ), PageBodyStateRepository::toState );
+        } catch ( final SQLException e ) {
+            throw failed( "read of the rows of " + slug, e );
+        }
+    }
+
+    /** Every row, deleted pages included. */
+    public List< PageBodyState > findAll() {
+        try {
+            return jdbc.query( "SELECT " + COLUMNS + " FROM page_body_state", SqlBinder.NONE,
+                    PageBodyStateRepository::toState );
+        } catch ( final SQLException e ) {
+            throw failed( "read of every row", e );
+        }
+    }
+
     /**
      * Stores what the page is now. A new {@code seq} and {@code changedAt} are taken when the row is new or the
      * body hash or the deleted flag differs; a change of slug or version alone is stored and keeps both, so a

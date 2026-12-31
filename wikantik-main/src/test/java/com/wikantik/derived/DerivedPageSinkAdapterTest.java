@@ -31,6 +31,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class DerivedPageSinkAdapterTest {
@@ -72,8 +74,18 @@ class DerivedPageSinkAdapterTest {
         final DerivedPageIngestionService ingestion = new DerivedPageIngestionService(
             STUB_EXTRACTOR, ( p, f, b ) -> { },
             p -> Optional.empty(), ( a, b, c, d ) -> { }, p -> { } );
-        new DerivedPageSinkAdapter( ingestion, deleted::add, "sync-bot" ).delete( "docs-a" );
+        assertTrue( new DerivedPageSinkAdapter( ingestion, deleted::add, "sync-bot" ).delete( "docs-a" ) );
         assertEquals( List.of( "docs-a" ), deleted );
+    }
+
+    @Test void deleteThatThrowsIsReportedAsNotDeleted() {
+        final DerivedPageIngestionService ingestion = new DerivedPageIngestionService(
+            STUB_EXTRACTOR, ( p, f, b ) -> { },
+            p -> Optional.empty(), ( a, b, c, d ) -> { }, p -> { } );
+        final DerivedPageSinkAdapter adapter = new DerivedPageSinkAdapter( ingestion,
+            p -> { throw new com.wikantik.api.exceptions.ProviderException( "the disk is read-only" ); }, "sync-bot" );
+
+        assertFalse( adapter.delete( "docs-a" ) );
     }
 
     // defaults pagePrefix "News" → ingestion received filename "News" + flatName(...)

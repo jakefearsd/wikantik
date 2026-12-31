@@ -25,11 +25,13 @@ import com.wikantik.api.exceptions.ProviderException;
 import com.wikantik.api.managers.PageManager;
 import com.wikantik.api.spi.Wiki;
 import com.wikantik.connectors.SyncOrchestrator;
+import com.wikantik.connectors.SyncReport;
+import com.wikantik.connectors.filesystem.FilesystemSourceConnector;
+import com.wikantik.connectors.state.JdbcSyncStateStore;
+import com.wikantik.derived.DerivedPage;
 import com.wikantik.derived.DerivedIngestionServiceFactory;
 import com.wikantik.derived.DerivedPageSinkAdapter;
 import com.wikantik.api.connectors.SourceConnector;
-import com.wikantik.api.connectors.SyncBatch;
-import com.wikantik.api.connectors.SyncCursor;
 import com.wikantik.api.connectors.SyncStateStore;
 import com.wikantik.api.managers.AttachmentManager;
 import com.wikantik.jdbc.testing.FaultInjectingDataSource;
@@ -44,9 +46,12 @@ import org.apache.logging.log4j.core.config.Property;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Mockito;
 
 import javax.sql.DataSource;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -222,22 +227,44 @@ class AttestedVersionProtectionTest {
     }
 
     @Test
-    void aConnectorsSyncSurvivesARefusedDelete() throws Exception {
-        startWithVersions( 1 );
-        approve( cid, PAGE, 1 );
+    void aConnectorKeepsARefusedDeleteForLaterAndRemovesThePageOnceReleased( @TempDir final Path source ) throws Exception {
+        engine = start( true );
+        pages = engine.getManager( PageManager.class );
+        PostgresTestDb.truncate( "connector_synced_item", "connector_sync_state" );
         final DerivedPageSinkAdapter sink = new DerivedPageSinkAdapter( DerivedIngestionServiceFactory.build(
                 engine, pages, engine.getManager( AttachmentManager.class ) ), pages::deletePage, "connector-sync" );
-        final SyncStateStore store = Mockito.mock( SyncStateStore.class );
-        Mockito.when( store.loadCursor( "c1" ) ).thenReturn( Optional.empty() );
-        Mockito.when( store.pageNameFor( "c1", "test:gone" ) ).thenReturn( Optional.of( PAGE ) );
-        final SourceConnector connector = Mockito.mock( SourceConnector.class );
-        Mockito.when( connector.connectorId() ).thenReturn( "c1" );
-        Mockito.when( connector.poll( Mockito.any() ) )
-                .thenReturn( new SyncBatch( List.of(), List.of( "test:gone" ), new SyncCursor( "1" ), true ) );
+        final SyncStateStore store = new JdbcSyncStateStore( PostgresTestDb.createDataSource() );
+        final SyncOrchestrator orchestrator = new SyncOrchestrator( store, sink );
+        final SourceConnector connector = new FilesystemSourceConnector( "c1", source );
+        // a second file stays: a source that reports nothing at all is treated as an outage
+        Files.writeString( source.resolve( "kept.md" ), "Kept." );
+        Files.writeString( source.resolve( "gone.md" ), "Going away." );
+        assertEquals( 2, orchestrator.sync( connector ).created() );
+        final String derived = store.pageNameFor( "c1", "file:gone.md" ).orElseThrow();
+        try {
+            // the id the save filter gives every page in a running wiki; this test engine does not wire it
+            engine.saveText( derived, pages.getPureText( derived, -1 ).replaceFirst( "---\n", "---\ncanonical_id: " + cid + "\n" ) );
+            final long approval = approve( cid, derived, pages.getPage( derived ).getVersion() );
+            Files.delete( source.resolve( "gone.md" ) );
 
-        assertDoesNotThrow( () -> new SyncOrchestrator( store, sink ).sync( connector ) );
+            final SyncReport refused = orchestrator.sync( connector );
 
-        assertTrue( pages.pageExists( PAGE ), "the connector removed an attested page" );
+            assertTrue( pages.pageExists( derived ), "the connector removed an attested page" );
+            assertEquals( 0, refused.deleted(), "a refused delete is not a delete" );
+            assertEquals( 1, refused.failed() );
+            assertEquals( Optional.of( derived ), store.pageNameFor( "c1", "file:gone.md" ) );
+
+            withdraw( approval, cid, derived );
+            final SyncReport released = orchestrator.sync( connector );
+
+            assertEquals( 1, released.deleted() );
+            assertEquals( 0, released.failed() );
+            assertFalse( pages.pageExists( derived ) );
+            assertEquals( Optional.empty(), store.pageNameFor( "c1", "file:gone.md" ) );
+        } finally {
+            truncate();
+            engine.deleteQuietly( derived, DerivedPage.pageNameFor( "kept.md" ) );
+        }
     }
 
     /** DPA-25 end to end: approve, try each way the page manager destroys text, withdraw, delete. */

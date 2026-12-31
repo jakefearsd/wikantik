@@ -67,11 +67,13 @@ public final class DerivedPageSinkAdapter implements DerivedPageSink {
     }
 
     @Override
-    public void delete( final String pageName ) {
+    public boolean delete( final String pageName ) {
         try {
             deleter.delete( pageName );
+            return true;
         } catch ( final Exception e ) {
             LOG.warn( "Connector sink: delete of page '{}' failed: {}", pageName, e.getMessage() );
+            return false;
         }
     }
 

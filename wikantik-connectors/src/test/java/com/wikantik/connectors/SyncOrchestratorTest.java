@@ -46,9 +46,14 @@ class SyncOrchestratorTest {
     static final class FakeSink implements DerivedPageSink {
         final List< String > ingested = new ArrayList<>();
         final List< String > deleted = new ArrayList<>();
+        final Set< String > refused = new HashSet<>();
         String lastConnectorId;
         public IngestOutcome ingest( String connectorId, SourceItem i ) { lastConnectorId = connectorId; ingested.add( i.sourceUri() ); return new IngestOutcome( i.sourceUri(), IngestOutcome.Status.CREATED ); }
-        public void delete( String pageName ) { deleted.add( pageName ); }
+        public boolean delete( String pageName ) {
+            if ( refused.contains( pageName ) ) return false;
+            deleted.add( pageName );
+            return true;
+        }
     }
     static SourceItem item( String uri, String hash ) { return new SourceItem( uri, new byte[0], "text/markdown", Map.of(), List.of(), hash ); }
     static SourceConnector single( SyncBatch batch ) {
@@ -230,10 +235,38 @@ class SyncOrchestratorTest {
         FakeStore store = new FakeStore();
         DerivedPageSink failing = new DerivedPageSink() {
             public IngestOutcome ingest( String connectorId, SourceItem i ) { return new IngestOutcome( i.sourceUri(), IngestOutcome.Status.FAILED ); }
-            public void delete( String p ) { }
+            public boolean delete( String p ) { return true; }
         };
         new SyncOrchestrator( store, failing ).sync(
             single( new SyncBatch( List.of( item( "file:a.md", "h1" ) ), List.of(), new SyncCursor( "c" ), true ) ) );
         assertTrue( store.syncedHash( "c1", "file:a.md" ).isEmpty() );       // not recorded → next run retries
+    }
+
+    @Test void refusedDerivedDeleteKeepsTheMappingCountsAsFailedAndIsRetried() {
+        FakeStore store = new FakeStore(); store.hash.put( "file:gone.md", "hg" ); store.page.put( "file:gone.md", "Gone" );
+        FakeSink sink = new FakeSink(); sink.refused.add( "Gone" );
+        SyncOrchestrator orchestrator = new SyncOrchestrator( store, sink );
+        SourceConnector source = single( new SyncBatch( List.of( item( "file:a.md", "h1" ) ), List.of(), new SyncCursor( "c" ), true ) );
+
+        SyncReport refused = orchestrator.sync( source );
+        assertEquals( 0, refused.deleted() );
+        assertEquals( 1, refused.failed() );
+        assertEquals( Optional.of( "Gone" ), store.pageNameFor( "c1", "file:gone.md" ) );
+
+        sink.refused.clear();
+        SyncReport released = orchestrator.sync( source );
+        assertEquals( 1, released.deleted() );
+        assertEquals( 0, released.failed() );
+        assertEquals( Optional.empty(), store.pageNameFor( "c1", "file:gone.md" ) );
+    }
+
+    @Test void refusedExplicitTombstoneKeepsTheMappingAndCountsAsFailedOnce() {
+        FakeStore store = new FakeStore(); store.hash.put( "u:a", "h" ); store.page.put( "u:a", "A" );
+        FakeSink sink = new FakeSink(); sink.refused.add( "A" );
+        SyncReport r = new SyncOrchestrator( store, sink ).sync(
+            single( new SyncBatch( List.of( item( "u:b", "hb" ) ), List.of( "u:a" ), new SyncCursor( "c" ), true ) ) );
+        assertEquals( 0, r.deleted() );
+        assertEquals( 1, r.failed() );
+        assertTrue( store.hash.containsKey( "u:a" ) );
     }
 }

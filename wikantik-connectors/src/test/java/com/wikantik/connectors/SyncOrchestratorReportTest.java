@@ -49,7 +49,7 @@ class SyncOrchestratorReportTest {
         @Override public IngestOutcome ingest( final String id, final SourceItem i ) {
             return new IngestOutcome( "Page-" + i.sourceUri(), script.getOrDefault( i.sourceUri(), IngestOutcome.Status.CREATED ) );
         }
-        @Override public void delete( final String pageName ) { deleted.add( pageName ); }
+        @Override public boolean delete( final String pageName ) { return deleted.add( pageName ); }
     }
 
     private static SourceConnector scripted( final List< SyncBatch > batches, final List< SyncCursor > polledWith ) {

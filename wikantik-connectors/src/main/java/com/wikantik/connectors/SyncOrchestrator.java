@@ -56,7 +56,8 @@ public final class SyncOrchestrator {
      */
     public SyncReport sync( final SourceConnector connector ) {
         final String id = connector.connectorId();
-        int created = 0, updated = 0, unchanged = 0, deleted = 0, failed = 0;
+        int created = 0, updated = 0, unchanged = 0, failed = 0;
+        final DeleteCounts deletes = new DeleteCounts();
         SyncCursor cursor = store.loadCursor( id ).orElse( null );
         // accumulated across ALL batches of this drain — a paginating full-corpus connector's early
         // batches are not "absent from the source" just because the final batch didn't repeat them
@@ -73,7 +74,7 @@ public final class SyncOrchestrator {
             unchanged += counts.unchanged();
             failed += counts.failed();
 
-            deleted += applyExplicitTombstones( id, batch, explicitTombstones );
+            applyExplicitTombstones( id, batch, explicitTombstones, deletes );
 
             final SyncCursor next = batch.nextCursor();
             // An incomplete batch that does not move the cursor is a poll that did not finish. With documents
@@ -98,9 +99,9 @@ public final class SyncOrchestrator {
             cursor = next;
         }
 
-        deleted += applyDerivedTombstones( id, connector, drainedComplete, seen, explicitTombstones );
+        applyDerivedTombstones( id, connector, drainedComplete, seen, explicitTombstones, deletes );
 
-        final SyncReport report = new SyncReport( created, updated, unchanged, deleted, failed );
+        final SyncReport report = new SyncReport( created, updated, unchanged, deletes.deleted, failed + deletes.failed );
         LOG.info( "Sync '{}' complete: {}", id, report );
         return report;
     }
@@ -131,13 +132,12 @@ public final class SyncOrchestrator {
 
     /** Applies the connector's explicit tombstones for this batch (incremental sources), recording
      *  each into {@code explicitTombstones} so a later full-corpus reconcile does not double-delete. */
-    private int applyExplicitTombstones( final String id, final SyncBatch batch, final Set< String > explicitTombstones ) {
-        int deleted = 0;
+    private void applyExplicitTombstones( final String id, final SyncBatch batch, final Set< String > explicitTombstones,
+                                          final DeleteCounts deletes ) {
         for ( final String uri : batch.tombstonedUris() ) {
             explicitTombstones.add( uri );
-            deleted += tombstone( id, uri );
+            tombstone( id, uri, deletes );
         }
-        return deleted;
     }
 
     /** Derived tombstones: only after a fully-drained (complete) sync of a full-corpus connector,
@@ -145,9 +145,9 @@ public final class SyncOrchestrator {
      *  reporting ZERO items while the store knows items is far more likely an upstream outage
      *  (site down, API failure, missing credential) than a true total wipe — refuse to mass-delete
      *  every derived page; the next healthy sync reconciles genuine deletions. */
-    private int applyDerivedTombstones( final String id, final SourceConnector connector, final boolean drainedComplete,
-                                        final Set< String > seen, final Set< String > explicitTombstones ) {
-        int deleted = 0;
+    private void applyDerivedTombstones( final String id, final SourceConnector connector, final boolean drainedComplete,
+                                         final Set< String > seen, final Set< String > explicitTombstones,
+                                         final DeleteCounts deletes ) {
         if ( drainedComplete && connector.reflectsFullCorpus() ) {
             final var known = store.knownUris( id );
             if ( seen.isEmpty() && !known.isEmpty() ) {
@@ -157,20 +157,31 @@ public final class SyncOrchestrator {
             } else {
                 for ( final String uri : known ) {
                     if ( !seen.contains( uri ) && !explicitTombstones.contains( uri ) ) {
-                        deleted += tombstone( id, uri );
+                        tombstone( id, uri, deletes );
                     }
                 }
             }
         }
-        return deleted;
     }
 
-    private int tombstone( final String id, final String uri ) {
+    /** Deletes the page derived from {@code uri}. The mapping is dropped only when the page is gone, so a
+     *  refused or failed delete is tried again by a later full-corpus reconcile. */
+    private void tombstone( final String id, final String uri, final DeleteCounts deletes ) {
         final var page = store.pageNameFor( id, uri );
-        if ( page.isEmpty() ) return 0;
-        sink.delete( page.get() );
-        store.removeSynced( id, uri );
-        return 1;
+        if ( page.isEmpty() ) return;
+        if ( sink.delete( page.get() ) ) {
+            store.removeSynced( id, uri );
+            deletes.deleted++;
+        } else {
+            deletes.failed++;
+            LOG.warn( "Sync '{}': delete FAILED for {} (page '{}')", id, uri, page.get() );
+        }
+    }
+
+    /** Running tally of one drain's page deletes; {@code failed} is added to the report's failure count. */
+    private static final class DeleteCounts {
+        private int deleted;
+        private int failed;
     }
 
     private record ItemCounts( int created, int updated, int unchanged, int failed ) {}

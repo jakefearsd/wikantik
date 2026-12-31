@@ -27,6 +27,11 @@ public interface DerivedPageSink {
      */
     IngestOutcome ingest( String connectorId, SourceItem item );
 
-    /** Deletes the derived page. A failure is logged, not thrown. */
-    void delete( String pageName );
+    /**
+     * Deletes the derived page. A failure, including a refusal, is logged and not thrown.
+     *
+     * @return {@code true} if the page was deleted; {@code false} if it was not, so the caller must keep
+     *         track of it and try again later
+     */
+    boolean delete( String pageName );
 }

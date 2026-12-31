@@ -87,6 +87,13 @@ final class RestAuditSupport {
     static void recordAdminAudit( final Engine engine, final String eventType, final String actorLogin,
                                   final String targetType, final String targetId, final String targetLabel,
                                   final AuditOutcome outcome ) {
+        recordAdminAudit( engine, eventType, actorLogin, targetType, targetId, targetLabel, outcome, null );
+    }
+
+    /** As above, with {@code detail}: metadata as a JSON object in a string. */
+    static void recordAdminAudit( final Engine engine, final String eventType, final String actorLogin,
+                                  final String targetType, final String targetId, final String targetLabel,
+                                  final AuditOutcome outcome, final String detail ) {
         try {
             final AuditService audit = engine instanceof WikiEngine wikiEngine
                     ? wikiEngine.getAuditService() : null;
@@ -101,6 +108,7 @@ final class RestAuditSupport {
                         .targetType( targetType )
                         .targetId( targetId );
                 if ( targetLabel != null ) entry.targetLabel( targetLabel );
+                if ( detail != null ) entry.detail( detail );
                 audit.record( entry.build() );
             }
         } catch ( final Exception auditEx ) {

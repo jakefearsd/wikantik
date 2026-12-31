@@ -35,6 +35,7 @@ const AdminRetrievalQualityPage = lazyRoute('AdminRetrievalQualityPage', () => i
 const AdminDriftPage = lazyRoute('AdminDriftPage', () => import('./components/admin/AdminDriftPage'));
 const InsightsPanel = lazyRoute('InsightsPanel', () => import('./components/admin/InsightsPanel'));
 const AdminPageOwnershipPage = lazyRoute('AdminPageOwnershipPage', () => import('./components/admin/AdminPageOwnershipPage'));
+const AdminAttestationsPage = lazyRoute('AdminAttestationsPage', () => import('./components/admin/AdminAttestationsPage'));
 const AdminAuditPage = lazyRoute('AdminAuditPage', () => import('./components/admin/AdminAuditPage'));
 const AdminConnectorsPage = lazyRoute('AdminConnectorsPage', () => import('./components/admin/AdminConnectorsPage'));
 const ConnectorDetailPage = lazyRoute('ConnectorDetailPage', () => import('./components/admin/ConnectorDetailPage'));
@@ -82,6 +83,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
               <Route path="insights" element={<InsightsPanel />} />
               <Route path="page-ownership" element={<AdminPageOwnershipPage />} />
               <Route path="audit" element={<AdminAuditPage />} />
+              <Route path="attestations" element={<AdminAttestationsPage />} />
               <Route path="connectors" element={<AdminConnectorsPage />} />
               <Route path="connectors/new" element={<AddConnectorWizard />} />
               <Route path="connectors/:id" element={<ConnectorDetailPage />} />

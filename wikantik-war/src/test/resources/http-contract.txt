@@ -107,6 +107,8 @@ GET /admin/apikeys/a%2Fb
 GET /admin/apikeys/a%5Cb
 GET /api/self/apikeys/a%2Fb
 GET /api/self/apikeys/a%5Cb
+GET /admin/attestations/a%2Fb
+GET /admin/attestations/a%5Cb
 GET /admin/audit/a%2Fb
 GET /admin/audit/a%5Cb
 GET /admin/collab/a%2Fb
@@ -319,6 +321,14 @@ FOO /api/self/apikeys
 get /api/self/apikeys
 FOO /api/self/apikeys/x
 get /api/self/apikeys/x
+FOO /admin/attestations
+get /admin/attestations
+FOO /admin/attestations/ContractPage
+get /admin/attestations/ContractPage
+FOO /admin/attestations
+get /admin/attestations
+FOO /admin/attestations/x
+get /admin/attestations/x
 FOO /admin/collab
 get /admin/collab
 FOO /admin/collab/ContractPage
@@ -448,6 +458,10 @@ PUT /api/self/apikeys HTTP/1.0
 PUT /api/self/apikeys/ContractPage HTTP/1.0
 PUT /api/self/apikeys HTTP/1.0
 PUT /api/self/apikeys/x HTTP/1.0
+PUT /admin/attestations HTTP/1.0
+PUT /admin/attestations/ContractPage HTTP/1.0
+PUT /admin/attestations HTTP/1.0
+PUT /admin/attestations/x HTTP/1.0
 PUT /admin/collab HTTP/1.0
 PUT /admin/collab/ContractPage HTTP/1.0
 PUT /admin/ha HTTP/1.0
@@ -2926,6 +2940,18 @@ OPTIONS /api/self/apikeys [Origin: https://other.example, Access-Control-Request
 OPTIONS /api/self/apikeys/x
 OPTIONS /api/self/apikeys/x [Origin: https://app.example, Access-Control-Request-Method: POST, Access-Control-Request-Headers: content-type]
 OPTIONS /api/self/apikeys/x [Origin: https://other.example, Access-Control-Request-Method: DELETE]
+OPTIONS /admin/attestations
+OPTIONS /admin/attestations [Origin: https://app.example, Access-Control-Request-Method: POST, Access-Control-Request-Headers: content-type]
+OPTIONS /admin/attestations [Origin: https://other.example, Access-Control-Request-Method: DELETE]
+OPTIONS /admin/attestations/ContractPage
+OPTIONS /admin/attestations/ContractPage [Origin: https://app.example, Access-Control-Request-Method: POST, Access-Control-Request-Headers: content-type]
+OPTIONS /admin/attestations/ContractPage [Origin: https://other.example, Access-Control-Request-Method: DELETE]
+OPTIONS /admin/attestations
+OPTIONS /admin/attestations [Origin: https://app.example, Access-Control-Request-Method: POST, Access-Control-Request-Headers: content-type]
+OPTIONS /admin/attestations [Origin: https://other.example, Access-Control-Request-Method: DELETE]
+OPTIONS /admin/attestations/x
+OPTIONS /admin/attestations/x [Origin: https://app.example, Access-Control-Request-Method: POST, Access-Control-Request-Headers: content-type]
+OPTIONS /admin/attestations/x [Origin: https://other.example, Access-Control-Request-Method: DELETE]
 OPTIONS /admin/collab
 OPTIONS /admin/collab [Origin: https://app.example, Access-Control-Request-Method: POST, Access-Control-Request-Headers: content-type]
 OPTIONS /admin/collab [Origin: https://other.example, Access-Control-Request-Method: DELETE]
@@ -3018,6 +3044,10 @@ TRACE /api/self/apikeys
 TRACE /api/self/apikeys/ContractPage
 TRACE /api/self/apikeys
 TRACE /api/self/apikeys/x
+TRACE /admin/attestations
+TRACE /admin/attestations/ContractPage
+TRACE /admin/attestations
+TRACE /admin/attestations/x
 TRACE /admin/ha
 TRACE /admin/ha/x
 TRACE /admin/ha
@@ -3820,6 +3850,10 @@ DELETE /admin/groups
 PUT /admin/groups HTTP/1.0
 == 404 [Cache-Control: private, Content-Type: application/json;charset=UTF-8, Content-Length: 82] 
 HEAD /admin/groups/ContractPage
+HEAD /admin/attestations
+HEAD /admin/attestations/ContractPage
+HEAD /admin/attestations
+HEAD /admin/attestations/x
 == 404 [Cache-Control: private, Content-Type: application/json;charset=UTF-8, Content-Length: 71] 
 HEAD /admin/groups/x
 == 503 [Cache-Control: private, Content-Type: application/json;charset=UTF-8, Content-Length: 136] {\n  "error": true,\n  "status": 503,\n  "message": "Database policy is not configured. Policy grants are managed via file-based policy."\n}
@@ -3948,6 +3982,10 @@ PATCH /api/self/apikeys
 PATCH /api/self/apikeys/ContractPage
 PATCH /api/self/apikeys
 PATCH /api/self/apikeys/x
+PATCH /admin/attestations
+PATCH /admin/attestations/ContractPage
+PATCH /admin/attestations
+PATCH /admin/attestations/x
 PATCH /admin/ha
 PATCH /admin/ha/x
 PATCH /admin/ha
@@ -3970,6 +4008,10 @@ PUT /api/self/apikeys
 PUT /api/self/apikeys/ContractPage
 PUT /api/self/apikeys
 PUT /api/self/apikeys/x
+PUT /admin/attestations
+PUT /admin/attestations/ContractPage
+PUT /admin/attestations
+PUT /admin/attestations/x
 PUT /admin/ha
 PUT /admin/ha/x
 PUT /admin/ha
@@ -4018,6 +4060,45 @@ POST /api/self/apikeys
 POST /api/self/apikeys [Content-Type: application/json] [broken
 POST /api/self/apikeys/x
 POST /api/self/apikeys/x [Content-Type: application/json] [broken
+== 404 [Cache-Control: private, Content-Type: application/json;charset=UTF-8, Content-Length: 82] {\n  "error": true,\n  "status": 404,\n  "message": "Attestations are switched off"\n}
+GET /admin/attestations
+GET /admin/attestations/
+GET /admin/attestations/ContractPage
+GET /admin/attestations/ContractPage/
+GET /admin/attestations/ContractPage/x
+GET /admin/attestations/a%20b+c
+GET /admin/attestations/Caf%C3%A9
+GET /admin/attestations/x;v=1
+GET /admin/attestations;v=1/x
+GET /admin/attestations//x
+GET /admin/attestations/./x
+GET /admin/attestations/y/../x
+GET /admin/attestations/%25x
+GET /admin/attestations/a%3Bb%3Fc
+GET /admin/attestations?q=x
+GET /admin/attestations/a%0Ab
+DELETE /admin/attestations
+GET /admin/attestations [Origin: https://app.example]
+DELETE /admin/attestations/ContractPage
+GET /admin/attestations/ContractPage [Origin: https://app.example]
+GET /admin/attestations
+GET /admin/attestations/
+GET /admin/attestations/x
+GET /admin/attestations;v=1
+GET /admin/attestations?q=x&limit=1
+DELETE /admin/attestations
+GET /admin/attestations [Origin: https://app.example]
+DELETE /admin/attestations/x
+GET /admin/attestations/x [Origin: https://app.example]
+== 404 [Content-Type: application/json;charset=UTF-8, Content-Length: 82] {\n  "error": true,\n  "status": 404,\n  "message": "Attestations are switched off"\n}
+POST /admin/attestations
+POST /admin/attestations [Content-Type: application/json] [broken
+POST /admin/attestations/ContractPage
+POST /admin/attestations/ContractPage [Content-Type: application/json] [broken
+POST /admin/attestations
+POST /admin/attestations [Content-Type: application/json] [broken
+POST /admin/attestations/x
+POST /admin/attestations/x [Content-Type: application/json] [broken
 == 503 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Content-Type: application/json;charset=UTF-8, Content-Length: 74] {\n  "error": true,\n  "status": 503,\n  "message": "audit log unavailable"\n}
 GET /admin/audit
 GET /admin/audit/

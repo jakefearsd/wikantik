@@ -57,4 +57,24 @@ class PageAttestationRepositoryRollbackTest {
         assertEquals( List.of(), new PageAttestationRepository( PostgresTestDb.createDataSource() ).listForPage( PAGE ) );
         assertEquals( before, states.find( PAGE ).orElseThrow() );
     }
+
+    /** A release writes several records: all of them or none. */
+    @Test
+    void aFailureInALaterRecordOfOneWriteLeavesNoRecordAtAll() {
+        final PageBodyStateRepository states = new PageBodyStateRepository( PostgresTestDb.createDataSource() );
+        states.write( PAGE, "Design", 9, "v1:b21c", false );
+        final PageBodyState before = states.find( PAGE ).orElseThrow();
+        final FaultInjectingDataSource faulty = new FaultInjectingDataSource( PostgresTestDb.createDataSource() );
+        // The first record takes statements 1 to 4 (insert, lock, upsert, read back); 5 is the second insert.
+        faulty.failOn( 5, new AssertionError( "boom" ) );
+
+        assertThrows( AssertionError.class, () -> new PageAttestationRepository( faulty ).recordAll( List.of(
+                PageAttestationRepositoryTest.approval( PAGE, "k1", "a".repeat( 64 ) ),
+                PageAttestationRepositoryTest.approval( PAGE, "k2", "b".repeat( 64 ) ) ) ) );
+
+        assertEquals( 1, faulty.rollbacks() );
+        assertEquals( 0, faulty.commits() );
+        assertEquals( List.of(), new PageAttestationRepository( PostgresTestDb.createDataSource() ).listForPage( PAGE ) );
+        assertEquals( before, states.find( PAGE ).orElseThrow() );
+    }
 }

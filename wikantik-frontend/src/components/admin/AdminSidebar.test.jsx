@@ -53,6 +53,7 @@ describe('AdminSidebar', () => {
     // Content group
     expect(screen.getByTestId('admin-nav-content')).toHaveAttribute('href', '/admin/content');
     expect(screen.getByTestId('admin-nav-page-ownership')).toHaveAttribute('href', '/admin/page-ownership');
+    expect(screen.getByTestId('admin-nav-attestations')).toHaveAttribute('href', '/admin/attestations');
 
     // Knowledge & Search group
     expect(screen.getByTestId('admin-nav-embeddings')).toHaveAttribute('href', '/admin/embeddings');

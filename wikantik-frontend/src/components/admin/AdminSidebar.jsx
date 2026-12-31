@@ -21,6 +21,7 @@ const GROUPS = [
       { to: '/admin/content', label: 'Content & Index' },
       { to: '/admin/page-ownership', label: 'Page Ownership' },
       { to: '/admin/connectors', label: 'Connectors' },
+      { to: '/admin/attestations', label: 'Attestations' },
     ],
   },
   {

@@ -29,6 +29,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.sql.Types;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -61,26 +62,55 @@ public final class PageAttestationRepository {
      * @throws IllegalStateException    when the database refuses or fails the write
      */
     public RecordOutcome record( final NewAttestation a ) {
-        if ( a.kind() == AttestationKind.UNKNOWN ) {
-            throw new IllegalArgumentException( "an unknown kind cannot be recorded" );
-        }
+        requireKnownKind( a );
         try {
-            return jdbc.inTransaction( conn -> {
-                if ( a.withdraws() != null ) {
-                    requireTargetOnSamePage( conn, a );
-                }
-                final Optional< Long > id = insert( conn, a );
-                if ( id.isEmpty() ) {
-                    return existing( conn, a );
-                }
-                PageBodyStateRepository.markChanged( jdbc, conn, a.canonicalId(), a.slug(), a.version(),
-                        a.bodyHash() );
-                return new RecordOutcome.Recorded( one( conn, "WHERE id = ?", ps -> ps.setLong( 1, id.get() ) )
-                        .orElseThrow( () -> new SQLException( "inserted attestation " + id.get() + " is gone" ) ) );
-            } );
+            return jdbc.inTransaction( conn -> recordIn( conn, a ) );
         } catch ( final SQLException e ) {
             throw failed( "record for " + a.canonicalId(), e );
         }
+    }
+
+    /**
+     * As {@link #record}, for several records in one transaction: all are written or none. One that writes nothing
+     * (a repeated key, a record already withdrawn) is left out of the answer.
+     *
+     * @return the records written, in the order given
+     */
+    public List< PageAttestation > recordAll( final List< NewAttestation > all ) {
+        all.forEach( PageAttestationRepository::requireKnownKind );
+        try {
+            return jdbc.inTransaction( conn -> {
+                final List< PageAttestation > written = new ArrayList<>( all.size() );
+                for ( final NewAttestation a : all ) {
+                    if ( recordIn( conn, a ) instanceof RecordOutcome.Recorded recorded ) {
+                        written.add( recorded.attestation() );
+                    }
+                }
+                return written;
+            } );
+        } catch ( final SQLException e ) {
+            throw failed( "record of " + all.size() + " attestations", e );
+        }
+    }
+
+    private static void requireKnownKind( final NewAttestation a ) {
+        if ( a.kind() == AttestationKind.UNKNOWN ) {
+            throw new IllegalArgumentException( "an unknown kind cannot be recorded" );
+        }
+    }
+
+    /** One record and its page's new place in the change list, within the caller's transaction. */
+    private RecordOutcome recordIn( final Connection conn, final NewAttestation a ) throws SQLException {
+        if ( a.withdraws() != null ) {
+            requireTargetOnSamePage( conn, a );
+        }
+        final Optional< Long > id = insert( conn, a );
+        if ( id.isEmpty() ) {
+            return existing( conn, a );
+        }
+        PageBodyStateRepository.markChanged( jdbc, conn, a.canonicalId(), a.slug(), a.version(), a.bodyHash() );
+        return new RecordOutcome.Recorded( one( conn, "WHERE id = ?", ps -> ps.setLong( 1, id.get() ) )
+                .orElseThrow( () -> new SQLException( "inserted attestation " + id.get() + " is gone" ) ) );
     }
 
     /** The record with this id: among others, the one a {@code withdrawn} record points at. */
@@ -150,17 +180,40 @@ public final class PageAttestationRepository {
     /** Records of every page, those that are gone included, newest first, one window at a time (DPA-40). */
     public List< PageAttestation > listAll( final AttestationFilter filter, final int limit, final long offset ) {
         final String kind = filter.kind() == null ? null : filter.kind().wire();
-        return list( "list of all", "WHERE (?::text IS NULL OR canonical_id = ?) AND (?::text IS NULL OR kind = ?) "
+        return list( "list of all", "WHERE (?::text IS NULL OR canonical_id = ? OR slug = ? OR canonical_id IN ("
+                + "SELECT canonical_id FROM page_body_state WHERE slug = ?)) AND (?::text IS NULL OR kind = ?) "
                 + "AND (?::text IS NULL OR source_product = ?) ORDER BY id DESC LIMIT ? OFFSET ?", ps -> {
-            ps.setString( 1, filter.canonicalId() );
-            ps.setString( 2, filter.canonicalId() );
-            ps.setString( 3, kind );
-            ps.setString( 4, kind );
-            ps.setString( 5, filter.sourceProduct() );
-            ps.setString( 6, filter.sourceProduct() );
-            ps.setInt( 7, limit );
-            ps.setLong( 8, offset );
+            for ( int i = 1; i <= 4; i++ ) {
+                ps.setString( i, filter.page() );
+            }
+            ps.setString( 5, kind );
+            ps.setString( 6, kind );
+            ps.setString( 7, filter.sourceProduct() );
+            ps.setString( 8, filter.sourceProduct() );
+            ps.setInt( 9, limit );
+            ps.setLong( 10, offset );
         } );
+    }
+
+    /**
+     * Every name the page with this id has, or had: where its body row and the structural index place it now, and
+     * the name on each of its records. Current places come first. A page that still stands under one of them is
+     * the page, whatever a "deleted" flag says.
+     */
+    public List< String > namesOf( final String canonicalId ) {
+        try {
+            return jdbc.query( "SELECT name FROM ("
+                    + "SELECT slug AS name, 0 AS rank FROM page_body_state WHERE canonical_id = ? UNION ALL "
+                    + "SELECT current_slug, 1 FROM page_canonical_ids WHERE canonical_id = ? UNION ALL "
+                    + "SELECT slug, 2 FROM page_attestations WHERE canonical_id = ?) names "
+                    + "GROUP BY name ORDER BY MIN(rank), name", ps -> {
+                ps.setString( 1, canonicalId );
+                ps.setString( 2, canonicalId );
+                ps.setString( 3, canonicalId );
+            }, rs -> rs.getString( 1 ) );
+        } catch ( final SQLException e ) {
+            throw failed( "names of " + canonicalId, e );
+        }
     }
 
     /**

@@ -46,7 +46,7 @@ final class AttestationRequests {
 
     private static final int MAX_NAME = 100;
     private static final int MAX_REF = 200;
-    private static final int MAX_NOTE = 500;
+    static final int MAX_NOTE = 500;
     private static final int MAX_KEY = 100;
     private static final int MAX_PRODUCT = 100;
     private static final int MAX_ITEM = 100;
@@ -146,7 +146,7 @@ final class AttestationRequests {
         throw Refused.invalid( key );
     }
 
-    private static String required( final JsonObject object, final String key, final String field, final int max )
+    static String required( final JsonObject object, final String key, final String field, final int max )
             throws Refused {
         final String value = optional( object, key, field, max );
         if ( value == null || value.isBlank() ) {

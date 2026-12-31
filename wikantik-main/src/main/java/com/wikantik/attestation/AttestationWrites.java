@@ -28,8 +28,13 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * Records attestations (DPA-14). The caller sends the hash of the text a person was shown; the record is written only
@@ -40,6 +45,9 @@ public final class AttestationWrites {
 
     /** How often a write follows a page that is renamed while its lock is taken. */
     private static final int ATTEMPTS = 3;
+
+    /** The product a release states (DPA-41). */
+    public static final String RELEASE_PRODUCT = "wikantik";
 
     private final AttestationStore store;
     private final PageManager pages;
@@ -162,6 +170,72 @@ public final class AttestationWrites {
         return new PinReads( store, pages ).describe( canonicalId ).map( page -> page.approval().state() )
                 .orElseGet( () -> PageApproval.from( store.attestations().listForPage( canonicalId ),
                         store.bodies().find( canonicalId ).map( PageBodyState::bodyHash ).orElse( null ) ).state() );
+    }
+
+    /**
+     * Takes back every {@code approved} and {@code built} record of a page that is not withdrawn yet (DPA-41), in one
+     * transaction under the page's lock. Nothing is removed. A page that is gone is released too.
+     *
+     * @param byName   the name of the administrator, as the records state it
+     * @param keyOwner the administrator's login
+     * @return the {@code withdrawn} records written; empty when there was nothing to take back
+     * @throws IllegalStateException when the records cannot be read or written
+     */
+    public List< PageAttestation > release( final String canonicalId, final String byName, final String keyOwner,
+                                            final String note ) {
+        return underRecordedName( canonicalId, slug -> withdrawAll( slug, canonicalId, byName, keyOwner, note ) )
+                .orElseGet( List::of );
+    }
+
+    /**
+     * Runs {@code body} under the lock of the name the page is recorded under, deleted pages included; empty when
+     * there is nothing recorded for the id.
+     */
+    < T > Optional< T > underRecordedName( final String canonicalId, final Function< String, T > body ) {
+        for ( int attempt = 0; attempt < ATTEMPTS; attempt++ ) {
+            final Optional< String > slug = recordedName( canonicalId );
+            if ( slug.isEmpty() ) {
+                return Optional.empty();
+            }
+            try {
+                final Optional< T > done = PageLifecycle.underPageLock( lifecycle, slug.get(),
+                        () -> recordedName( canonicalId ).equals( slug )
+                                ? Optional.of( body.apply( slug.get() ) ) : Optional.< T >empty() );
+                if ( done.isPresent() ) {
+                    return done;
+                }
+            } catch ( final WikiException e ) {
+                throw new IllegalStateException( "the attestations of page " + slug.get() + " failed", e );
+            }
+        }
+        throw new IllegalStateException( "page " + canonicalId + " kept being renamed" );
+    }
+
+    /** The name in the page's row, or else in its newest record. */
+    private Optional< String > recordedName( final String canonicalId ) {
+        return store.bodies().find( canonicalId ).map( PageBodyState::slug )
+                .or( () -> store.attestations().listForPage( canonicalId, 1 ).stream().findFirst()
+                        .map( newest -> newest.content().slug() ) );
+    }
+
+    private List< PageAttestation > withdrawAll( final String slug, final String canonicalId, final String byName,
+                                                 final String keyOwner, final String note ) {
+        final List< PageAttestation > records = store.attestations().listForPage( canonicalId );
+        final Set< Long > withdrawn = records.stream().map( r -> r.content().withdraws() ).filter( Objects::nonNull )
+                .collect( Collectors.toSet() );
+        final Instant now = Instant.now();
+        final List< NewAttestation > withdrawals = records.stream()
+                .filter( r -> r.content().kind() == AttestationKind.APPROVED
+                        || r.content().kind() == AttestationKind.BUILT )
+                .filter( r -> !withdrawn.contains( r.id() ) )
+                .map( target -> {
+                    final Request request = new Request( AttestationKind.WITHDRAWN, canonicalId, null, target.id(),
+                            byName, null, note, now, RELEASE_PRODUCT, null, null, "release-" + UUID.randomUUID() );
+                    return new NewAttestation( request.kind(), target.content().canonicalId(), slug, null, null,
+                            target.id(), byName, null, note, now, RELEASE_PRODUCT, null, null, keyOwner,
+                            request.idempotencyKey(), request.contentHash() );
+                } ).toList();
+        return store.attestations().recordAll( withdrawals );
     }
 
     private Optional< String > slugOf( final String canonicalId ) {

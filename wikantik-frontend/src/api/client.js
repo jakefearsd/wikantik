@@ -552,6 +552,25 @@ export const api = {
         method: 'DELETE',
       }),
 
+    // Attestations of page text (design approvals); 404 while the feature is off
+    listAttestations: (query = {}, signal) => {
+      const params = new URLSearchParams();
+      Object.entries(query).forEach(([key, value]) => {
+        if (value !== '' && value != null) params.set(key, String(value));
+      });
+      const qs = params.toString();
+      return request(`/admin/attestations${qs ? '?' + qs : ''}`, { signal });
+    },
+
+    releaseAttestations: (canonicalId, note) =>
+      request('/admin/attestations/release', { method: 'POST', body: JSON.stringify({ canonicalId, note }) }),
+
+    deleteAttestations: (canonicalId, note) => {
+      const params = new URLSearchParams({ canonicalId });
+      if (note) params.set('note', note);
+      return request(`/admin/attestations?${params}`, { method: 'DELETE' });
+    },
+
     // API Key Management (MCP + OpenAPI tool server)
     listApiKeys: () => request('/admin/apikeys'),
 

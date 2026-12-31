@@ -168,6 +168,27 @@ class PageAttestationRepositoryTest {
     }
 
     @Test
+    void thePageFilterTakesAnIdTheCurrentNameOrTheRecordedName() {
+        final PageAttestation one = recorded( approval( PAGE, "k1", "a".repeat( 64 ) ) );
+        states.write( PAGE, "Renamed", 12, "v1:other", false );
+
+        assertEquals( List.of( one ), repo.listAll( new AttestationFilter( "Renamed", null, null ), 10, 0 ) );
+        assertEquals( List.of( one ), repo.listAll( new AttestationFilter( "Design", null, null ), 10, 0 ) );
+        assertEquals( List.of( one ), repo.listAll( new AttestationFilter( PAGE, null, null ), 10, 0 ) );
+        assertEquals( List.of(), repo.listAll( new AttestationFilter( "Other", null, null ), 10, 0 ) );
+    }
+
+    @Test
+    void severalRecordsAreWrittenTogetherAndRepeatsAreLeftOut() {
+        final List< PageAttestation > written = repo.recordAll( List.of( approval( PAGE, "k1", "a".repeat( 64 ) ),
+                approval( PAGE, "k2", "b".repeat( 64 ) ) ) );
+
+        assertEquals( 2, written.size() );
+        assertEquals( List.of(), repo.recordAll( List.of( approval( PAGE, "k1", "a".repeat( 64 ) ) ) ) );
+        assertEquals( 2, repo.listForPage( PAGE ).size() );
+    }
+
+    @Test
     void deleteAllRemovesOnlyThatPagesRecordsWithdrawalsIncluded() {
         final PageAttestation one = recorded( approval( PAGE, "k1", "a".repeat( 64 ) ) );
         final PageAttestation two = recorded( approval( OTHER, "k2", "a".repeat( 64 ) ) );

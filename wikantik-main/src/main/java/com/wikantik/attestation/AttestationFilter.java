@@ -18,8 +18,12 @@
  */
 package com.wikantik.attestation;
 
-/** Narrows the administrators' list; a null component does not narrow (DPA-40). */
-public record AttestationFilter( String canonicalId, AttestationKind kind, String sourceProduct ) {
+/**
+ * Narrows the administrators' list; a null component does not narrow (DPA-40).
+ *
+ * @param page a canonical id, a page's current name, or the name a record was written under
+ */
+public record AttestationFilter( String page, AttestationKind kind, String sourceProduct ) {
 
     /** Every record. */
     public static final AttestationFilter ALL = new AttestationFilter( null, null, null );

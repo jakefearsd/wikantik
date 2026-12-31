@@ -25,6 +25,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -46,6 +47,43 @@ public record ApprovedText( Reason reason, String text, int version ) {
         UNAVAILABLE
     }
 
+    /** How the text an attestation names stands against the page's history (DPA-40). */
+    public enum TextStatus {
+        /** The version is there and its body has the record's hash. */
+        PRESENT,
+        /** The history does not hold the version. */
+        MISSING,
+        /** The version is there with another body. */
+        DIFFERS;
+
+        /** The lower-case name used in JSON and in the filter. */
+        public String wire() {
+            return name().toLowerCase( Locale.ROOT );
+        }
+    }
+
+    /**
+     * What became of the text {@code record} names, on the page now named {@code slug}. Call it for a record that
+     * names a text ({@code approved}, {@code built}) on a page that exists.
+     *
+     * @throws ProviderException when the page is there and cannot be read
+     */
+    public static TextStatus status( final PageManager pages, final String slug, final PageAttestation record )
+            throws ProviderException {
+        final Integer version = record.content().version();
+        if ( version == null || !pages.pageExists( slug, version ) ) {
+            return TextStatus.MISSING;
+        }
+        return textAt( pages, slug, record ) != null ? TextStatus.PRESENT : TextStatus.DIFFERS;
+    }
+
+    /** The stored text at the record's version when its body has the record's hash, else null. */
+    private static String textAt( final PageManager pages, final String slug, final PageAttestation record )
+            throws ProviderException {
+        final String text = pages.getPageText( slug, record.content().version() );
+        return text != null && BodyHashes.bodyHash( text ).equals( record.content().bodyHash() ) ? text : null;
+    }
+
     /**
      * The approved text of the page now named {@code slug}.
      *
@@ -61,9 +99,8 @@ public record ApprovedText( Reason reason, String text, int version ) {
         if ( version == null || !pages.pageExists( slug, version ) ) {
             return none( Reason.UNAVAILABLE );
         }
-        final String text = pages.getPageText( slug, version );
-        return text != null && BodyHashes.bodyHash( text ).equals( approved.content().bodyHash() )
-                ? new ApprovedText( null, text, version ) : none( Reason.UNAVAILABLE );
+        final String text = textAt( pages, slug, approved );
+        return text != null ? new ApprovedText( null, text, version ) : none( Reason.UNAVAILABLE );
     }
 
     /**

@@ -1009,6 +1009,16 @@
       ]
     },
     {
+      "name": "AdminAttestationsResource",
+      "class": "com.wikantik.rest.AdminAttestationsResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/admin/attestations/*",
+        "/admin/attestations"
+      ]
+    },
+    {
       "name": "AdminAuditResource",
       "class": "com.wikantik.rest.AdminAuditResource",
       "async": false,

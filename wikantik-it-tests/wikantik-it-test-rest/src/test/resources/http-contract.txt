@@ -1373,6 +1373,16 @@ PUT /admin/apikeys/ContractPage
 PATCH /admin/apikeys/ContractPage
 DELETE /admin/apikeys/ContractPage
 FOO /admin/apikeys/ContractPage
+GET /admin/attestations
+PUT /admin/attestations
+PATCH /admin/attestations
+DELETE /admin/attestations
+FOO /admin/attestations
+GET /admin/attestations/ContractPage
+PUT /admin/attestations/ContractPage
+PATCH /admin/attestations/ContractPage
+DELETE /admin/attestations/ContractPage
+FOO /admin/attestations/ContractPage
 GET /admin/audit
 PUT /admin/audit
 PATCH /admin/audit
@@ -1478,6 +1488,8 @@ HEAD /admin/embeddings
 HEAD /admin/embeddings/ContractPage
 HEAD /admin/apikeys
 HEAD /admin/apikeys/ContractPage
+HEAD /admin/attestations
+HEAD /admin/attestations/ContractPage
 HEAD /admin/audit
 HEAD /admin/audit/ContractPage
 HEAD /admin/collab
@@ -1543,6 +1555,8 @@ POST /admin/embeddings
 POST /admin/embeddings/ContractPage
 POST /admin/apikeys
 POST /admin/apikeys/ContractPage
+POST /admin/attestations
+POST /admin/attestations/ContractPage
 POST /admin/audit
 POST /admin/audit/ContractPage
 POST /admin/collab
@@ -1720,6 +1734,7 @@ HEAD /admin/groups/ContractPage (administrator)
 HEAD /admin/policy/ContractPage (administrator)
 HEAD /admin/embeddings/ContractPage (administrator)
 HEAD /admin/apikeys/ContractPage (administrator)
+HEAD /admin/attestations/ContractPage (administrator)
 HEAD /admin/agent-reports/ContractPage (administrator)
 HEAD /admin/featured/ContractPage (administrator)
 == 405 {allow=[OPTIONS, GET, HEAD, POST], cache-control=[private], content-security-policy=[<policy>], content-type=[application/json;charset=UTF-8], cross-origin-resource-policy=[same-origin], referrer-policy=[no-referrer-when-downgrade], strict-transport-security=[max-age=63072000; includeSubDomains; preload], x-build-version=[<build>], x-content-type-options=[nosniff], x-frame-options=[DENY], x-permitted-cross-domain-policies=[none]} {"error":true,"status":405,"message":"HTTP method PATCH is not supported by this URL"}
@@ -1766,6 +1781,8 @@ FOO /admin/embeddings (administrator)
 FOO /admin/embeddings/ContractPage (administrator)
 FOO /admin/apikeys (administrator)
 FOO /admin/apikeys/ContractPage (administrator)
+FOO /admin/attestations (administrator)
+FOO /admin/attestations/ContractPage (administrator)
 FOO /admin/collab (administrator)
 FOO /admin/collab/ContractPage (administrator)
 FOO /admin/ha (administrator)
@@ -2136,6 +2153,8 @@ TRACE /admin/apikeys
 TRACE /admin/apikeys/ContractPage
 TRACE /api/self/apikeys
 TRACE /api/self/apikeys/ContractPage
+TRACE /admin/attestations
+TRACE /admin/attestations/ContractPage
 TRACE /admin/ha
 TRACE /admin/ha/ContractPage
 == 404 {access-control-allow-headers=[Content-Type, Authorization], access-control-allow-methods=[GET, POST, PUT, PATCH, DELETE, OPTIONS], content-security-policy=[<policy>], content-type=[application/json;charset=UTF-8], cross-origin-resource-policy=[same-origin], referrer-policy=[no-referrer-when-downgrade], strict-transport-security=[max-age=63072000; includeSubDomains; preload], x-build-version=[<build>], x-content-type-options=[nosniff], x-frame-options=[DENY], x-permitted-cross-domain-policies=[none], x-robots-tag=[noindex]} { "error": true, "status": 404, "message": "Unknown comment route" }
@@ -2203,6 +2222,10 @@ OPTIONS /admin/apikeys
 OPTIONS /admin/apikeys (administrator)
 OPTIONS /admin/apikeys/ContractPage
 OPTIONS /admin/apikeys/ContractPage (administrator)
+OPTIONS /admin/attestations
+OPTIONS /admin/attestations (administrator)
+OPTIONS /admin/attestations/ContractPage
+OPTIONS /admin/attestations/ContractPage (administrator)
 OPTIONS /admin/collab
 OPTIONS /admin/collab (administrator)
 OPTIONS /admin/collab/ContractPage
@@ -2404,6 +2427,7 @@ GET /admin/groups/ContractPage (administrator)
 == 404 {cache-control=[private], content-security-policy=[<policy>], content-type=[application/json;charset=UTF-8], cross-origin-resource-policy=[same-origin], referrer-policy=[no-referrer-when-downgrade], strict-transport-security=[max-age=63072000; includeSubDomains; preload], x-build-version=[<build>], x-content-type-options=[nosniff], x-frame-options=[DENY], x-permitted-cross-domain-policies=[none]} { "error": true, "status": 404, "message": "No such resource" }
 GET /admin/policy/ContractPage (administrator)
 GET /admin/apikeys/ContractPage (administrator)
+GET /admin/attestations/ContractPage (administrator)
 == 400 {cache-control=[private], content-security-policy=[<policy>], content-type=[application/json;charset=UTF-8], cross-origin-resource-policy=[same-origin], referrer-policy=[no-referrer-when-downgrade], strict-transport-security=[max-age=63072000; includeSubDomains; preload], x-build-version=[<build>], x-content-type-options=[nosniff], x-frame-options=[DENY], x-permitted-cross-domain-policies=[none]} { "error": true, "status": 400, "message": "Path required" }
 GET /admin/embeddings (administrator)
 == 404 {cache-control=[private], content-security-policy=[<policy>], content-type=[application/json;charset=UTF-8], cross-origin-resource-policy=[same-origin], referrer-policy=[no-referrer-when-downgrade], strict-transport-security=[max-age=63072000; includeSubDomains; preload], x-build-version=[<build>], x-content-type-options=[nosniff], x-frame-options=[DENY], x-permitted-cross-domain-policies=[none]} { "error": true, "status": 404, "message": "Unknown resource: ContractPage" }
@@ -2411,6 +2435,8 @@ GET /admin/embeddings/ContractPage (administrator)
 == 405 {allow=[GET, HEAD, POST, DELETE, OPTIONS], cache-control=[private], content-security-policy=[<policy>], content-type=[application/json;charset=UTF-8], cross-origin-resource-policy=[same-origin], referrer-policy=[no-referrer-when-downgrade], strict-transport-security=[max-age=63072000; includeSubDomains; preload], x-build-version=[<build>], x-content-type-options=[nosniff], x-frame-options=[DENY], x-permitted-cross-domain-policies=[none]} {"error":true,"status":405,"message":"HTTP method PATCH is not supported by this URL"}
 PATCH /admin/apikeys (administrator)
 PATCH /admin/apikeys/ContractPage (administrator)
+PATCH /admin/attestations (administrator)
+PATCH /admin/attestations/ContractPage (administrator)
 PATCH /admin/ha (administrator)
 PATCH /admin/ha/ContractPage (administrator)
 == 401 {cache-control=[private], content-security-policy=[<policy>], content-type=[application/json;charset=UTF-8], cross-origin-resource-policy=[same-origin], referrer-policy=[no-referrer-when-downgrade], strict-transport-security=[max-age=63072000; includeSubDomains; preload], x-build-version=[<build>], x-content-type-options=[nosniff], x-frame-options=[DENY], x-permitted-cross-domain-policies=[none], x-robots-tag=[noindex]} { "error": true, "status": 401, "message": "Authentication required" }
@@ -2445,6 +2471,9 @@ GET /api/health/ready
 HEAD /api/health/ready
 GET /api/health/ready (administrator)
 HEAD /api/health/ready (administrator)
+== 200 {cache-control=[private, no-store], content-security-policy=[<policy>], content-type=[application/json;charset=UTF-8], cross-origin-resource-policy=[same-origin], referrer-policy=[no-referrer-when-downgrade], strict-transport-security=[max-age=63072000; includeSubDomains; preload], x-build-version=[<build>], x-content-type-options=[nosniff], x-frame-options=[DENY], x-permitted-cross-domain-policies=[none]} 
+GET /admin/attestations (administrator)
+HEAD /admin/attestations (administrator)
 == 405 {allow=[HEAD, DELETE, GET, OPTIONS], content-type=[application/json;charset=UTF-8]} {"error":true,"status":405,"message":"TRACE method is not allowed"}
 TRACE /admin/collab
 TRACE /admin/collab/ContractPage

@@ -29,6 +29,7 @@ import com.wikantik.observability.MetricsServlet;
 import com.wikantik.rest.AdminAgentGradeAuditServlet;
 import com.wikantik.rest.AdminAgentReportsResource;
 import com.wikantik.rest.AdminApiKeysResource;
+import com.wikantik.rest.AdminAttestationsResource;
 import com.wikantik.rest.AdminAuditResource;
 import com.wikantik.rest.AdminClusterResource;
 import com.wikantik.rest.AdminCollabResource;
@@ -208,6 +209,7 @@ final class WikiControllers implements BeanRegistrar {
         add( registry, AdminEmbeddingsResource.class, AdminEmbeddingsResource::new );
         add( registry, AdminApiKeysResource.class, AdminApiKeysResource::new );
         add( registry, AdminAuditResource.class, AdminAuditResource::new );
+        add( registry, AdminAttestationsResource.class, AdminAttestationsResource::new );
         add( registry, AdminCollabResource.class, AdminCollabResource::new );
         // On HaRoleFilter's pass list.
         add( registry, AdminHaResource.class, AdminHaResource::new );

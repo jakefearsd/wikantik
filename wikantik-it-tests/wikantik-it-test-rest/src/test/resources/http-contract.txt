@@ -32,6 +32,7 @@ TRACE /admin/retrieval-quality
 TRACE /admin/retrieval-quality/ContractPage
 TRACE /api/pins
 TRACE /api/pins/ContractPage
+TRACE /api/attestations
 TRACE /api/import/obsidian
 TRACE /api/import/obsidian/ContractPage
 TRACE /api/collab
@@ -281,6 +282,7 @@ TRACE /admin/embedding-activity/ContractPage
 TRACE /admin/overview/ContractPage
 TRACE /api/bundle/ContractPage
 TRACE /api/briefing/ContractPage
+TRACE /api/attestations/ContractPage
 TRACE /api/page-graph/snapshot/ContractPage
 TRACE /api/attachments
 TRACE /api/attachments/ContractPage
@@ -362,6 +364,8 @@ FOO /api/bundle/ContractPage
 FOO /api/bundle/ContractPage (administrator)
 FOO /api/briefing/ContractPage
 FOO /api/briefing/ContractPage (administrator)
+FOO /api/attestations/ContractPage
+FOO /api/attestations/ContractPage (administrator)
 FOO /api/page-graph/snapshot/ContractPage
 FOO /api/page-graph/snapshot/ContractPage (administrator)
 FOO /api/ingest/ContractPage
@@ -416,6 +420,8 @@ HEAD /api/bundle/ContractPage
 HEAD /api/bundle/ContractPage (administrator)
 HEAD /api/briefing/ContractPage
 HEAD /api/briefing/ContractPage (administrator)
+HEAD /api/attestations/ContractPage
+HEAD /api/attestations/ContractPage (administrator)
 HEAD /api/page-graph/snapshot/ContractPage
 HEAD /api/page-graph/snapshot/ContractPage (administrator)
 HEAD /api/ingest/ContractPage
@@ -455,6 +461,8 @@ PUT /api/bundle/ContractPage
 DELETE /api/bundle/ContractPage
 PUT /api/briefing/ContractPage
 DELETE /api/briefing/ContractPage
+PUT /api/attestations/ContractPage
+DELETE /api/attestations/ContractPage
 PUT /api/page-graph/snapshot/ContractPage
 DELETE /api/page-graph/snapshot/ContractPage
 PUT /api/ingest/ContractPage
@@ -492,6 +500,8 @@ PATCH /api/bundle/ContractPage
 PATCH /api/bundle/ContractPage (administrator)
 PATCH /api/briefing/ContractPage
 PATCH /api/briefing/ContractPage (administrator)
+PATCH /api/attestations/ContractPage
+PATCH /api/attestations/ContractPage (administrator)
 PATCH /api/page-graph/snapshot/ContractPage
 PATCH /api/page-graph/snapshot/ContractPage (administrator)
 PATCH /api/ingest/ContractPage
@@ -529,6 +539,8 @@ OPTIONS /api/bundle/ContractPage
 OPTIONS /api/bundle/ContractPage (administrator)
 OPTIONS /api/briefing/ContractPage
 OPTIONS /api/briefing/ContractPage (administrator)
+OPTIONS /api/attestations/ContractPage
+OPTIONS /api/attestations/ContractPage (administrator)
 OPTIONS /api/page-graph/snapshot/ContractPage
 OPTIONS /api/page-graph/snapshot/ContractPage (administrator)
 OPTIONS /api/ingest/ContractPage
@@ -1958,14 +1970,32 @@ GET /api/pins/ContractPage (administrator)
 PATCH /api/pins/ContractPage (administrator)
 OPTIONS /api/pins/ContractPage (administrator)
 FOO /api/pins/ContractPage (administrator)
+GET /api/attestations
+PUT /api/attestations
+PATCH /api/attestations
+DELETE /api/attestations
+OPTIONS /api/attestations
+FOO /api/attestations
+GET /api/attestations (administrator)
+PATCH /api/attestations (administrator)
+OPTIONS /api/attestations (administrator)
+FOO /api/attestations (administrator)
 == 401 {cache-control=[private], content-type=[application/json;charset=UTF-8]} 
 HEAD /api/pins
 HEAD /api/pins (administrator)
 HEAD /api/pins/ContractPage
 HEAD /api/pins/ContractPage (administrator)
+HEAD /api/attestations
+HEAD /api/attestations (administrator)
 == 401 {content-type=[application/json;charset=UTF-8]} {"error":true,"status":401,"message":"Invalid API key"}
 POST /api/pins
 POST /api/pins/ContractPage
+POST /api/attestations
+== 404 {cache-control=[private], content-security-policy=[<policy>], content-type=[application/json;charset=UTF-8], cross-origin-resource-policy=[same-origin], referrer-policy=[no-referrer-when-downgrade], strict-transport-security=[max-age=63072000; includeSubDomains; preload], x-build-version=[<build>], x-content-type-options=[nosniff], x-frame-options=[DENY], x-permitted-cross-domain-policies=[none], x-robots-tag=[noindex]} {"error":true,"status":404,"message":"The requested resource [/wikantik-it-test-rest/api/attestations/ContractPage] is not available"}
+GET /api/attestations/ContractPage
+GET /api/attestations/ContractPage (administrator)
+== 404 {content-security-policy=[<policy>], content-type=[application/json;charset=UTF-8], cross-origin-resource-policy=[same-origin], referrer-policy=[no-referrer-when-downgrade], strict-transport-security=[max-age=63072000; includeSubDomains; preload], x-build-version=[<build>], x-content-type-options=[nosniff], x-frame-options=[DENY], x-permitted-cross-domain-policies=[none], x-robots-tag=[noindex]} {"error":true,"status":404,"message":"The requested resource [/wikantik-it-test-rest/api/attestations/ContractPage] is not available"}
+POST /api/attestations/ContractPage
 == 404 {cache-control=[private], content-security-policy=[<policy>], content-type=[application/json;charset=UTF-8], cross-origin-resource-policy=[same-origin], referrer-policy=[no-referrer-when-downgrade], strict-transport-security=[max-age=63072000; includeSubDomains; preload], x-build-version=[<build>], x-content-type-options=[nosniff], x-frame-options=[DENY], x-permitted-cross-domain-policies=[none], x-robots-tag=[noindex]} {"error":true,"status":404,"message":"The requested resource [/wikantik-it-test-rest/api/page-graph/snapshot/ContractPage] is not available"}
 GET /api/page-graph/snapshot/ContractPage
 GET /api/page-graph/snapshot/ContractPage (administrator)

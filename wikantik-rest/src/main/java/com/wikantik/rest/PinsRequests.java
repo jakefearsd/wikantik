@@ -36,7 +36,8 @@ import java.util.List;
 import java.util.regex.Pattern;
 
 /**
- * What {@link PinsResource} reads from a request, and the refusal of one it cannot use. No refusal repeats anything the
+ * What {@link PinsResource} and {@link AttestationsResource} read from a request, and the refusal of one they cannot
+ * use. No refusal repeats anything the
  * request said (DPA-05).
  */
 final class PinsRequests {
@@ -102,7 +103,7 @@ final class PinsRequests {
             }
         } catch ( final JsonParseException e ) {
             // The parser's message can quote the request, so only its kind is logged.
-            LOG.debug( "A pin check body is not JSON: {}", e.getClass().getSimpleName() );
+            LOG.debug( "A request body is not JSON: {}", e.getClass().getSimpleName() );
         }
         throw Refused.invalid( "The request body" );
     }
@@ -155,8 +156,13 @@ final class PinsRequests {
     }
 
     static int limit( final String raw ) throws Refused {
+        return limit( raw, DEFAULT_LIMIT );
+    }
+
+    /** A {@code limit} parameter: {@code whenAbsent} without one, never more than {@link #MAX_LIMIT}. */
+    static int limit( final String raw, final int whenAbsent ) throws Refused {
         if ( raw == null ) {
-            return DEFAULT_LIMIT;
+            return whenAbsent;
         }
         try {
             final int limit = Integer.parseInt( raw );

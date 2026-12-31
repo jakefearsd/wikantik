@@ -72,8 +72,8 @@ class ContainerSurfaceTest {
         assertEquals( 6, surface.listeners().size(), "listeners" );
         assertEquals( 31, surface.filters().size(), "filters" );
         assertEquals( "CsrfProtectionFilter", surface.filters().get( surface.filters().size() - 1 ).name(), "last filter of the chain" );
-        assertEquals( 86, surface.servlets().size(), "servlets" );
-        assertEquals( 100, surface.servlets().stream().mapToInt( s -> s.patterns().size() ).sum(), "servlet url-patterns" );
+        assertEquals( 87, surface.servlets().size(), "servlets" );
+        assertEquals( 101, surface.servlets().stream().mapToInt( s -> s.patterns().size() ).sum(), "servlet url-patterns" );
         assertEquals( 6, surface.errorPages().size(), "error pages" );
     }
 }

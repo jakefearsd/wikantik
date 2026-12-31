@@ -92,6 +92,7 @@ import com.wikantik.rest.PageListResource;
 import com.wikantik.rest.PageResource;
 import com.wikantik.rest.PageTemplatesResource;
 import com.wikantik.rest.PinsResource;
+import com.wikantik.rest.AttestationsResource;
 import com.wikantik.rest.RecentChangesResource;
 import com.wikantik.rest.SearchResource;
 import com.wikantik.rest.SelfApiKeysResource;
@@ -156,6 +157,7 @@ final class WikiControllers implements BeanRegistrar {
         add( registry, ExportResource.class, ExportResource::new );
         add( registry, BriefingResource.class, BriefingResource::new );
         add( registry, PinsResource.class, PinsResource::new );
+        add( registry, AttestationsResource.class, AttestationsResource::new );
         add( registry, PageGraphSnapshotResource.class, PageGraphSnapshotResource::new );
         add( registry, AttachmentResource.class, AttachmentResource::new );
         add( registry, DerivedIngestResource.class, DerivedIngestResource::new );

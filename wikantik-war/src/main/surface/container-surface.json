@@ -91,7 +91,8 @@
       "async": true,
       "initParams": {},
       "patterns": [
-        "/api/pins/*"
+        "/api/pins/*",
+        "/api/attestations"
       ]
     },
     {
@@ -615,6 +616,15 @@
       "initParams": {},
       "patterns": [
         "/api/pins/*"
+      ]
+    },
+    {
+      "name": "AttestationsResource",
+      "class": "com.wikantik.rest.AttestationsResource",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/api/attestations"
       ]
     },
     {

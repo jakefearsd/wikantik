@@ -36,6 +36,12 @@ final class ReaderEventCapture {
     }
 
     static List< Map< String, String > > capture( final ThrowingRunnable action ) throws Exception {
+        return capture( ReaderEvents.LOGGER_NAME, action );
+    }
+
+    /** As {@link #capture(ThrowingRunnable)}, for the events of another logger. */
+    static List< Map< String, String > > capture( final String logger, final ThrowingRunnable action )
+            throws Exception {
         final List< Map< String, String > > events = new CopyOnWriteArrayList<>();
         final LoggerContext ctx = ( LoggerContext ) org.apache.logging.log4j.LogManager.getContext( false );
         final AbstractAppender appender = new AbstractAppender( "ReaderEventCapture", null, null, true,
@@ -45,16 +51,16 @@ final class ReaderEventCapture {
                 events.add( Map.copyOf( event.getContextData().toMap() ) );
             }
         };
-        final LoggerConfig own = LoggerConfig.newBuilder().withLoggerName( ReaderEvents.LOGGER_NAME )
+        final LoggerConfig own = LoggerConfig.newBuilder().withLoggerName( logger )
                 .withLevel( Level.ALL ).withAdditivity( false ).withConfig( ctx.getConfiguration() ).build();
         appender.start();
         own.addAppender( appender, Level.ALL, null );
-        ctx.getConfiguration().addLogger( ReaderEvents.LOGGER_NAME, own );
+        ctx.getConfiguration().addLogger( logger, own );
         ctx.updateLoggers();
         try {
             action.run();
         } finally {
-            ctx.getConfiguration().removeLogger( ReaderEvents.LOGGER_NAME );
+            ctx.getConfiguration().removeLogger( logger );
             ctx.updateLoggers();
             appender.stop();
         }

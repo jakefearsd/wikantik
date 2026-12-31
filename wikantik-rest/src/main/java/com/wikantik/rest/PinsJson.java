@@ -72,10 +72,16 @@ final class PinsJson {
             changed.add( "removed", strings( difference.removed() ) );
             changed.addProperty( "outsideRequirements", difference.outsideRequirements() );
             json.add( "changedSinceApproval", changed );
-            json.addProperty( "diffUrl", base + "/diff/" + url.substring( url.lastIndexOf( '/' ) + 1 )
-                    + "?from=" + page.approval().approved().content().version() + "&to=" + page.version() );
+            json.addProperty( "diffUrl",
+                    diffUrl( base, page.slug(), page.approval().approved().content().version(), page.version() ) );
         }
         return json;
+    }
+
+    /** The wiki's diff page of {@code slug} from one version to another, for a person. */
+    static String diffUrl( final String base, final String slug, final Integer from, final Integer to ) {
+        final String url = WikiPageUrls.page( base, slug );
+        return base + "/diff/" + url.substring( url.lastIndexOf( '/' ) + 1 ) + "?from=" + from + "&to=" + to;
     }
 
     private static JsonElement record( final PageAttestation record ) {

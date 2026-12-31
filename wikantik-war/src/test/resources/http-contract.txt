@@ -154,6 +154,7 @@ TRACE /admin/retrieval-quality
 TRACE /admin/retrieval-quality/ContractPage
 TRACE /api/pins
 TRACE /api/pins/ContractPage
+TRACE /api/attestations
 TRACE /api/import/obsidian
 TRACE /api/import/obsidian/ContractPage
 TRACE /api/collab
@@ -222,6 +223,8 @@ FOO /api/bundle/x
 get /api/bundle/x
 FOO /api/briefing/x
 get /api/briefing/x
+FOO /api/attestations/x
+get /api/attestations/x
 FOO /api/page-graph/snapshot/x
 get /api/page-graph/snapshot/x
 FOO /api/ingest/x
@@ -631,6 +634,7 @@ PATCH /admin/embedding-activity/x
 PATCH /admin/overview/x
 PATCH /api/bundle/x
 PATCH /api/briefing/x
+PATCH /api/attestations/x
 PATCH /api/page-graph/snapshot/x
 PATCH /api/ingest/x
 PATCH /api/recent-changes/x
@@ -704,6 +708,9 @@ OPTIONS /api/bundle/x [Origin: https://other.example, Access-Control-Request-Met
 OPTIONS /api/briefing/x
 OPTIONS /api/briefing/x [Origin: https://app.example, Access-Control-Request-Method: POST, Access-Control-Request-Headers: content-type]
 OPTIONS /api/briefing/x [Origin: https://other.example, Access-Control-Request-Method: DELETE]
+OPTIONS /api/attestations/x
+OPTIONS /api/attestations/x [Origin: https://app.example, Access-Control-Request-Method: POST, Access-Control-Request-Headers: content-type]
+OPTIONS /api/attestations/x [Origin: https://other.example, Access-Control-Request-Method: DELETE]
 OPTIONS /api/page-graph/snapshot/x
 OPTIONS /api/page-graph/snapshot/x [Origin: https://app.example, Access-Control-Request-Method: POST, Access-Control-Request-Headers: content-type]
 OPTIONS /api/page-graph/snapshot/x [Origin: https://other.example, Access-Control-Request-Method: DELETE]
@@ -789,6 +796,7 @@ TRACE /admin/embedding-activity/x
 TRACE /admin/overview/x
 TRACE /api/bundle/x
 TRACE /api/briefing/x
+TRACE /api/attestations/x
 TRACE /api/page-graph/snapshot/x
 TRACE /api/attachments
 TRACE /api/attachments/ContractPage
@@ -885,6 +893,9 @@ PUT /api/bundle/x HTTP/1.0
 PUT /api/briefing/x
 DELETE /api/briefing/x
 PUT /api/briefing/x HTTP/1.0
+PUT /api/attestations/x
+DELETE /api/attestations/x
+PUT /api/attestations/x HTTP/1.0
 PUT /api/page-graph/snapshot/x
 DELETE /api/page-graph/snapshot/x
 PUT /api/page-graph/snapshot/x HTTP/1.0
@@ -1146,6 +1157,7 @@ OPTIONS /api/export/ContractPage
 OPTIONS /api/briefing
 OPTIONS /api/pins
 OPTIONS /api/pins/ContractPage
+OPTIONS /api/attestations
 OPTIONS /api/page-graph/snapshot
 OPTIONS /api/attachments
 OPTIONS /api/attachments/ContractPage
@@ -1276,6 +1288,8 @@ FOO /api/pins
 get /api/pins
 FOO /api/pins/ContractPage
 get /api/pins/ContractPage
+FOO /api/attestations
+get /api/attestations
 FOO /api/page-graph/snapshot
 get /api/page-graph/snapshot
 FOO /api/attachments
@@ -1591,6 +1605,7 @@ PUT /api/export/ContractPage HTTP/1.0
 PUT /api/briefing HTTP/1.0
 PUT /api/pins HTTP/1.0
 PUT /api/pins/ContractPage HTTP/1.0
+PUT /api/attestations HTTP/1.0
 PUT /api/page-graph/snapshot HTTP/1.0
 PUT /api/ingest HTTP/1.0
 PUT /api/import/obsidian HTTP/1.0
@@ -1677,6 +1692,7 @@ OPTIONS /api/export/ContractPage [Origin: https://app.example, Access-Control-Re
 OPTIONS /api/briefing [Origin: https://app.example, Access-Control-Request-Method: POST, Access-Control-Request-Headers: content-type]
 OPTIONS /api/pins [Origin: https://app.example, Access-Control-Request-Method: POST, Access-Control-Request-Headers: content-type]
 OPTIONS /api/pins/ContractPage [Origin: https://app.example, Access-Control-Request-Method: POST, Access-Control-Request-Headers: content-type]
+OPTIONS /api/attestations [Origin: https://app.example, Access-Control-Request-Method: POST, Access-Control-Request-Headers: content-type]
 OPTIONS /api/page-graph/snapshot [Origin: https://app.example, Access-Control-Request-Method: POST, Access-Control-Request-Headers: content-type]
 OPTIONS /api/attachments [Origin: https://app.example, Access-Control-Request-Method: POST, Access-Control-Request-Headers: content-type]
 OPTIONS /api/attachments/ContractPage [Origin: https://app.example, Access-Control-Request-Method: POST, Access-Control-Request-Headers: content-type]
@@ -1765,6 +1781,7 @@ OPTIONS /api/export/ContractPage [Origin: https://other.example, Access-Control-
 OPTIONS /api/briefing [Origin: https://other.example, Access-Control-Request-Method: DELETE]
 OPTIONS /api/pins [Origin: https://other.example, Access-Control-Request-Method: DELETE]
 OPTIONS /api/pins/ContractPage [Origin: https://other.example, Access-Control-Request-Method: DELETE]
+OPTIONS /api/attestations [Origin: https://other.example, Access-Control-Request-Method: DELETE]
 OPTIONS /api/page-graph/snapshot [Origin: https://other.example, Access-Control-Request-Method: DELETE]
 OPTIONS /api/attachments [Origin: https://other.example, Access-Control-Request-Method: DELETE]
 OPTIONS /api/attachments/ContractPage [Origin: https://other.example, Access-Control-Request-Method: DELETE]
@@ -2346,6 +2363,7 @@ PATCH /admin/retrieval-quality
 PATCH /admin/retrieval-quality/ContractPage
 PATCH /api/pins
 PATCH /api/pins/ContractPage
+PATCH /api/attestations
 PATCH /api/import/obsidian
 PATCH /api/import/obsidian/ContractPage
 PATCH /api/me/mentions
@@ -2368,6 +2386,7 @@ PUT /admin/retrieval-quality
 PUT /admin/retrieval-quality/ContractPage
 PUT /api/pins
 PUT /api/pins/ContractPage
+PUT /api/attestations
 PUT /api/import/obsidian
 PUT /api/import/obsidian/ContractPage
 PUT /api/me/mentions
@@ -2387,6 +2406,7 @@ DELETE /admin/retrieval-quality
 DELETE /admin/retrieval-quality/ContractPage
 DELETE /api/pins
 DELETE /api/pins/ContractPage
+DELETE /api/attestations
 DELETE /api/import/obsidian
 DELETE /api/import/obsidian/ContractPage
 DELETE /api/me/mentions
@@ -2596,6 +2616,30 @@ POST /api/pins/ContractPage [Content-Type: application/json] [broken
 == 404 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Vary: Origin, Access-Control-Allow-Origin: https://app.example, Content-Type: application/json;charset=UTF-8, Content-Length: 62] {\n  "error": true,\n  "status": 404,\n  "message": "Not found"\n}
 GET /api/pins [Origin: https://app.example]
 GET /api/pins/ContractPage [Origin: https://app.example]
+== 401 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Content-Type: application/json;charset=UTF-8, Content-Length: 68] {\n  "error": true,\n  "status": 401,\n  "message": "Invalid API key"\n}
+GET /api/attestations
+GET /api/attestations;v=1
+GET /api/attestations?q=x&limit=1
+== 404 [Cache-Control: private, Content-Type: application/json;charset=UTF-8, Content-Length: 100] {"error":true,"status":404,"message":"The requested resource [/api/attestations/] is not available"}
+GET /api/attestations/
+== 404 [Cache-Control: private, Content-Type: application/json;charset=UTF-8, Content-Length: 101] {"error":true,"status":404,"message":"The requested resource [/api/attestations/x] is not available"}
+GET /api/attestations/x
+GET /api/attestations/x [Origin: https://app.example]
+== 401 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Content-Type: application/json;charset=UTF-8, Content-Length: 68] 
+HEAD /api/attestations
+== 401 [Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Content-Type: application/json;charset=UTF-8, Content-Length: 68] {\n  "error": true,\n  "status": 401,\n  "message": "Invalid API key"\n}
+POST /api/attestations
+POST /api/attestations [Content-Type: application/json] [broken
+== 401 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Vary: Origin, Access-Control-Allow-Origin: https://app.example, Content-Type: application/json;charset=UTF-8, Content-Length: 68] {\n  "error": true,\n  "status": 401,\n  "message": "Invalid API key"\n}
+GET /api/attestations [Origin: https://app.example]
+== 404 [Cache-Control: private, Content-Type: application/json;charset=UTF-8, Content-Length: 101] 
+HEAD /api/attestations/x
+HEAD /api/capabilities/x
+HEAD /api/health/ready/x
+HEAD /api/health/drain/x
+== 404 [Content-Type: application/json;charset=UTF-8, Content-Length: 101] {"error":true,"status":404,"message":"The requested resource [/api/attestations/x] is not available"}
+POST /api/attestations/x
+POST /api/attestations/x [Content-Type: application/json] [broken
 == 503 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Content-Type: application/json;charset=UTF-8, Content-Length: 88] {\n  "error": true,\n  "status": 503,\n  "message": "Page Graph service is not available"\n}
 GET /api/page-graph/snapshot
 GET /api/page-graph/snapshot;v=1
@@ -2734,10 +2778,6 @@ GET /api/capabilities/x [Origin: https://app.example]
 HEAD /api/capabilities
 == 200 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Vary: Origin, Access-Control-Allow-Origin: https://app.example, Content-Type: application/json;charset=UTF-8, Content-Length: 216] {"citations":true,"collab":{"enabled":false},"connectors":true,"genaiMode":"full","ha":{"leaseSupported":true,"mode":"single"},"hybridSearch":true,"ontology":true}
 GET /api/capabilities [Origin: https://app.example]
-== 404 [Cache-Control: private, Content-Type: application/json;charset=UTF-8, Content-Length: 101] 
-HEAD /api/capabilities/x
-HEAD /api/health/ready/x
-HEAD /api/health/drain/x
 == 404 [Content-Type: application/json;charset=UTF-8, Content-Length: 101] {"error":true,"status":404,"message":"The requested resource [/api/capabilities/x] is not available"}
 POST /api/capabilities/x
 POST /api/capabilities/x [Content-Type: application/json] [broken

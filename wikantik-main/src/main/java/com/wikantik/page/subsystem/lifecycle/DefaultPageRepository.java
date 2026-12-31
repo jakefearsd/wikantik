@@ -83,7 +83,9 @@ public class DefaultPageRepository implements PageRepository {
     /**
      * Runs the provider deletes ({@link #deletePage(Page, String)}, {@link #deleteVersion}) through {@code lock}, so a delete
      * cannot land between a guarded save's check and its write (a save that passed "the page exists" would recreate it).
-     * The events around a delete fire outside the lock.
+     * A page delete holds the lock from the guard's check to the provider delete, so nothing is recorded between them
+     * and a refusal changes nothing: the attachment removal and {@code PAGE_DELETE_REQUEST} happen inside, and a
+     * listener of that event must not save a page. {@code PAGE_DELETED} fires outside the lock.
      */
     void lockProviderWritesWith( final ProviderWriteLock lock ) {
         this.writeLock = lock;
@@ -411,27 +413,30 @@ public class DefaultPageRepository implements PageRepository {
             if ( pageToDelete instanceof Attachment att ) {
                 getAttachmentManager().deleteAttachment( att );
             } else {
-                // Asked here, before the attachments go: a refused delete changes nothing.
-                deleteGuard.beforePageDelete( pageToDelete.getName() );
-                if ( getAttachmentManager().hasAttachments( pageToDelete ) ) {
-                    final List<Attachment> attachments = getAttachmentManager().listAttachments( pageToDelete );
-                    for ( final Attachment attachment : attachments ) {
-                        getAttachmentManager().deleteAttachment( attachment );
+                writeLock.write( pageToDelete.getName(), () -> {
+                    // Asked before anything goes, so a refused delete changes nothing.
+                    deleteGuard.beforePageDelete( pageToDelete.getName() );
+                    if ( getAttachmentManager().hasAttachments( pageToDelete ) ) {
+                        for ( final Attachment attachment : getAttachmentManager().listAttachments( pageToDelete ) ) {
+                            getAttachmentManager().deleteAttachment( attachment );
+                        }
                     }
-                }
-                // deletePage(Page, String) announces PAGE_DELETED itself; firing it again here ran every
-                // retirement listener twice per delete.
-                deletePage( pageToDelete, actor );
+                    fireEvent( WikiPageEvent.PAGE_DELETE_REQUEST, pageToDelete.getName(), actor );
+                    provider.deletePage( pageToDelete.getName() );
+                } );
+                fireEvent( WikiPageEvent.PAGE_DELETED, pageToDelete.getName(), actor );
             }
         }
     }
 
     @Override
     public void deletePage( final Page page, final String actor ) throws ProviderException {
-        // Before the request event: its listeners already drop the page from the search index.
-        deleteGuard.beforePageDelete( page.getName() );
-        fireEvent( WikiPageEvent.PAGE_DELETE_REQUEST, page.getName(), actor );
-        writeLock.write( page.getName(), () -> provider.deletePage( page.getName() ) );
+        writeLock.write( page.getName(), () -> {
+            // Before the request event: its listeners already drop the page from the search index.
+            deleteGuard.beforePageDelete( page.getName() );
+            fireEvent( WikiPageEvent.PAGE_DELETE_REQUEST, page.getName(), actor );
+            provider.deletePage( page.getName() );
+        } );
         fireEvent( WikiPageEvent.PAGE_DELETED, page.getName(), actor );
     }
 

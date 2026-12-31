@@ -38,6 +38,9 @@ public final class AttestationWiring {
     /** The switch for the whole feature (DPA-07); off by default. */
     public static final String PROP_ENABLED = "wikantik.attestation.enabled";
 
+    /** The starts a {@code source.url} may have (DPA-14); blank accepts no link. */
+    public static final String PROP_SOURCE_URL_PREFIXES = "wikantik.attestation.sourceUrlPrefixes";
+
     private static final Logger LOG = LogManager.getLogger( AttestationWiring.class );
 
     private AttestationWiring() {

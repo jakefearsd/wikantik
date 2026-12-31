@@ -1,7 +1,7 @@
 {
   "area": "Design approval pins",
   "order": 35,
-  "intro": "Read calls for a product that records design approvals: describe a page, check the hashes it kept (pins) and list the pages that changed. The wiki page SimpleAgilityDesignApprovalApi is the specification.",
+  "intro": "Calls for a product that records design approvals: describe a page, check the hashes it kept (pins), list the pages that changed, and record and read attestations. The wiki page SimpleAgilityDesignApprovalApi is the specification.",
   "endpoints": [
     {
       "method": "GET",
@@ -528,6 +528,281 @@
         }
       },
       "source": "wikantik-rest/src/main/java/com/wikantik/rest/PinsResource.java"
+    },
+    {
+      "method": "POST",
+      "path": "/api/attestations",
+      "pattern": "/api/attestations",
+      "summary": "Records that a person approved a page's text, confirmed it as built, or withdrew an earlier record.",
+      "auth": "api-key",
+      "authNote": "Authorization: Bearer <key> with an API key of scope attest, which only an administrator issues. No session, Basic sign-in or other scope is accepted: a key of scope all is refused too. Errors use the standard envelope with a machine-readable reason where one is given. No answer holds page body text.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "kind",
+          "in": "body",
+          "required": true,
+          "description": "approved, built or withdrawn."
+        },
+        {
+          "name": "canonicalId",
+          "in": "body",
+          "required": true,
+          "description": "The page."
+        },
+        {
+          "name": "bodyHash",
+          "in": "body",
+          "required": false,
+          "description": "Required for approved and built: the hash of the body the person was shown. Not sent for withdrawn."
+        },
+        {
+          "name": "withdraws",
+          "in": "body",
+          "required": false,
+          "description": "Required for withdrawn only: id of a record written by a key of the same owner."
+        },
+        {
+          "name": "by.name",
+          "in": "body",
+          "required": true,
+          "description": "The person's display name, at most 100 characters."
+        },
+        {
+          "name": "by.ref",
+          "in": "body",
+          "required": false,
+          "description": "The caller's reference to the person, at most 200; never returned by these calls."
+        },
+        {
+          "name": "at",
+          "in": "body",
+          "required": true,
+          "description": "ISO-8601 time the person acted, at most five minutes ahead of the wiki's clock."
+        },
+        {
+          "name": "source.product",
+          "in": "body",
+          "required": true,
+          "description": "The calling product, at most 100 characters."
+        },
+        {
+          "name": "source.item",
+          "in": "body",
+          "required": false,
+          "description": "The work item, at most 100."
+        },
+        {
+          "name": "source.url",
+          "in": "body",
+          "required": false,
+          "description": "Link to the item, at most 2000; must start with a prefix in wikantik.attestation.sourceUrlPrefixes."
+        },
+        {
+          "name": "note",
+          "in": "body",
+          "required": false,
+          "description": "At most 500 characters."
+        },
+        {
+          "name": "idempotencyKey",
+          "in": "body",
+          "required": true,
+          "description": "At most 100 characters. The same key with the same content answers 200 with the first record and writes nothing."
+        }
+      ],
+      "response": [
+        {
+          "field": "id",
+          "type": "integer",
+          "description": "Id of the record."
+        },
+        {
+          "field": "kind",
+          "type": "string",
+          "description": "approved, built or withdrawn."
+        },
+        {
+          "field": "canonicalId",
+          "type": "string",
+          "description": "The page."
+        },
+        {
+          "field": "version",
+          "type": "integer or null",
+          "description": "Version the page store held the text in; null for withdrawn."
+        },
+        {
+          "field": "bodyHash",
+          "type": "string or null",
+          "description": "v1: hash of the body; null for withdrawn."
+        },
+        {
+          "field": "withdraws",
+          "type": "integer",
+          "description": "Only for withdrawn: the record taken back."
+        },
+        {
+          "field": "by",
+          "type": "string",
+          "description": "The person's display name. by.ref is never returned."
+        },
+        {
+          "field": "at",
+          "type": "string",
+          "description": "When the person acted."
+        },
+        {
+          "field": "recordedAt",
+          "type": "string",
+          "description": "When the wiki recorded it."
+        },
+        {
+          "field": "state",
+          "type": "string",
+          "description": "The page's approval state now."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "A field is missing, too long or malformed, or withdraws names no record that can be withdrawn (reason invalid)."
+        },
+        {
+          "status": 403,
+          "when": "A key of another owner wrote the record to withdraw (reason not_yours)."
+        },
+        {
+          "status": 404,
+          "when": "No page has this id, or it was deleted (reason page_missing)."
+        },
+        {
+          "status": 409,
+          "when": "bodyHash is not the current body's (reason changed; with currentVersion, currentHash and, when the page has an approval, diffUrl); built without an approval (not_approved); the idempotency key was used with other content (idempotency_conflict; with id)."
+        },
+        {
+          "status": 413,
+          "when": "A body over 1 MiB of characters (reason too_many)."
+        },
+        {
+          "status": 401,
+          "when": "No key, or an unknown or revoked one."
+        },
+        {
+          "status": 403,
+          "when": "The key does not hold attest (reason scope)."
+        },
+        {
+          "status": 404,
+          "when": "wikantik.attestation.enabled is false (no reason); every call answers this before any other check."
+        },
+        {
+          "status": 429,
+          "when": "Rate limit; Retry-After says how long to wait."
+        },
+        {
+          "status": 503,
+          "when": "The key store or the attestation tables are unavailable."
+        }
+      ],
+      "example": {
+        "request": "POST /api/attestations {\"kind\":\"approved\",\"canonicalId\":\"01MB5C8BN8E9M28216JFHV8BY2\",\"bodyHash\":\"v1:...\",\"by\":{\"name\":\"Dana Okafor\"},\"at\":\"2027-01-04T10:30:00Z\",\"source\":{\"product\":\"wikantikwork\",\"item\":\"PLAT-3\"},\"idempotencyKey\":\"plat-3-approve\"}",
+        "response": {
+          "id": 431,
+          "kind": "approved",
+          "canonicalId": "01MB5C8BN8E9M28216JFHV8BY2",
+          "version": 9,
+          "bodyHash": "v1:...",
+          "by": "Dana Okafor",
+          "at": "2027-01-04T10:30:00Z",
+          "recordedAt": "2027-01-04T10:30:01Z",
+          "state": "approved"
+        }
+      },
+      "source": "wikantik-rest/src/main/java/com/wikantik/rest/AttestationsResource.java"
+    },
+    {
+      "method": "GET",
+      "path": "/api/attestations",
+      "pattern": "/api/attestations",
+      "summary": "Lists a page's attestations, newest first.",
+      "auth": "api-key",
+      "authNote": "Authorization: Bearer <key> with an API key of scope attest, which only an administrator issues. No session, Basic sign-in or other scope is accepted: a key of scope all is refused too. Errors use the standard envelope with a machine-readable reason where one is given. No answer holds page body text.",
+      "rateTier": "standard",
+      "params": [
+        {
+          "name": "canonicalId",
+          "in": "query",
+          "required": true,
+          "description": "The page."
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "description": "Records in the answer, at least 1; more than 500 counts as 500.",
+          "default": "50"
+        }
+      ],
+      "response": [
+        {
+          "field": "attestations",
+          "type": "object[]",
+          "description": "Each with the fields of the POST answer, and:"
+        },
+        {
+          "field": "attestations[].source",
+          "type": "object",
+          "description": "product, item and url."
+        },
+        {
+          "field": "attestations[].note",
+          "type": "string or null",
+          "description": "The record's note."
+        },
+        {
+          "field": "attestations[].withdrawnBy",
+          "type": "string",
+          "description": "Only for a withdrawn record: display name of who withdrew it."
+        }
+      ],
+      "errors": [
+        {
+          "status": 400,
+          "when": "canonicalId is missing or malformed, or limit is not a positive integer (reason invalid)."
+        },
+        {
+          "status": 404,
+          "when": "No page has this id, or it was deleted (reason page_missing)."
+        },
+        {
+          "status": 401,
+          "when": "No key, or an unknown or revoked one."
+        },
+        {
+          "status": 403,
+          "when": "The key does not hold attest (reason scope)."
+        },
+        {
+          "status": 404,
+          "when": "wikantik.attestation.enabled is false (no reason); every call answers this before any other check."
+        },
+        {
+          "status": 429,
+          "when": "Rate limit; Retry-After says how long to wait."
+        },
+        {
+          "status": 503,
+          "when": "The key store or the attestation tables are unavailable."
+        }
+      ],
+      "example": {
+        "request": "GET /api/attestations?canonicalId=01MB5C8BN8E9M28216JFHV8BY2&limit=50",
+        "response": {
+          "attestations": []
+        }
+      },
+      "source": "wikantik-rest/src/main/java/com/wikantik/rest/AttestationsResource.java"
     }
   ]
 }

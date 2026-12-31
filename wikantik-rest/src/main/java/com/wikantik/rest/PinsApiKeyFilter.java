@@ -36,7 +36,7 @@ import java.io.IOException;
 import java.util.function.Supplier;
 
 /**
- * The only way into {@code /api/pins/*}: a bearer API key holding {@code attest} (DPA-01), which a key with the scope
+ * The only way into {@code /api/pins/*} and {@code /api/attestations}: a bearer API key holding {@code attest} (DPA-01), which a key with the scope
  * {@code all} does not. No session and no Basic sign-in is accepted, so this filter runs before those and answers
  * every other request itself.
  *

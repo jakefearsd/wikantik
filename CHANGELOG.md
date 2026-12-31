@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Fixed: deleting the latest version of a page whose version just below it had been purged no longer loses the page's text. The delete failed half way, after the current file was removed. The newest version that still exists now becomes the current one; when none is left, the page is deleted.
+
 ## [2.11.13] - 2026-12-31
 
 - Added: API-key scope `attest` for products that record design approvals (migration V109). An `all` key does not satisfy it, and it satisfies no other scope. Only an administrator issues it, on `/admin/apikeys`; self-service refuses it for everyone. The design approval API below requires it.

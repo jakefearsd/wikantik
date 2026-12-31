@@ -456,6 +456,40 @@ public class VersioningFileProviderTest {
         }
     }
 
+    /**
+     * The version just below the latest was purged, then the latest is deleted. The page must not be left without
+     * a current text: the newest version that still exists becomes current (WIKIENG-22).
+     */
+    @Test
+    public void deletingTheLatestVersionAfterAPurgeFallsBackToTheNewestVersionThatExists() throws Exception {
+        engine.saveText( NAME1, "v1\r\n" );
+        engine.saveText( NAME1, "v2\r\n" );
+        engine.saveText( NAME1, "v3\r\n" );
+        final PageProvider provider = engine.getManager( PageManager.class ).getProvider();
+        provider.deleteVersion( NAME1, 2 );
+
+        provider.deleteVersion( NAME1, 3 );
+
+        Assertions.assertTrue( provider.pageExists( NAME1 ), "the page still exists" );
+        Assertions.assertEquals( "v1\r\n", provider.getPageText( NAME1, PageProvider.LATEST_VERSION ),
+                "version 1 is the current text" );
+        Assertions.assertEquals( 1, provider.getPageInfo( NAME1, PageProvider.LATEST_VERSION ).getVersion() );
+        Assertions.assertEquals( 1, provider.getVersionHistory( NAME1 ).size(), "one version is left" );
+    }
+
+    /** Every older version was purged: deleting the latest then deletes the page, as for a page with one version. */
+    @Test
+    public void deletingTheLatestVersionWhenNoOlderOneExistsRemovesThePage() throws Exception {
+        engine.saveText( NAME1, "v1\r\n" );
+        engine.saveText( NAME1, "v2\r\n" );
+        final PageProvider provider = engine.getManager( PageManager.class ).getProvider();
+        provider.deleteVersion( NAME1, 1 );
+
+        provider.deleteVersion( NAME1, 2 );
+
+        Assertions.assertFalse( provider.pageExists( NAME1 ), "nothing is left of the page" );
+    }
+
 
     @Test
     public void testChangeNote() throws Exception {

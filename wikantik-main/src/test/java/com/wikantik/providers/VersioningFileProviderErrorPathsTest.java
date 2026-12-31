@@ -340,9 +340,11 @@ class VersioningFileProviderErrorPathsTest {
         provider.putPageText( page, "v1" );
         provider.putPageText( page, "v2" );
 
-        // The archived previous version is the copy source; with it gone the restore copy throws an IOException.
+        // The archived previous version is the copy source. A directory in its place cannot be copied, so the
+        // restore throws an IOException. (A file that is simply gone is a purged version, which the delete skips.)
         final File archived = new File( oldDirFor( pageDir, "RestoreCopyFails" ), "1.txt" );
         Assertions.assertTrue( archived.delete() );
+        Assertions.assertTrue( archived.mkdir() );
 
         final ProviderException e = Assertions.assertThrows( ProviderException.class,
                 () -> provider.deleteVersion( "RestoreCopyFails", PageProvider.LATEST_VERSION ) );

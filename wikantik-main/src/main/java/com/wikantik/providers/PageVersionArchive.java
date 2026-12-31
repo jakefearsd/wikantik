@@ -157,13 +157,23 @@ final class PageVersionArchive {
             final Properties props = new Properties();
             props.putAll( versions.read( page ) );
             final int versionToRemove = ( latest > 0 ) ? latest : 1;
-            props.remove( versionToRemove + ".author" );
-            props.remove( versionToRemove + "." + StaleWriteDetector.EPOCH_KEY );
+            forget( props, versionToRemove );
+            // A purged version below it has no file left and cannot become the latest: without this, the restore
+            // that follows looked for that file, failed, and left the page with no current text at all.
+            final File dir = versions.oldPageDir( page );
+            for( int v = versionToRemove - 1; v >= 1 && !new File( dir, v + AbstractFileProvider.FILE_EXT ).exists(); v-- ) {
+                forget( props, v );
+            }
             versions.write( page, props );
         } catch( final IOException e ) {
             LOG.error("Unable to modify page properties",e);
             throw new ProviderException("Could not modify page properties: " + e.getMessage(), e);
         }
+    }
+
+    private static void forget( final Properties props, final int version ) {
+        props.remove( version + ".author" );
+        props.remove( version + "." + StaleWriteDetector.EPOCH_KEY );
     }
 
     /** Copies the archived previous version (now the latest) back over the live file {@code pageFile}. */

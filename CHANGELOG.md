@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.11.12] - 2026-12-30
+
 - Changed: `full: true` on `read_pages` lifts the 45,000-character limit only for a page asked for alone. Agents set it by habit on batches of three to five pages, and every such answer above the limit (53,000 to 126,000 characters) ended up in a file on the agent's side. A batch now always fits, with `truncated: true` and an outline for the pages that were cut.
 - Security (development): `ws` 8.23.4 in the frontend's test tools (GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr). It is not part of the shipped wiki.
 - Fixed (development): `bin/docker-cleanup.sh`, which every `bin/run-tests.sh` runs first, now removes what a killed `bin/compat-check.sh`, `bin/backup/verify-restore.sh` or `bin/e2e/bluegreen-e2e.sh` left; before, their containers kept running, and the blue/green scratch folder made the next `mvn clean` fail. Its search for orphaned database volumes had matched nothing of ours since PostgreSQL 18 and could only have matched another project's; it now removes just the empty volumes our in-memory databases leave.

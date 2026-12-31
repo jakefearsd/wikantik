@@ -124,11 +124,7 @@ class PrivateClusterDenseIT {
         assertTrue( retrieved.contains( PUBLIC_PAGE ), "positive control: the public twin is retrieved over MCP: " + retrieved );
         assertHidden( "mcp retrieve_context", retrieved );
         // The hidden twins, ranked beside the public one, must not use up the places of visible pages.
-        final List< String > ranking = retrievedNames( retrieved );
-        for ( int max = 1; max <= Math.min( 8, ranking.size() ); max++ ) {
-            assertEquals( ranking.subList( 0, max ),
-                    retrievedNames( mcp.call( "retrieve_context", Map.of( "query", QUERY, "maxPages", max ) ) ), "maxPages " + max );
-        }
+        assertShorterAnswersArePrefixes( mcp );
         assertHidden( "mcp retrieve_context (marker)", mcp.call( "retrieve_context", Map.of( "query", MARKER, "maxPages", 20 ) ) );
         // includeWeak and maxSections: the coverage gate would otherwise withhold or cut sections, and the
         // positive control would test the gate instead of the ACL.
@@ -381,6 +377,39 @@ class PrivateClusterDenseIT {
         assertTrue( section( mcp.call( "assemble_bundle", Map.of( "query", "ZR-8" ) ), "ZR-8" ).get( "truncated" ).getAsBoolean() );
         final String whole = mcp.call( "read_pages", Map.of( "slugs", List.of( "DensePumpHistory" ), "heading", "ZR-8" ) );
         assertTrue( whole.contains( "Repair 0." ) && whole.contains( "Repair 8." ), whole );
+    }
+
+    /**
+     * Every answer of up to 8 pages is the beginning of the ranking of 20. The ranking is read afresh for each pass,
+     * and a pass that disagrees is repeated: another test's long page may still be arriving in the dense index
+     * (embedding is asynchronous), which moves ranks between two calls. Only a disagreement that outlasts the
+     * indexing budget is a failure.
+     */
+    private static void assertShorterAnswersArePrefixes( final McpSession mcp ) throws Exception {
+        final long deadline = System.currentTimeMillis() + INDEX_BUDGET_MS;
+        String disagreement;
+        do {
+            disagreement = prefixDisagreement( mcp );
+            if ( disagreement == null ) {
+                return;
+            }
+            Thread.sleep( 500L );
+        } while ( System.currentTimeMillis() < deadline );
+        fail( "a shorter retrieve_context answer never became the beginning of the ranking: " + disagreement );
+    }
+
+    /** The first maxPages whose answer is not the beginning of the ranking of 20, described; null when all agree. */
+    private static String prefixDisagreement( final McpSession mcp ) throws Exception {
+        final List< String > ranking = retrievedNames(
+                mcp.call( "retrieve_context", Map.of( "query", QUERY, "maxPages", 20 ) ) );
+        for ( int max = 1; max <= Math.min( 8, ranking.size() ); max++ ) {
+            final List< String > shorter = retrievedNames(
+                    mcp.call( "retrieve_context", Map.of( "query", QUERY, "maxPages", max ) ) );
+            if ( !ranking.subList( 0, max ).equals( shorter ) ) {
+                return "maxPages " + max + " expected " + ranking.subList( 0, max ) + " but was " + shorter;
+            }
+        }
+        return null;
     }
 
     /** The page names of a retrieve_context answer, in rank order. */

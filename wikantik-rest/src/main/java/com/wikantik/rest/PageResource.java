@@ -19,6 +19,7 @@
 package com.wikantik.rest;
 
 import com.wikantik.api.spi.Wiki;
+import com.wikantik.attestation.AttestedPageException;
 import com.wikantik.auth.AuthorKeys;
 import com.wikantik.api.core.Engine;
 import com.wikantik.api.exceptions.AccessRuleShapeException;
@@ -175,6 +176,9 @@ public class PageResource extends RestServletBase {
 
             sendJson( response, result );
 
+        } catch ( final AttestedPageException e ) {
+            LOG.info( "Delete of page {} refused: {}", pageName, e.getMessage() );
+            sendError( response, HttpServletResponse.SC_CONFLICT, e.getMessage(), AttestedPageException.REASON );
         } catch ( final Exception e ) {
             if ( HaRoleFilter.answerIfWriteRefused( response, e, "Delete of page " + pageName ) ) {
                 return;

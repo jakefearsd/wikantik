@@ -134,6 +134,7 @@ final class EngineSubsystems {
         s.put( com.wikantik.pagegraph.spine.TrustedAuthorsDao.class,                     e -> {} ); // no subsystem snapshot
         s.put( com.wikantik.pagegraph.spine.StructuralIndexEventListener.class,          e -> {} ); // no subsystem snapshot
         s.put( com.wikantik.attestation.PageBodyStateService.class,                      e -> {} ); // no subsystem snapshot
+        s.put( com.wikantik.attestation.AttestationStore.class,                          e -> {} ); // no subsystem snapshot
         // Knowledge (ContextRetrievalService intentionally excluded — see the map's Javadoc)
         final Consumer< EngineSubsystems > rebuildKnowledge =
             e -> { if ( e.knowledgeSubsystem != null ) e.knowledgeSubsystem = com.wikantik.knowledge.subsystem.KnowledgeSubsystemBridge.rebuildFromManagers( e.engine ); };

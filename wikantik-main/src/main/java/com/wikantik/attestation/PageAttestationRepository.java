@@ -29,6 +29,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.sql.Types;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -107,6 +108,32 @@ public final class PageAttestationRepository {
     public List< PageAttestation > listForPage( final String canonicalId ) {
         return list( "list for " + canonicalId, "WHERE canonical_id = ? ORDER BY id DESC",
                 ps -> ps.setString( 1, canonicalId ) );
+    }
+
+    /** All records of the given pages, newest first: what their states are worked out from, in one read. */
+    public List< PageAttestation > listForPages( final Collection< String > canonicalIds ) {
+        if ( canonicalIds.isEmpty() ) {
+            return List.of();
+        }
+        return list( "list for " + canonicalIds.size() + " pages", "WHERE canonical_id = ANY (?) ORDER BY id DESC",
+                ps -> ps.setArray( 1, ps.getConnection().createArrayOf( "bpchar", canonicalIds.toArray() ) ) );
+    }
+
+    /**
+     * The records that protect the page now named {@code slug}, newest first: {@code approved} and {@code built}
+     * records that no {@code withdrawn} record takes back. The page is the one with {@code canonicalId} (may be
+     * {@code null}) and any id the wiki still binds to the name, so a text that lost its id keeps its records.
+     */
+    public List< PageAttestation > listLiveForPage( final String canonicalId, final String slug ) {
+        return list( "list of live records for " + slug, "WHERE kind IN ('approved', 'built') "
+                + "AND NOT EXISTS (SELECT 1 FROM page_attestations w WHERE w.withdraws = page_attestations.id) "
+                + "AND (canonical_id = ? OR canonical_id IN ("
+                + "SELECT canonical_id FROM page_canonical_ids WHERE current_slug = ? UNION "
+                + "SELECT canonical_id FROM page_body_state WHERE slug = ? AND NOT deleted)) ORDER BY id DESC", ps -> {
+            ps.setString( 1, canonicalId );
+            ps.setString( 2, slug );
+            ps.setString( 3, slug );
+        } );
     }
 
     /**

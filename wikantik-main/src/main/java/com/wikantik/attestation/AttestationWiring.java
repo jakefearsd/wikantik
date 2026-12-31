@@ -21,7 +21,10 @@ package com.wikantik.attestation;
 import com.wikantik.WikiEngine;
 import com.wikantik.api.exceptions.ProviderException;
 import com.wikantik.api.managers.PageManager;
+import com.wikantik.api.providers.PageProvider;
 import com.wikantik.pagegraph.spine.PageBodyTracker;
+import com.wikantik.pages.DefaultPageManager;
+import com.wikantik.providers.CachingProvider;
 import com.wikantik.util.TextUtil;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -41,22 +44,54 @@ public final class AttestationWiring {
     }
 
     /**
-     * Builds and registers the service that keeps {@code page_body_state} current, for the structural index to tell.
-     * A standby writes nothing ({@code Ha::mayWrite}).
+     * The one decision whether the feature is on: the setting (DPA-07), and a page store that keeps history
+     * (DPA-26). Everything of the feature asks here.
+     */
+    public static boolean isOn( final Properties props, final PageManager pageManager ) {
+        return TextUtil.getBooleanProperty( props, PROP_ENABLED, false ) && pageManager.getProvider().keepsHistory();
+    }
+
+    /**
+     * Wires the feature at start, when it is on: the protection of attested pages against deletes, and the service
+     * that keeps {@code page_body_state} current, for the structural index to tell, and the
+     * {@link AttestationStore} the HTTP calls read. A standby writes nothing
+     * ({@code Ha::mayWrite}). Switched on over a page store that keeps no history, it logs why it stays off.
      *
      * @return the service, or {@code null} while the feature is off: then nothing of it is built or run
      */
     public static PageBodyTracker bodyTracker( final WikiEngine engine, final Properties props,
                                                final DataSource dataSource, final PageManager pageManager ) {
-        if ( !TextUtil.getBooleanProperty( props, PROP_ENABLED, false ) ) {
+        if ( !isOn( props, pageManager ) ) {
+            if ( TextUtil.getBooleanProperty( props, PROP_ENABLED, false ) ) {
+                // LOG.error justified: an operator switched the feature on and it cannot run on this page store (DPA-26)
+                LOG.error( "{} is true, but the page provider ({}) keeps no page history, so attestations stay off",
+                        PROP_ENABLED, storeName( pageManager.getProvider() ) );
+            }
             return null;
         }
-        final PageBodyStateService service = new PageBodyStateService(
-                new PageBodyStateRepository( dataSource ),
+        protectAttestedPages( dataSource, pageManager );
+        final PageBodyStateRepository rows = new PageBodyStateRepository( dataSource );
+        engine.setManager( AttestationStore.class,
+                new AttestationStore( rows, new PageAttestationRepository( dataSource ) ) );
+        final PageBodyStateService service = new PageBodyStateService( rows,
                 slug -> exists( pageManager, slug ), com.wikantik.ha.Ha::mayWrite );
         engine.setManager( PageBodyStateService.class, service );
         LOG.info( "Page body state is kept current" );
         return service;
+    }
+
+    /** The class that stores the pages, not the cache in front of it. */
+    private static String storeName( final PageProvider provider ) {
+        return ( provider instanceof CachingProvider cache ? cache.getRealProvider() : provider ).getClass().getName();
+    }
+
+    private static void protectAttestedPages( final DataSource dataSource, final PageManager pageManager ) {
+        if ( !( pageManager instanceof DefaultPageManager manager ) ) {
+            throw new IllegalStateException( "attestations need the default page manager to protect attested pages" );
+        }
+        manager.guardDeletesWith( new AttestedPageProtection(
+                new PageAttestationRepository( dataSource ), new PageBodyStateRepository( dataSource ),
+                pageManager.getProvider() ) );
     }
 
     /** A lookup that fails counts as "exists": a row is marked deleted only when its page is known to be gone. */

@@ -181,4 +181,14 @@ public interface PageProvider extends WikiProvider {
      */
     void movePage( String from, String to ) throws ProviderException;
 
+    /**
+     * Whether this provider keeps the earlier versions of a page, so that the text of a version can be read after
+     * later saves. A provider that does not say so is taken to keep none.
+     *
+     * @return {@code true} when every version is kept until it is deleted
+     */
+    default boolean keepsHistory() {
+        return false;
+    }
+
 }

@@ -65,6 +65,9 @@ public class DefaultPageRepository implements PageRepository {
     /** Runs the provider deletes under the page's save lock; set by the lifecycle that owns the locks. */
     private volatile ProviderWriteLock writeLock = ( name, write ) -> write.run();
 
+    /** Asked before page text is destroyed; installed by the feature that protects it. */
+    private volatile PageDeleteGuard deleteGuard = PageDeleteGuard.NONE;
+
     /** A provider write that removes page text. */
     @FunctionalInterface
     public interface ProviderWrite {
@@ -84,6 +87,11 @@ public class DefaultPageRepository implements PageRepository {
      */
     void lockProviderWritesWith( final ProviderWriteLock lock ) {
         this.writeLock = lock;
+    }
+
+    /** From now on every page and version delete asks {@code guard} first. */
+    public void guardDeletesWith( final PageDeleteGuard guard ) {
+        this.deleteGuard = guard;
     }
 
     /**
@@ -387,7 +395,10 @@ public class DefaultPageRepository implements PageRepository {
         if ( page instanceof Attachment att ) {
             getAttachmentManager().deleteVersion( att );
         } else {
-            writeLock.write( page.getName(), () -> provider.deleteVersion( page.getName(), page.getVersion() ) );
+            writeLock.write( page.getName(), () -> {
+                deleteGuard.beforeVersionDelete( page.getName(), page.getVersion() );
+                provider.deleteVersion( page.getName(), page.getVersion() );
+            } );
             // Note: removing the latest version does not itself reindex search or update references.
             fireEvent( WikiPageEvent.PAGE_STORE_CHANGED, page.getName(), null );
         }
@@ -400,6 +411,8 @@ public class DefaultPageRepository implements PageRepository {
             if ( pageToDelete instanceof Attachment att ) {
                 getAttachmentManager().deleteAttachment( att );
             } else {
+                // Asked here, before the attachments go: a refused delete changes nothing.
+                deleteGuard.beforePageDelete( pageToDelete.getName() );
                 if ( getAttachmentManager().hasAttachments( pageToDelete ) ) {
                     final List<Attachment> attachments = getAttachmentManager().listAttachments( pageToDelete );
                     for ( final Attachment attachment : attachments ) {
@@ -415,6 +428,8 @@ public class DefaultPageRepository implements PageRepository {
 
     @Override
     public void deletePage( final Page page, final String actor ) throws ProviderException {
+        // Before the request event: its listeners already drop the page from the search index.
+        deleteGuard.beforePageDelete( page.getName() );
         fireEvent( WikiPageEvent.PAGE_DELETE_REQUEST, page.getName(), actor );
         writeLock.write( page.getName(), () -> provider.deletePage( page.getName() ) );
         fireEvent( WikiPageEvent.PAGE_DELETED, page.getName(), actor );

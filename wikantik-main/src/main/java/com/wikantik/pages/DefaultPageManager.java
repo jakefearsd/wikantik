@@ -42,6 +42,7 @@ import com.wikantik.event.WikiPageEvent;
 import com.wikantik.event.WikiSecurityEvent;
 import com.wikantik.page.subsystem.lifecycle.DefaultPageLifecycle;
 import com.wikantik.page.subsystem.lifecycle.DefaultPageRepository;
+import com.wikantik.page.subsystem.lifecycle.PageDeleteGuard;
 import com.wikantik.page.subsystem.lifecycle.PageLifecycle;
 import com.wikantik.page.subsystem.lifecycle.PageRepository;
 import com.wikantik.ui.CommandResolver;
@@ -170,6 +171,15 @@ public class DefaultPageManager implements com.wikantik.api.managers.PageManager
     @Override public boolean pageExists( final String n, final int v ) throws ProviderException  { return repository.pageExists( n, v ); }
     @Override public boolean wikiPageExists( final String p )                                    { return repository.wikiPageExists( p ); }
     @Override public boolean wikiPageExists( final String p, final int v ) throws ProviderException { return repository.wikiPageExists( p, v ); }
+    /** From now on every page and version delete asks {@code guard} first. */
+    public void guardDeletesWith( final PageDeleteGuard guard ) {
+        if ( repository instanceof DefaultPageRepository defaultRepository ) {
+            defaultRepository.guardDeletesWith( guard );
+        } else {
+            throw new IllegalStateException( "this page manager's repository takes no delete guard" );
+        }
+    }
+
     @Override public void deleteVersion( final Page p ) throws ProviderException                 { repository.deleteVersion( p ); }
     @Override public void deletePage( final String n ) throws ProviderException                  { repository.deletePage( n, null ); }
     @Override public void deletePage( final String n, final String actor ) throws ProviderException { repository.deletePage( n, actor ); }

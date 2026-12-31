@@ -686,11 +686,13 @@ public class CachingProvider implements PageProvider {
     /** Re-reads one page's listing entry after a change made through this provider (absent = unlisted). */
     private void relist( final String pageName ) throws ProviderException {
         final Page now = getPageInfoFromCache( pageName );
-        if( now != null ) {
-            listing.put( pageName, now );
-        } else {
-            listing.remove( pageName );
-        }
+        listing.compute( pageName, ( name, old ) -> now );   // a null result removes the entry
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public boolean keepsHistory() {
+        return provider.keepsHistory();
     }
 
     /**

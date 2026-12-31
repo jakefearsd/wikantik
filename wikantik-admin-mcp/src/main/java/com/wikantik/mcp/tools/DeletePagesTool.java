@@ -18,6 +18,7 @@
  */
 package com.wikantik.mcp.tools;
 
+import com.wikantik.attestation.AttestedPageException;
 import com.wikantik.mcp.AbstractMcpTool;
 
 import com.wikantik.util.WikiPageNameValidator;
@@ -223,6 +224,12 @@ public class DeletePagesTool extends AbstractMcpTool {
                     pageName + ( changeNote == null ? "" : " note=" + changeNote ), author );
             entry.put( "deleted", true );
             return new DeleteOutcome( entry, DeleteStatus.DELETED );
+        } catch ( final AttestedPageException e ) {
+            LOG.info( "delete_pages refused for '{}': {}", pageName, e.getMessage() );
+            entry.put( "deleted", false );
+            entry.put( "error", e.getMessage() );
+            entry.put( "reason", AttestedPageException.REASON );
+            return new DeleteOutcome( entry, DeleteStatus.FAILED );
         } catch ( final Exception e ) {
             LOG.error( "delete_pages failed for '{}': {}", pageName, e.getMessage(), e );
             entry.put( "deleted", false );

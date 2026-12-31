@@ -23,6 +23,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import com.wikantik.api.spi.Wiki;
+import com.wikantik.attestation.AttestedPageException;
 import com.wikantik.auth.AuthorKeys;
 import com.wikantik.api.core.Page;
 import com.wikantik.api.exceptions.ProviderException;
@@ -89,6 +90,9 @@ final class ContentMutationAdminHandlers {
                 pm.deletePage( pageName, login );
                 deleted.add( pageName );
                 LOG.info( "Bulk delete: deleted page {}", pageName );
+            } catch ( final AttestedPageException e ) {
+                failed.add( Map.of( "page", pageName, "error", e.getMessage(), "reason", AttestedPageException.REASON ) );
+                LOG.info( "Bulk delete: {}", e.getMessage() );
             } catch ( final ProviderException e ) {
                 failed.add( Map.of( "page", pageName, "error", "deletion failed" ) );
                 LOG.warn( "Bulk delete: failed to delete {}: {}", pageName, e.getMessage() );
@@ -122,24 +126,29 @@ final class ContentMutationAdminHandlers {
             final List< ? extends Page > history = pm.getVersionHistory( pageName );
 
             if ( history == null || history.isEmpty() ) {
-                resource.sendJson( response, Map.of( "purged", 0, "remaining", 0 ) );
+                resource.sendJson( response, Map.of( "purged", 0, "kept", 0, "remaining", 0 ) );
                 return;
             }
 
             // History is in descending order (newest first). Keep the first N.
             int purged = 0;
+            int kept = 0;   // attested versions, which a purge leaves (DPA-25)
             for ( int i = keepLatest; i < history.size(); i++ ) {
                 final Page oldVersion = history.get( i );
                 try {
                     pm.deleteVersion( oldVersion );
                     purged++;
+                } catch ( final AttestedPageException e ) {
+                    kept++;
+                    LOG.info( "Purge of {}: {}", pageName, e.getMessage() );
                 } catch ( final ProviderException e ) {
                     LOG.warn( "Failed to purge version {} of {}: {}", oldVersion.getVersion(), pageName, e.getMessage() );
                 }
             }
 
-            LOG.info( "Purged {} old versions of {}, kept latest {}", purged, pageName, keepLatest );
-            resource.sendJson( response, Map.of( "purged", purged, "remaining", Math.min( keepLatest, history.size() ) ) );
+            LOG.info( "Purged {} old versions of {}, kept latest {} and {} attested", purged, pageName, keepLatest, kept );
+            resource.sendJson( response,
+                    Map.of( "purged", purged, "kept", kept, "remaining", Math.min( keepLatest, history.size() ) + kept ) );
         } catch ( final Exception e ) {
             resource.sendError( response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to purge versions" );
         }

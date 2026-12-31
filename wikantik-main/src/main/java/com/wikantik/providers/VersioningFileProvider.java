@@ -538,6 +538,12 @@ public class VersioningFileProvider extends AbstractFileProvider {
         return "";
     }
 
+    /** {@inheritDoc} */
+    @Override
+    public boolean keepsHistory() {
+        return true;
+    }
+
     /**
      *  {@inheritDoc}
      */

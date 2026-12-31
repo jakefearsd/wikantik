@@ -63,7 +63,12 @@ public final class PageBodyStateService implements PageBodyTracker {
         }
         attempt( "page " + slug, () -> {
             if ( canonicalId != null && !canonicalId.isBlank() ) {
-                rows.write( canonicalId, slug, versionOrNull( version ), BodyHashes.bodyHash( text ), false );
+                if ( heldByAnotherPage( canonicalId, slug ) ) {
+                    LOG.warn( "Page {} carries canonical id {}, which another page that still exists holds; "
+                            + "its body state is not recorded under that id", slug, canonicalId );
+                } else {
+                    rows.write( canonicalId, slug, versionOrNull( version ), BodyHashes.bodyHash( text ), false );
+                }
             }
             // Any other live row under this name is of an id the page no longer carries.
             markDeleted( slug, canonicalId );
@@ -80,6 +85,17 @@ public final class PageBodyStateService implements PageBodyTracker {
     @Override
     public Check startCheck() {
         return new CorpusCheck( mayWrite.getAsBoolean() );
+    }
+
+    /**
+     * Whether the row of {@code canonicalId} names another page that still exists: then {@code slug} is a copy
+     * carrying that page's id (an authoring defect), and the row stays with the page that held the id first, as a
+     * rebuild keeps it. After a rename the old name is gone, so the row moves.
+     */
+    private boolean heldByAnotherPage( final String canonicalId, final String slug ) {
+        return rows.find( canonicalId )
+                .filter( row -> !row.deleted() && !row.slug().equals( slug ) && pageExists.test( row.slug() ) )
+                .isPresent();
     }
 
     /** Marks every live row under {@code slug} deleted, except that of {@code keptId}. */

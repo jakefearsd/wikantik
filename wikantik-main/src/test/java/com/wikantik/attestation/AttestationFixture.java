@@ -63,7 +63,18 @@ public final class AttestationFixture {
     }
 
     public static TestEngine start( final boolean enabled, final String provider, final DataSource attestationDs ) {
+        return start( enabled, provider, attestationDs, new Properties() );
+    }
+
+    /** As {@link #start(boolean)}, with more engine properties. */
+    public static TestEngine start( final boolean enabled, final Properties extra ) {
+        return start( enabled, "VersioningFileProvider", PostgresTestDb.createDataSource(), extra );
+    }
+
+    private static TestEngine start( final boolean enabled, final String provider, final DataSource attestationDs,
+                                     final Properties extra ) {
         final Properties props = TestEngine.getTestProperties();
+        props.putAll( extra );
         props.setProperty( "wikantik.pageProvider", provider );
         props.setProperty( CachingManager.PROP_CACHE_ENABLE, "true" );
         if ( enabled ) {
@@ -100,6 +111,19 @@ public final class AttestationFixture {
         return record( AttestationKind.APPROVED, canonicalId, slug, version, null );
     }
 
+    /** As {@link #approve}, recording the hash of the text the page had at that version, as a real approval does. */
+    public static long approveText( final TestEngine engine, final String canonicalId, final String slug,
+                                    final int version ) {
+        final String text = assertDoesNotThrow(
+                () -> engine.getManager( PageManager.class ).getPageText( slug, version ) );
+        return record( AttestationKind.APPROVED, canonicalId, slug, version, BodyHashes.bodyHash( text ), null );
+    }
+
+    /** Records an approval of exactly the text with {@code bodyHash}. */
+    public static long approve( final String canonicalId, final String slug, final int version, final String bodyHash ) {
+        return record( AttestationKind.APPROVED, canonicalId, slug, version, bodyHash, null );
+    }
+
     /** Takes the record {@code id} back. */
     public static void withdraw( final long id, final String canonicalId, final String slug ) {
         record( AttestationKind.WITHDRAWN, canonicalId, slug, null, id );
@@ -107,9 +131,14 @@ public final class AttestationFixture {
 
     private static long record( final AttestationKind kind, final String canonicalId, final String slug,
                                 final Integer version, final Long withdraws ) {
+        return record( kind, canonicalId, slug, version, version == null ? null : "v1:test", withdraws );
+    }
+
+    private static long record( final AttestationKind kind, final String canonicalId, final String slug,
+                                final Integer version, final String bodyHash, final Long withdraws ) {
         final String key = UlidCreator.getUlid().toString();
         final RecordOutcome outcome = new PageAttestationRepository( PostgresTestDb.createDataSource() ).record(
-                new NewAttestation( kind, canonicalId, slug, version, version == null ? null : "v1:test", withdraws,
+                new NewAttestation( kind, canonicalId, slug, version, bodyHash, withdraws,
                         APPROVER, null, null, ACTED_AT, "wikantikwork", SOURCE_ITEM, null, "tester", key,
                         "0".repeat( 64 ) ) );
         return ( ( RecordOutcome.Recorded ) outcome ).attestation().id();

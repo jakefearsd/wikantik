@@ -26,7 +26,8 @@ import org.apache.logging.log4j.Logger;
 /**
  * Prometheus instrumentation for {@link ReadPagesTool}. Publishes
  * {@code wikantik_read_pages_partial_failures_total} labelled by reason
- * ({@code not_found} | {@code internal_error}). When no shared
+ * ({@code not_found} | {@code internal_error} | {@code not_approved} |
+ * {@code approved_text_unavailable} | {@code attestations_off}). When no shared
  * {@link MeterRegistry} is bound (test harnesses without observability),
  * {@link #recordPartialFailure(String)} is a no-op.
  */

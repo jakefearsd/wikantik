@@ -18,6 +18,7 @@
  */
 package com.wikantik.rest;
 
+import com.wikantik.attestation.ApprovalViews;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
@@ -39,6 +40,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
+import java.util.Map;
 import java.util.List;
 import java.util.Optional;
 
@@ -116,11 +118,29 @@ public class PageForAgentResource extends RestServletBase {
         final JsonObject data = toJson( p.withDisplayNames( getSubsystems().auth().publicIdentity() ) );
         // Added here, never on the cached projection: it is volatile (a live session answers first).
         data.addProperty( "draft_active", CollabEngineAccess.draftActive( getEngine(), p.slug() ) );
-        envelope.add( "data", data );
+        envelope.add( "data", withApproval( data, p.canonicalId() ) );
         final String body = AGENT_GSON.toJson( envelope );
         resp.setContentType( "application/json; charset=UTF-8" );
         resp.setStatus( 200 );
         resp.getWriter().write( body );
+    }
+
+    /**
+     * {@code data} with {@code approval} first, so that a changed page says so before any of its text (DPA-21).
+     * Added here, never on the cached projection. No caller of this URL comes with an {@code mcp_agent} key that
+     * the wiki verifies, so the approver, work item and link are left out.
+     */
+    private JsonObject withApproval( final JsonObject data, final String canonicalId ) {
+        final ApprovalViews views = RestApprovals.of( this );
+        final Map< String, Object > approval = views == null ? null
+                : views.withChanges( List.of( canonicalId ), false ).get( canonicalId );
+        if ( approval == null ) {
+            return data;
+        }
+        final JsonObject out = new JsonObject();
+        out.add( "approval", AGENT_GSON.toJsonTree( approval ) );
+        data.entrySet().forEach( e -> out.add( e.getKey(), e.getValue() ) );
+        return out;
     }
 
     // toJson is split into small per-section builders. Inlined, the optional

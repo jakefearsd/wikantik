@@ -165,6 +165,8 @@ The usual error body:
 | GET | [`/api/pins/pages`](#get-apipinspages) | api-key | Finds a page by its name and describes it as /api/pins/pages/\{canonicalId} does. |
 | POST | [`/api/pins/check`](#post-apipinscheck) | api-key | Says for each pin whether the text it names is still the current text. Changes nothing. |
 | GET | [`/api/pins/changes`](#get-apipinschanges) | api-key | Lists the pages whose body or approval state changed, or that were deleted, after a cursor. |
+| POST | [`/api/attestations`](#post-apiattestations) | api-key | Records that a person approved a page's text, confirmed it as built, or withdrew an earlier record. |
+| GET | [`/api/attestations`](#get-apiattestations) | api-key | Lists a page's attestations, newest first. |
 
 ## Search, retrieval and server state
 
@@ -264,6 +266,10 @@ Assembles a ranked, de-duplicated, cited context bundle for a question; sections
 | Field | Type | Description |
 |---|---|---|
 | `query` | string | The q value as sent. |
+| `pages` | object[] | Present only while wikantik.attestation.enabled is true and a returned section's page has an attestation; comes before sections. |
+| `pages[].slug` | string | Page name. |
+| `pages[].canonicalId` | string | Rename-stable id of the page. |
+| `pages[].approval` | object | \{state, version, at, changed}: state is draft, approved, changed_since_approval, built or changed_since_built; changed lists the requirement ids that differ from the approved text, in the changed states when that text is available. |
 | `sections` | object[] | Ranked, cited evidence sections, best first. |
 | `sections[].canonicalId` | string | Rename-stable id of the page the section belongs to. |
 | `sections[].slug` | string | Page name. |
@@ -1031,6 +1037,7 @@ Reads one page: its body, parsed frontmatter, version, content hash and the call
 | `author` | string | Display name of that version's author. |
 | `lastModified` | string | ISO-8601 UTC timestamp of that version. |
 | `exists` | boolean | Always true on a 200. |
+| `approval` | object | Only while wikantik.attestation.enabled is true and the page has an attestation: \{state, version, at, by, item, url, changed}. state is draft, approved, changed_since_approval, built or changed_since_built; version and at are those of the approval (absent for a draft); by, item and url are present only for a signed-in caller who may edit the page; changed lists the requirement ids that differ from the approved text, in the changed states when that text is available. It describes the current text, also with ?version=. |
 | `draft_active` | boolean | true while someone has a live collaborative editing session or unpublished draft on the page. |
 | `contentHash` | string | SHA-256 of the text the caller can see; send it back as expectedContentHash on PUT. |
 | `markupSyntax` | string | markdown, wiki (legacy markup) or likely-wiki (a markdown page that looks like wiki markup). |
@@ -1595,6 +1602,7 @@ Returns a compact agent-oriented projection of a page: summary, key facts, headi
 |---|---|---|
 | `data` | object | Envelope holding the projection. Null values are kept in this payload. |
 | `data.id` | string | The canonical_id. |
+| `data.approval` | object | Only for a page with an attestation (wikantik.attestation.enabled), and then first in data: \{state, version, at, changed}. state is draft, approved, changed_since_approval, built or changed_since_built; changed lists the requirement ids that differ from the approved text, in the changed states when that text is available. |
 | `data.slug` | string | Current page name. |
 | `data.title` | string | Page title. |
 | `data.type` | string | Page type. |
@@ -4415,7 +4423,7 @@ The tool server's OpenAPI 3.1 document describing search_wiki and get_page. /too
 
 ## Design approval pins
 
-Read calls for a product that records design approvals: describe a page, check the hashes it kept (pins) and list the pages that changed. The wiki page SimpleAgilityDesignApprovalApi is the specification.
+Calls for a product that records design approvals: describe a page, check the hashes it kept (pins), list the pages that changed, and record and read attestations. The wiki page SimpleAgilityDesignApprovalApi is the specification.
 
 ### `GET /api/pins/pages/{canonicalId}`
 
@@ -4656,6 +4664,129 @@ Example response:
   "changes": [],
   "next": "184467",
   "more": false
+}
+```
+
+### `POST /api/attestations`
+
+Records that a person approved a page's text, confirmed it as built, or withdrew an earlier record.
+
+**Auth:** `api-key` (Authorization: Bearer \<key> with an API key of scope attest, which only an administrator issues. No session, Basic sign-in or other scope is accepted: a key of scope all is refused too. Errors use the standard envelope with a machine-readable reason where one is given. No answer holds page body text.). **Rate tier:** `standard`. **Served by:** `wikantik-rest/src/main/java/com/wikantik/rest/AttestationsResource.java`, mapped at `/api/attestations`.
+
+**Parameters**
+
+| Name | In | Required | Default | Description |
+|---|---|---|---|---|
+| `kind` | body | yes |  | approved, built or withdrawn. |
+| `canonicalId` | body | yes |  | The page. |
+| `bodyHash` | body | no |  | Required for approved and built: the hash of the body the person was shown. Not sent for withdrawn. |
+| `withdraws` | body | no |  | Required for withdrawn only: id of a record written by a key of the same owner. |
+| `by.name` | body | yes |  | The person's display name, at most 100 characters. |
+| `by.ref` | body | no |  | The caller's reference to the person, at most 200; never returned by these calls. |
+| `at` | body | yes |  | ISO-8601 time the person acted, at most five minutes ahead of the wiki's clock. |
+| `source.product` | body | yes |  | The calling product, at most 100 characters. |
+| `source.item` | body | no |  | The work item, at most 100. |
+| `source.url` | body | no |  | Link to the item, at most 2000; must start with a prefix in wikantik.attestation.sourceUrlPrefixes. |
+| `note` | body | no |  | At most 500 characters. |
+| `idempotencyKey` | body | yes |  | At most 100 characters. The same key with the same content answers 200 with the first record and writes nothing. |
+
+**Response fields**
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | Id of the record. |
+| `kind` | string | approved, built or withdrawn. |
+| `canonicalId` | string | The page. |
+| `version` | integer or null | Version the page store held the text in; null for withdrawn. |
+| `bodyHash` | string or null | v1: hash of the body; null for withdrawn. |
+| `withdraws` | integer | Only for withdrawn: the record taken back. |
+| `by` | string | The person's display name. by.ref is never returned. |
+| `at` | string | When the person acted. |
+| `recordedAt` | string | When the wiki recorded it. |
+| `state` | string | The page's approval state now. |
+
+**Errors**
+
+| Status | When |
+|---|---|
+| 400 | A field is missing, too long or malformed, or withdraws names no record that can be withdrawn (reason invalid). |
+| 403 | A key of another owner wrote the record to withdraw (reason not_yours). |
+| 404 | No page has this id, or it was deleted (reason page_missing). |
+| 409 | bodyHash is not the current body's (reason changed; with currentVersion, currentHash and, when the page has an approval, diffUrl); built without an approval (not_approved); the idempotency key was used with other content (idempotency_conflict; with id). |
+| 413 | A body over 1 MiB of characters (reason too_many). |
+| 401 | No key, or an unknown or revoked one. |
+| 403 | The key does not hold attest (reason scope). |
+| 404 | wikantik.attestation.enabled is false (no reason); every call answers this before any other check. |
+| 429 | Rate limit; Retry-After says how long to wait. |
+| 503 | The key store or the attestation tables are unavailable. |
+
+Example request:
+
+```bash
+POST /api/attestations {"kind":"approved","canonicalId":"01MB5C8BN8E9M28216JFHV8BY2","bodyHash":"v1:...","by":{"name":"Dana Okafor"},"at":"2027-01-04T10:30:00Z","source":{"product":"wikantikwork","item":"PLAT-3"},"idempotencyKey":"plat-3-approve"}
+```
+
+Example response:
+
+```json
+{
+  "id": 431,
+  "kind": "approved",
+  "canonicalId": "01MB5C8BN8E9M28216JFHV8BY2",
+  "version": 9,
+  "bodyHash": "v1:...",
+  "by": "Dana Okafor",
+  "at": "2027-01-04T10:30:00Z",
+  "recordedAt": "2027-01-04T10:30:01Z",
+  "state": "approved"
+}
+```
+
+### `GET /api/attestations`
+
+Lists a page's attestations, newest first.
+
+**Auth:** `api-key` (Authorization: Bearer \<key> with an API key of scope attest, which only an administrator issues. No session, Basic sign-in or other scope is accepted: a key of scope all is refused too. Errors use the standard envelope with a machine-readable reason where one is given. No answer holds page body text.). **Rate tier:** `standard`. **Served by:** `wikantik-rest/src/main/java/com/wikantik/rest/AttestationsResource.java`, mapped at `/api/attestations`.
+
+**Parameters**
+
+| Name | In | Required | Default | Description |
+|---|---|---|---|---|
+| `canonicalId` | query | yes |  | The page. |
+| `limit` | query | no | `50` | Records in the answer, at least 1; more than 500 counts as 500. |
+
+**Response fields**
+
+| Field | Type | Description |
+|---|---|---|
+| `attestations` | object[] | Each with the fields of the POST answer, and: |
+| `attestations[].source` | object | product, item and url. |
+| `attestations[].note` | string or null | The record's note. |
+| `attestations[].withdrawnBy` | string | Only for a withdrawn record: display name of who withdrew it. |
+
+**Errors**
+
+| Status | When |
+|---|---|
+| 400 | canonicalId is missing or malformed, or limit is not a positive integer (reason invalid). |
+| 404 | No page has this id, or it was deleted (reason page_missing). |
+| 401 | No key, or an unknown or revoked one. |
+| 403 | The key does not hold attest (reason scope). |
+| 404 | wikantik.attestation.enabled is false (no reason); every call answers this before any other check. |
+| 429 | Rate limit; Retry-After says how long to wait. |
+| 503 | The key store or the attestation tables are unavailable. |
+
+Example request:
+
+```bash
+GET /api/attestations?canonicalId=01MB5C8BN8E9M28216JFHV8BY2&limit=50
+```
+
+Example response:
+
+```json
+{
+  "attestations": []
 }
 ```
 

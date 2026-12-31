@@ -40,14 +40,20 @@ public class GetPageByIdTool extends AbstractMcpTool {
 
     private final StructuralIndexService service;
     private final PageViewGate viewGate;
+    private final Approvals approvals;
 
     public GetPageByIdTool( final StructuralIndexService service ) {
         this( service, PageViewGate.ALLOW_ALL );
     }
 
     public GetPageByIdTool( final StructuralIndexService service, final PageViewGate viewGate ) {
+        this( service, viewGate, Approvals.NONE );
+    }
+
+    GetPageByIdTool( final StructuralIndexService service, final PageViewGate viewGate, final Approvals approvals ) {
         this.service = service;
         this.viewGate = viewGate == null ? PageViewGate.ALLOW_ALL : viewGate;
+        this.approvals = approvals;
     }
 
     @Override public String name() { return TOOL_NAME; }
@@ -83,7 +89,8 @@ public class GetPageByIdTool extends AbstractMcpTool {
         return McpSchema.Tool.builder()
                 .name( TOOL_NAME )
                 .description( "Resolve a canonical id to the current page descriptor. Returns " +
-                        "{id, slug, title, type, cluster, tags, summary, updated}. Prefer this over " +
+                        "{id, slug, title, type, cluster, tags, summary, updated}, plus approval {state, version, at} " +
+                        "for a page with a design approval (by, item and url for a key with mcp_agent). Prefer this over " +
                         "get_page when citing sources — the canonical id is stable across renames." )
                 .inputSchema( new McpSchema.JsonSchema( "object", props, List.of(), null, null, null ) )
                 .outputSchema( outputSchema )
@@ -114,6 +121,8 @@ public class GetPageByIdTool extends AbstractMcpTool {
         if ( !viewGate.canView( found.get().slug() ) ) {
             return McpToolUtils.errorResult( KnowledgeMcpUtils.GSON, "no page for canonical_id " + canonicalId );
         }
-        return McpToolUtils.jsonResult( KnowledgeMcpUtils.GSON, found.get() );
+        final PageDescriptor page = found.get();
+        return McpToolUtils.jsonResult( KnowledgeMcpUtils.GSON, ApprovalJson.beside( page,
+                approvals.summaries( List.of( page.canonicalId() ) ).get( page.canonicalId() ) ) );
     }
 }

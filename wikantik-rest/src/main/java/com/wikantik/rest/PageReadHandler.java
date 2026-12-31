@@ -18,6 +18,7 @@
  */
 package com.wikantik.rest;
 
+import com.wikantik.attestation.ApprovalViews;
 import com.google.gson.JsonObject;
 import com.wikantik.api.core.Context;
 import com.wikantik.api.core.Engine;
@@ -105,6 +106,8 @@ final class PageReadHandler {
 
         final Map< String, Object > result = new LinkedHashMap<>();
         result.put( "name", page.getName() );
+        // Before the text, and worked out for this caller on every read (DPA-21).
+        putApproval( result, request, page.getName(), canEdit );
         result.put( "content", parsed.body() );
         if ( render ) {
             result.put( "contentHtml", renderHtml( request, pageName, page, rawText ) );
@@ -153,6 +156,17 @@ final class PageReadHandler {
     }
 
     /** {@code {summary: <expanded>}} for a page with a string summary; {@code null} (omit the block) otherwise. */
+    /** Who approved and in which work item go only to a signed-in reader who may edit the page. */
+    private void putApproval( final Map< String, Object > result, final HttpServletRequest request,
+                              final String pageName, final boolean canEdit ) {
+        final ApprovalViews views = RestApprovals.of( servlet );
+        if ( views == null ) {
+            return;
+        }
+        final boolean people = canEdit && Wiki.session().find( servlet.getEngine(), request ).isAuthenticated();
+        views.forSlug( pageName, people ).ifPresent( approval -> result.put( "approval", approval ) );
+    }
+
     private Map< String, Object > resolvedBlock( final ParsedPage parsed ) {
         final ParsedPage expanded = com.wikantik.livevalues.LiveFrontmatter.expandSummary( parsed,
                 com.wikantik.livevalues.LiveValuesLookup.of( servlet.getEngine() ) );

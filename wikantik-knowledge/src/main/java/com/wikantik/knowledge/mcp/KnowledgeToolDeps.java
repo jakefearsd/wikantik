@@ -18,6 +18,7 @@
  */
 package com.wikantik.knowledge.mcp;
 
+import com.wikantik.attestation.ApprovalViews;
 import com.wikantik.knowledge.currency.PageCurrency;
 import com.wikantik.agentreports.AgentReportService;
 import com.wikantik.api.agent.ForAgentProjectionService;
@@ -52,6 +53,7 @@ final class KnowledgeToolDeps {
     private final PageManager pageManager;
     private final StructuralIndexService structuralIndex;
     private final ForAgentProjectionService forAgent;
+    private final Approvals approvals;
     private final BundleAssemblyService bundleService;
     private final BriefingAssemblyService briefingService;
     private final OntologyModelManager ontoMgr;
@@ -69,12 +71,14 @@ final class KnowledgeToolDeps {
     private final double partialSimilarity;
     private final boolean clusterPrefilter;
     private final PageCurrency currency;
+    private final Supplier< com.wikantik.attestation.AttestationStore > attestations;
 
     private KnowledgeToolDeps( final Builder b ) {
         this.ctxService = b.ctxService;
         this.pageManager = b.pageManager;
         this.structuralIndex = b.structuralIndex;
         this.forAgent = b.forAgent;
+        this.approvals = new Approvals( b.approvalViews, b.approvalPeople );
         this.bundleService = b.bundleService;
         this.briefingService = b.briefingService;
         this.ontoMgr = b.ontoMgr;
@@ -92,6 +96,7 @@ final class KnowledgeToolDeps {
         this.partialSimilarity = b.partialSimilarity;
         this.clusterPrefilter = b.clusterPrefilter;
         this.currency = java.util.Objects.requireNonNullElse( b.currency, PageCurrency.NONE );
+        this.attestations = java.util.Objects.requireNonNullElse( b.attestations, () -> null );
     }
 
     static Builder builder() {
@@ -102,6 +107,7 @@ final class KnowledgeToolDeps {
     PageManager pageManager() { return pageManager; }
     StructuralIndexService structuralIndex() { return structuralIndex; }
     ForAgentProjectionService forAgent() { return forAgent; }
+    Approvals approvals() { return approvals; }
     BundleAssemblyService bundleService() { return bundleService; }
     BriefingAssemblyService briefingService() { return briefingService; }
     OntologyModelManager ontoMgr() { return ontoMgr; }
@@ -120,12 +126,16 @@ final class KnowledgeToolDeps {
     double partialSimilarity() { return partialSimilarity; }
     boolean clusterPrefilter() { return clusterPrefilter; }
     PageCurrency currency() { return currency; }
+    /** Supplies null while the attestation feature is off. */
+    Supplier< com.wikantik.attestation.AttestationStore > attestations() { return attestations; }
 
     static final class Builder {
         private ContextRetrievalService ctxService;
         private PageManager pageManager;
         private StructuralIndexService structuralIndex;
         private ForAgentProjectionService forAgent;
+        private Supplier< ApprovalViews > approvalViews = () -> null;
+        private boolean approvalPeople;
         private BundleAssemblyService bundleService;
         private BriefingAssemblyService briefingService;
         private OntologyModelManager ontoMgr;
@@ -143,7 +153,9 @@ final class KnowledgeToolDeps {
         private double partialSimilarity = com.wikantik.api.bundle.BundleCoverage.DEFAULT_PARTIAL_SIMILARITY;
         private boolean clusterPrefilter;
         private PageCurrency currency;
+        private Supplier< com.wikantik.attestation.AttestationStore > attestations;
 
+        Builder attestations( final Supplier< com.wikantik.attestation.AttestationStore > v ) { this.attestations = v; return this; }
         Builder clusterPrefilter( final boolean v ) { this.clusterPrefilter = v; return this; }
 
         Builder coverageThresholds( final double strong, final double partial ) {
@@ -157,6 +169,10 @@ final class KnowledgeToolDeps {
         Builder pageManager( final PageManager v ) { this.pageManager = v; return this; }
         Builder structuralIndex( final StructuralIndexService v ) { this.structuralIndex = v; return this; }
         Builder forAgent( final ForAgentProjectionService v ) { this.forAgent = v; return this; }
+        /** The approval reads, giving null while the feature is off. */
+        Builder approvalViews( final Supplier< ApprovalViews > v ) { this.approvalViews = v; return this; }
+        /** Whether this set's answers name who approved and in which work item. */
+        Builder approvalPeople( final boolean v ) { this.approvalPeople = v; return this; }
         Builder bundleService( final BundleAssemblyService v ) { this.bundleService = v; return this; }
         Builder briefingService( final BriefingAssemblyService v ) { this.briefingService = v; return this; }
         Builder ontoMgr( final OntologyModelManager v ) { this.ontoMgr = v; return this; }

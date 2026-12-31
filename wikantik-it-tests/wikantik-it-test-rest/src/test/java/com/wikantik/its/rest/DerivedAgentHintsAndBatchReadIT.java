@@ -376,6 +376,26 @@ public class DerivedAgentHintsAndBatchReadIT {
         }
     }
 
+    /**
+     * {@code approved: true} is in the advertised schema, and a page nobody approved answers {@code not_approved} with no
+     * text (this module's wiki has attestations on).
+     */
+    @Test
+    @Order( 4 )
+    void readPages_approved_unapprovedPageHasNoText() {
+        try ( final McpSyncClient mcp = buildKnowledgeMcpClient() ) {
+            final McpSchema.Tool tool = mcp.listTools().tools().stream()
+                    .filter( t -> "read_pages".equals( t.name() ) ).findFirst().orElseThrow();
+            assertTrue( String.valueOf( tool.inputSchema() ).contains( "approved" ), String.valueOf( tool.inputSchema() ) );
+
+            final JsonObject entry = extractResultJson( mcp.callTool( new McpSchema.CallToolRequest( "read_pages",
+                    Map.of( "slugs", List.of( "Main" ), "approved", true ) ) ) ).getAsJsonArray( "pages" )
+                    .get( 0 ).getAsJsonObject();
+            assertEquals( "not_approved", entry.get( "error" ).getAsString(), entry.toString() );
+            assertTrue( entry.get( "content" ) == null || entry.get( "content" ).isJsonNull(), entry.toString() );
+        }
+    }
+
     // ---- Scenario 3: /admin/agent-grade-audit ----
 
     /**

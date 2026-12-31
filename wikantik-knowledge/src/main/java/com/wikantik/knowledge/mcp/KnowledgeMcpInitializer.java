@@ -18,6 +18,8 @@
  */
 package com.wikantik.knowledge.mcp;
 
+import com.wikantik.attestation.ApprovalViews;
+import com.wikantik.attestation.AttestationStore;
 import io.modelcontextprotocol.server.McpServer;
 import io.modelcontextprotocol.server.McpSyncServer;
 import io.modelcontextprotocol.server.transport.HttpServletStreamableServerTransportProvider;
@@ -146,6 +148,7 @@ public class KnowledgeMcpInitializer implements ServletContextListener {
                 .pageManager( pageManager )
                 .structuralIndex( structuralIndex )
                 .forAgent( forAgent )
+                .approvalViews( () -> approvalViews( engine, pageManager ) )
                 .bundleService( kg.bundleAssemblyService() )
                 .briefingService( kg.briefingAssemblyService() )
                 .ontoMgr( ontoMgr )
@@ -159,6 +162,9 @@ public class KnowledgeMcpInitializer implements ServletContextListener {
                 .currency( com.wikantik.knowledge.currency.PageCurrency.of( pageManager, structuralIndex,
                     () -> com.wikantik.livevalues.LiveValuesLookup.of( engine ) ) )
                 .agentReports( () -> agentReportService( engine ) )
+                // Registered at boot only while wikantik.attestation.enabled is on (AttestationWiring).
+                .attestations( () -> engine instanceof com.wikantik.WikiEngine we
+                        ? we.getManager( com.wikantik.attestation.AttestationStore.class ) : null )
                 .coverageThresholds(
                     com.wikantik.util.TextUtil.getDoubleProperty( engine.getWikiProperties(),
                         "wikantik.bundle.coverage.strong_similarity", com.wikantik.api.bundle.BundleCoverage.DEFAULT_STRONG_SIMILARITY ),
@@ -209,6 +215,13 @@ public class KnowledgeMcpInitializer implements ServletContextListener {
         return engine instanceof com.wikantik.WikiEngine we ? we.agentReportService() : null;
     }
 
+    /** The approval reads, or null while the feature is off: then the engine holds no attestation store. */
+    static ApprovalViews approvalViews( final Engine engine, final PageManager pageManager ) {
+        final AttestationStore store = engine instanceof com.wikantik.WikiEngine we
+                ? we.getManager( AttestationStore.class ) : null;
+        return store == null ? null : new ApprovalViews( store, pageManager );
+    }
+
     /** Publishes the registered tool count as the {@code tools.knowledge} live value. */
     static void publishToolCount( final Engine engine, final List< McpTool > tools ) {
         com.wikantik.livevalues.ToolCountLiveValue.register( engine, "tools.knowledge", tools.size() );
@@ -222,9 +235,13 @@ public class KnowledgeMcpInitializer implements ServletContextListener {
         return "Agent-facing MCP endpoint. For wiki structure (fastest, " +
             "no full-text search) use list_clusters, list_tags, list_pages_by_filter, " +
             "or get_page_by_id; get_page_neighbors lists a page's wikilinks in and out " +
-            "plus its cluster siblings. For wiki content use assemble_bundle " +
+            "plus its cluster siblings. Where a page has a design approval, list_pages_by_filter, get_page_by_id, " +
+            "get_page_for_agent and assemble_bundle carry approval {state, version, at}; changed_since_approval or " +
+            "changed_since_built means the text is not the approved one (changed: the requirement ids that differ). " +
+            "For wiki content use assemble_bundle " +
             "(primary answer-grounding tool: up to 6 sections by coverage, pointers only when coverage is weak; optional maxSections, clusters, includeWeak and cite: \"full\"), retrieve_context (page/section discovery), " +
-            "get_page (pinned fetch), read_pages (batched markdown fetch, max 20), " +
+            "get_page (pinned fetch), read_pages (batched markdown fetch, max 20; approved: true gives each page's " +
+            "approved text instead of the current one), " +
             "get_briefing (session-start briefing: your project's pages and the contracts it cites), " +
             "list_pages (browse), or list_metadata_values (discovery). " +
             "file_agent_report is this endpoint's only write: when you finish a piece of work, file one short field " +
@@ -279,7 +296,7 @@ public class KnowledgeMcpInitializer implements ServletContextListener {
         tools.add( new ListPagesTool( ctxService, viewGate ) );
         tools.add( new ListMetadataValuesTool( ctxService, viewGate ) );
         tools.add( new ReadPagesTool( deps.pageManager(), ReadPagesMetrics.resolveAndBind(), viewGate,
-                deps.liveValues() ) );
+                deps.liveValues(), deps.attestations() ) );
     }
 
     private static void addStructuralSpineTools( final List< McpTool > tools, final KnowledgeToolDeps deps ) {
@@ -290,21 +307,22 @@ public class KnowledgeMcpInitializer implements ServletContextListener {
         final PageViewGate viewGate = deps.viewGate();
         tools.add( new ListClustersTool( structuralIndex, viewGate ) );
         tools.add( new ListTagsTool( structuralIndex, viewGate ) );
-        tools.add( new ListPagesByFilterTool( structuralIndex, viewGate ) );
-        tools.add( new GetPageByIdTool( structuralIndex, viewGate ) );
+        tools.add( new ListPagesByFilterTool( structuralIndex, viewGate, deps.approvals() ) );
+        tools.add( new GetPageByIdTool( structuralIndex, viewGate, deps.approvals() ) );
         tools.add( new GetPageNeighborsTool( structuralIndex, deps.referenceManager(), viewGate ) );
     }
 
     private static void addProjectionAndBundleTools( final List< McpTool > tools, final KnowledgeToolDeps deps ) {
         final PageViewGate viewGate = deps.viewGate();
         if ( deps.forAgent() != null ) {
-            tools.add( new GetPageForAgentTool( deps.forAgent(), viewGate, deps.publicIdentity(), deps.draftActive() ) );
+            tools.add( new GetPageForAgentTool( deps.forAgent(), viewGate, deps.publicIdentity(), deps.draftActive(),
+                    deps.approvals() ) );
         }
         if ( deps.bundleService() != null ) {
             // Resolve the query log lazily (the service is set during engine startup; resolving
             // at call time avoids any startup-ordering coupling). Agent-by-construction surface.
             tools.add( new AssembleBundleTool( deps.bundleService(), deps.queryLog(), viewGate, deps.structuralIndex(),
-                    deps.clusterPrefilter(), deps.currency() ) );
+                    deps.clusterPrefilter(), deps.currency(), deps.approvals() ) );
         }
         if ( deps.briefingService() != null ) {
             tools.add( new GetBriefingTool( deps.briefingService(), deps.queryLog(), deps.briefingLog(), viewGate,
@@ -327,10 +345,10 @@ public class KnowledgeMcpInitializer implements ServletContextListener {
      * be built, the agent set is empty and agents read as guests; the error log says why.
      */
     static ToolViews toolViews( final Engine engine, final PageManager pageManager, final KnowledgeToolDeps.Builder deps ) {
-        final List< McpTool > guest = assembleTools( deps.viewGate( guestViewGate( engine ) ).searchContext( () -> null ).build() );
+        final List< McpTool > guest = assembleTools( deps.viewGate( guestViewGate( engine ) ).approvalPeople( false ).searchContext( () -> null ).build() );
         try {
             final Session agent = WikiSession.agentReaderSession( engine );
-            return new ToolViews( guest, assembleTools( deps.viewGate( viewGateOf( engine, agent ) )
+            return new ToolViews( guest, assembleTools( deps.viewGate( viewGateOf( engine, agent ) ).approvalPeople( true )
                     .searchContext( () -> searchContext( engine, pageManager, agent ) ).build() ) );
         } catch ( final RuntimeException e ) {
             LOG.error( "Knowledge MCP: could not build the agent view, so keys that may read private clusters see "

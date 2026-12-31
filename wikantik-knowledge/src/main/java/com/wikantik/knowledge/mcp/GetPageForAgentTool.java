@@ -66,6 +66,7 @@ public class GetPageForAgentTool extends AbstractMcpTool {
     private final PageViewGate viewGate;
     private final Supplier< PublicIdentity > publicIdentity;
     private final Predicate< String > draftActive;
+    private final Approvals approvals;
 
     public GetPageForAgentTool( final ForAgentProjectionService service ) {
         this( service, PageViewGate.ALLOW_ALL );
@@ -90,6 +91,13 @@ public class GetPageForAgentTool extends AbstractMcpTool {
      */
     public GetPageForAgentTool( final ForAgentProjectionService service, final PageViewGate viewGate,
                                 final Supplier< PublicIdentity > publicIdentity, final Predicate< String > draftActive ) {
+        this( service, viewGate, publicIdentity, draftActive, Approvals.NONE );
+    }
+
+    GetPageForAgentTool( final ForAgentProjectionService service, final PageViewGate viewGate,
+                         final Supplier< PublicIdentity > publicIdentity, final Predicate< String > draftActive,
+                         final Approvals approvals ) {
+        this.approvals = approvals;
         this.draftActive = draftActive == null ? p -> false : draftActive;
         this.service = service;
         this.viewGate = viewGate == null ? PageViewGate.ALLOW_ALL : viewGate;
@@ -146,7 +154,10 @@ public class GetPageForAgentTool extends AbstractMcpTool {
                         "recent changes, and MCP tool hints — without the full page body. Prefer " +
                         "this over get_page when the agent only needs to orient itself; follow up " +
                         "with read_pages for the full body, or get_page_neighbors for its links and " +
-                        "cluster siblings." )
+                        "cluster siblings. A page with a design approval also carries approval {state, version, at}, first " +
+                        "(by, item and url for a key with mcp_agent): state is draft, approved, changed_since_approval, " +
+                        "built or changed_since_built, and in the changed states changed lists the requirement ids that " +
+                        "differ from the approved text, when that text is available." )
                 .inputSchema( new McpSchema.JsonSchema( "object", props, List.of( "canonical_id" ),
                         null, null, null ) )
                 .outputSchema( outputSchema )
@@ -181,6 +192,21 @@ public class GetPageForAgentTool extends AbstractMcpTool {
         final ForAgentProjection projection = maybe.get().withDisplayNames( publicIdentity.get() );
         final JsonObject payload = PROJECTION_GSON.toJsonTree( projection ).getAsJsonObject();
         payload.addProperty( "draft_active", draftActive.test( projection.slug() ) );
-        return McpToolUtils.jsonResult( PROJECTION_GSON, payload );
+        return McpToolUtils.jsonResult( PROJECTION_GSON, withApproval( payload, projection.canonicalId() ) );
+    }
+
+    /**
+     * Puts {@code approval} first, so that a changed page says so before any of its text (DPA-21). Added here, never
+     * on the cached projection: it depends on the caller and on records the cache key does not see.
+     */
+    private JsonObject withApproval( final JsonObject payload, final String canonicalId ) {
+        final Map< String, Object > approval = approvals.withChanges( List.of( canonicalId ) ).get( canonicalId );
+        if ( approval == null ) {
+            return payload;
+        }
+        final JsonObject out = new JsonObject();
+        out.add( "approval", PROJECTION_GSON.toJsonTree( approval ) );
+        payload.entrySet().forEach( e -> out.add( e.getKey(), e.getValue() ) );
+        return out;
     }
 }

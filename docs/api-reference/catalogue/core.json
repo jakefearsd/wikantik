@@ -202,6 +202,26 @@
           "description": "The q value as sent."
         },
         {
+          "field": "pages",
+          "type": "object[]",
+          "description": "Present only while wikantik.attestation.enabled is true and a returned section's page has an attestation; comes before sections."
+        },
+        {
+          "field": "pages[].slug",
+          "type": "string",
+          "description": "Page name."
+        },
+        {
+          "field": "pages[].canonicalId",
+          "type": "string",
+          "description": "Rename-stable id of the page."
+        },
+        {
+          "field": "pages[].approval",
+          "type": "object",
+          "description": "{state, version, at, changed}: state is draft, approved, changed_since_approval, built or changed_since_built; changed lists the requirement ids that differ from the approved text, in the changed states when that text is available."
+        },
+        {
           "field": "sections",
           "type": "object[]",
           "description": "Ranked, cited evidence sections, best first."

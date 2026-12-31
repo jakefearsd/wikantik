@@ -30,6 +30,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.sql.Types;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -66,6 +67,20 @@ public final class PageBodyStateRepository {
         }
     }
 
+    /** The rows of the given pages, deleted pages included, in one read. */
+    public List< PageBodyState > findByIds( final Collection< String > canonicalIds ) {
+        if ( canonicalIds.isEmpty() ) {
+            return List.of();
+        }
+        try {
+            return jdbc.query( "SELECT " + COLUMNS + " FROM page_body_state WHERE canonical_id = ANY (?)",
+                    ps -> ps.setArray( 1, ps.getConnection().createArrayOf( "bpchar", canonicalIds.toArray() ) ),
+                    PageBodyStateRepository::toState );
+        } catch ( final SQLException e ) {
+            throw failed( "read of the rows of " + canonicalIds.size() + " pages", e );
+        }
+    }
+
     /** The rows of pages that are not deleted and are recorded under {@code slug}. */
     public List< PageBodyState > findLiveBySlug( final String slug ) {
         try {
@@ -73,6 +88,20 @@ public final class PageBodyStateRepository {
                     ps -> ps.setString( 1, slug ), PageBodyStateRepository::toState );
         } catch ( final SQLException e ) {
             throw failed( "read of the rows of " + slug, e );
+        }
+    }
+
+    /** As {@link #findLiveBySlug}, for several names in one read. */
+    public List< PageBodyState > findLiveBySlugs( final Collection< String > slugs ) {
+        if ( slugs.isEmpty() ) {
+            return List.of();
+        }
+        try {
+            return jdbc.query( "SELECT " + COLUMNS + " FROM page_body_state WHERE slug = ANY (?) AND NOT deleted",
+                    ps -> ps.setArray( 1, ps.getConnection().createArrayOf( "text", slugs.toArray() ) ),
+                    PageBodyStateRepository::toState );
+        } catch ( final SQLException e ) {
+            throw failed( "read of the rows of " + slugs.size() + " names", e );
         }
     }
 

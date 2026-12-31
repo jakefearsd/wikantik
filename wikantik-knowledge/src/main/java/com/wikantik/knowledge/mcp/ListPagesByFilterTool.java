@@ -44,14 +44,21 @@ public class ListPagesByFilterTool extends AbstractMcpTool {
 
     private final StructuralIndexService service;
     private final PageViewGate viewGate;
+    private final Approvals approvals;
 
     public ListPagesByFilterTool( final StructuralIndexService service ) {
         this( service, PageViewGate.ALLOW_ALL );
     }
 
     public ListPagesByFilterTool( final StructuralIndexService service, final PageViewGate viewGate ) {
+        this( service, viewGate, Approvals.NONE );
+    }
+
+    ListPagesByFilterTool( final StructuralIndexService service, final PageViewGate viewGate,
+                           final Approvals approvals ) {
         this.service = service;
         this.viewGate = viewGate == null ? PageViewGate.ALLOW_ALL : viewGate;
+        this.approvals = approvals;
     }
 
     @Override public String name() { return TOOL_NAME; }
@@ -98,6 +105,8 @@ public class ListPagesByFilterTool extends AbstractMcpTool {
                 .description( "List wiki pages matching a structural filter (type, cluster, tags, freshness). " +
                         "The tags filter also matches inline #tags; descriptors carry them in inlineTags. " +
                         "type must be one of hub, article, reference, runbook, design; any other value is refused. " +
+                        "A page with a design approval also carries approval {state, version, at}, by, item and url " +
+                        "added for a key with mcp_agent. " +
                         "Returns {pages: [PageDescriptor], count}; count is the number returned, and truncated: true with a " +
                         "nextCursor means that more pages match: pass it as cursor and repeat until there is none. An answer stays " +
                         "below 45,000 characters (about 80 pages), whatever the limit. Prefer this over free-text retrieval for " +
@@ -131,20 +140,26 @@ public class ListPagesByFilterTool extends AbstractMcpTool {
                 arguments.get( "limit" ) instanceof Number n ? n.intValue() : 100,
                 Optional.ofNullable( (String) arguments.get( "cursor" ) ) );
         final List< PageDescriptor > visible = visiblePages( filter );
-        final List< PageDescriptor > shown = visible.subList( 0, fitting( visible, filter.limit() ) );
-        final boolean truncated = shown.size() < visible.size();
+        // One read for the whole listing; a descriptor without an approval stays as it was.
+        final Map< String, Map< String, Object > > approved =
+                approvals.summaries( visible.stream().map( PageDescriptor::canonicalId ).toList() );
+        final List< Object > entries = visible.stream()
+                .map( d -> ApprovalJson.beside( d, approved.get( d.canonicalId() ) ) ).toList();
+        final List< Object > shown = entries.subList( 0, fitting( entries, filter.limit() ) );
+        final boolean truncated = shown.size() < entries.size();
         final Map< String, Object > out = new LinkedHashMap<>();
         out.put( "pages", shown );
         out.put( "count", shown.size() );
         if ( truncated ) {
             out.put( "truncated", true );
-            out.put( "nextCursor", shown.get( shown.size() - 1 ).canonicalId() );
+            out.put( "nextCursor", visible.get( shown.size() - 1 ).canonicalId() );
         }
-        return McpToolUtils.jsonResult( KnowledgeMcpUtils.GSON, out );
+        // With approvals the entries hold Gson trees, which only Gson writes correctly into structuredContent.
+        return McpToolUtils.jsonResult( KnowledgeMcpUtils.GSON,
+                approved.isEmpty() ? out : KnowledgeMcpUtils.GSON.toJsonTree( out ) );
     }
 
-    /** How many of {@code pages} go into one answer: at most {@code limit} and what AnswerSize allows, but at least one. */
-    private static int fitting( final List< PageDescriptor > pages, final int limit ) {
+    private static int fitting( final List< Object > pages, final int limit ) {
         int count = 0;
         int chars = ENVELOPE;
         while ( count < Math.min( limit, pages.size() ) ) {
@@ -157,11 +172,6 @@ public class ListPagesByFilterTool extends AbstractMcpTool {
         return count;
     }
 
-    /**
-     * The matching pages this caller may view (see PageViewGate), up to one more than the limit: the extra one says that
-     * the list was cut. The limit counts visible pages, so hidden ones must not use up its slots: the walk goes past them
-     * in canonical-id order until it has enough or the index is exhausted.
-     */
     private List< PageDescriptor > visiblePages( final StructuralFilter filter ) {
         final List< PageDescriptor > visible = new ArrayList<>();
         StructuralFilter next = filter;

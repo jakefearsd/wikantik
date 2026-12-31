@@ -62,8 +62,11 @@ public class AssembleBundleTool extends AbstractMcpTool {
     private static final String DESCRIPTION = "PRIMARY tool for answering a question from the wiki: ranked, "
             + "de-duplicated, version-pinned wiki sections to ground your answer on. Ground your answer ONLY in the "
             + "returned text and cite it as slug @ version. Does NOT synthesize an answer. Returns {query, coverage: "
-            + "{confidence, topSimilarity}, pages: [{slug, version, edited, verified, title, sections: [{heading, score, notes, text, truncated}]}], "
-            + "nearest, hint, scope}; edited, verified, title, notes, truncated, nearest, hint and scope appear only when they apply. "
+            + "{confidence, topSimilarity}, pages: [{slug, version, edited, verified, approval, title, sections: [{heading, score, notes, text, truncated}]}], "
+            + "nearest, hint, scope}; edited, verified, approval, title, notes, truncated, nearest, hint and scope appear only when they apply. "
+            + "'approval' {state, version, at} is on a page with a design approval (by, item and url for a key with "
+            + "mcp_agent): with state changed_since_approval or changed_since_built the text is not the approved text, "
+            + "and 'changed' lists the requirement ids that differ, when the approved text is available. "
             + "'notes' says what has replaced (Superseded by) or partly changed (Changed by) a section since it was "
             + "written: where the two disagree, follow the note. Pages come in the "
             + "rank order of their best section; title + heading is the section's full heading path. How many "
@@ -90,6 +93,7 @@ public class AssembleBundleTool extends AbstractMcpTool {
     /** True: {@code clusters} is applied inside retrieval; false: by over-fetching a pool and dropping afterwards. */
     private final boolean clusterPrefilter;
     private final PageCurrency currency;
+    private final Approvals approvals;
 
     public AssembleBundleTool( final BundleAssemblyService service,
                                final Supplier< QueryLogService > queryLog ) {
@@ -124,6 +128,17 @@ public class AssembleBundleTool extends AbstractMcpTool {
                                final StructuralIndexService structuralIndex,
                                final boolean clusterPrefilter,
                                final PageCurrency currency ) {
+        this( service, queryLog, viewGate, structuralIndex, clusterPrefilter, currency, Approvals.NONE );
+    }
+
+    AssembleBundleTool( final BundleAssemblyService service,
+                        final Supplier< QueryLogService > queryLog,
+                        final PageViewGate viewGate,
+                        final StructuralIndexService structuralIndex,
+                        final boolean clusterPrefilter,
+                        final PageCurrency currency,
+                        final Approvals approvals ) {
+        this.approvals = approvals;
         this.currency = currency;
         this.clusterPrefilter = clusterPrefilter;
         this.service = service;
@@ -202,7 +217,8 @@ public class AssembleBundleTool extends AbstractMcpTool {
         logQuery( req, outcome );
         return McpToolUtils.jsonTextResult( McpToolUtils.SHARED_GSON, AssembleBundleWire.grouped( bundle.query(),
                 outcome, req.citeFull(), req.clusters(), droppedCount( req, viewable, inScope ),
-                currency.snapshot() ) );
+                currency.snapshot(), approvals.withChanges(
+                        outcome.sections().stream().map( BundleSection::canonicalId ).toList() ) ) );
     }
 
     private AssembleBundleRequest validated( final Map< String, Object > arguments ) {

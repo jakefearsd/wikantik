@@ -18,6 +18,9 @@
  */
 package com.wikantik.rest;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.wikantik.attestation.ApprovalViews;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.wikantik.WikiEngine;
@@ -40,6 +43,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -79,6 +83,10 @@ public class BundleResource extends RestServletBase {
     }
 
     /** Retrieval-query log, or {@code null} when logging is disabled/unwired. Test-overridable. */
+    protected ApprovalViews approvalViews() {
+        return getEngine() == null ? null : RestApprovals.of( this );
+    }
+
     protected QueryLogService queryLogService() {
         return getEngine() instanceof WikiEngine we ? we.queryLogService() : null;
     }
@@ -153,7 +161,7 @@ public class BundleResource extends RestServletBase {
 
         resp.setStatus( 200 );
         resp.setContentType( "application/json; charset=UTF-8" );
-        resp.getWriter().write( BUNDLE_GSON.toJson( bundle ) );
+        resp.getWriter().write( BUNDLE_GSON.toJson( withApprovals( bundle ) ) );
 
         // Harvest the query for corpus-grounding (async + fail-open; never affects the response
         // above). coverage.confidence() is the datum the AGENT_GAP content-intelligence rule
@@ -168,6 +176,42 @@ public class BundleResource extends RestServletBase {
     }
 
     /** Emits the raw dense + BM25 chunk rankings (id + score) for the offline sweep harness. */
+    /**
+     * The bundle, with an entry in {@code pages} before the sections for each of its pages that has a design
+     * approval (DPA-21); unchanged when none has. The approver, work item and link are left out: no caller of this
+     * URL comes with a key the wiki verifies.
+     */
+    private Object withApprovals( final ContextBundle bundle ) {
+        final ApprovalViews views = approvalViews();
+        if ( views == null ) {
+            return bundle;
+        }
+        final Map< String, String > slugs = new LinkedHashMap<>();
+        bundle.sections().stream().filter( s -> s.canonicalId() != null )
+                .forEach( s -> slugs.putIfAbsent( s.canonicalId(), s.slug() ) );
+        final Map< String, Map< String, Object > > approvals = views.withChanges( slugs.keySet(), false );
+        if ( approvals.isEmpty() ) {
+            return bundle;
+        }
+        final JsonArray pages = new JsonArray();
+        slugs.forEach( ( id, slug ) -> {
+            if ( approvals.containsKey( id ) ) {
+                final JsonObject page = new JsonObject();
+                page.addProperty( "slug", slug );
+                page.addProperty( "canonicalId", id );
+                page.add( "approval", BUNDLE_GSON.toJsonTree( approvals.get( id ) ) );
+                pages.add( page );
+            }
+        } );
+        final JsonObject whole = BUNDLE_GSON.toJsonTree( bundle ).getAsJsonObject();
+        final JsonObject out = new JsonObject();
+        out.add( "query", whole.get( "query" ) );
+        out.add( "pages", pages );
+        out.add( "sections", whole.get( "sections" ) );
+        out.add( "coverage", whole.get( "coverage" ) );
+        return out;
+    }
+
     private void handleDebugRankings( final HttpServletRequest req, final HttpServletResponse resp,
                                       final String q ) throws IOException {
         resp.setContentType( "application/json; charset=UTF-8" );

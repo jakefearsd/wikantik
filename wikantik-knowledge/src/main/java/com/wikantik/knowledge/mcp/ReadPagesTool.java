@@ -25,6 +25,7 @@ import com.wikantik.api.core.Page;
 import com.wikantik.api.managers.PageManager;
 import com.wikantik.api.providers.PageProvider;
 import com.google.gson.Gson;
+import com.wikantik.attestation.AttestationStore;
 import com.wikantik.mcp.AbstractMcpTool;
 import com.wikantik.mcp.tools.McpToolUtils;
 import com.wikantik.auth.acl.AclDirectiveText;
@@ -38,11 +39,15 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * MCP tool: batched raw-markdown reads for up to 20 pages per call. Per-page
  * failures (not_found, internal_error) come back as data on a 200 response;
- * the call only fails on input validation (empty slugs, over cap).
+ * the call only fails on input validation (empty slugs, over cap). With
+ * {@code approved: true} a page's text is its approved one (DPA-22), or the
+ * entry says why there is none.
  *
  * <p>Mirrors the single-page {@code read_page} tool on /wikantik-admin-mcp,
  * but lives on /knowledge-mcp as part of the agent-grade content surface.</p>
@@ -58,6 +63,7 @@ public class ReadPagesTool extends AbstractMcpTool {
     private final PageViewGate viewGate;
 
     private final java.util.function.Supplier< LiveValues > liveValues;
+    private final java.util.function.Supplier< AttestationStore > attestations;
 
     public ReadPagesTool( final PageManager pageManager, final ReadPagesMetrics metrics ) {
         this( pageManager, metrics, PageViewGate.ALLOW_ALL );
@@ -71,6 +77,14 @@ public class ReadPagesTool extends AbstractMcpTool {
     /** As above; {@code liveValues} is resolved per call (it registers after boot) and null means tokens stay verbatim. */
     public ReadPagesTool( final PageManager pageManager, final ReadPagesMetrics metrics,
                           final PageViewGate viewGate, final java.util.function.Supplier< LiveValues > liveValues ) {
+        this( pageManager, metrics, viewGate, liveValues, () -> null );
+    }
+
+    /** As above; {@code attestations} is resolved per {@code approved} call and null means the feature is off. */
+    public ReadPagesTool( final PageManager pageManager, final ReadPagesMetrics metrics,
+                          final PageViewGate viewGate, final java.util.function.Supplier< LiveValues > liveValues,
+                          final java.util.function.Supplier< AttestationStore > attestations ) {
+        this.attestations = attestations;
         this.liveValues = liveValues;
         this.pageManager = pageManager;
         this.metrics = metrics;
@@ -110,6 +124,12 @@ public class ReadPagesTool extends AbstractMcpTool {
                         + "several, the largest still come as their beginning plus an outline.",
                 "examples", List.of( false ) ) );
 
+        properties.put( "approved", Map.of(
+                "type", "boolean",
+                "description", "Return each page's approved text in place of the current one: the version named by the "
+                        + "newest approval that is not withdrawn.",
+                "examples", List.of( false ) ) );
+
         final Map< String, Object > missingEntry = new LinkedHashMap<>();
         missingEntry.put( "slug", "Missing" );
         missingEntry.put( "content", null );
@@ -132,7 +152,13 @@ public class ReadPagesTool extends AbstractMcpTool {
                               "Pass heading to read one section of each page instead of the whole page " +
                               "(e.g. a section assemble_bundle returned a part of). A page that would make the answer too " +
                               "large comes with truncated: true, its beginning, totalChars and an outline [{heading, level, " +
-                              "chars}] whose heading values can be passed back as heading. A page that fits always comes whole." )
+                              "chars}] whose heading values can be passed back as heading. A page that fits always comes whole. " +
+                              "Pass approved: true for the approved text instead of the current one: such an entry has " +
+                              "approved: true, version (the approved version) and currentVersion; to see what changed, diff " +
+                              "those two versions (GET /api/diff/{page}?from={version}&to={currentVersion}). A page " +
+                              "without an approval answers error not_approved, one whose approved version cannot be " +
+                              "found unchanged approved_text_unavailable, and a wiki with attestations switched off " +
+                              "attestations_off; none of these carries any text." )
                 .inputSchema( new McpSchema.JsonSchema( "object", properties,
                         List.of( "slugs" ), null, null, null ) )
                 .outputSchema( outputSchema )
@@ -150,31 +176,22 @@ public class ReadPagesTool extends AbstractMcpTool {
         // Input validation. Canonical key is `slugs`; accept synonyms an agent may carry over from
         // other tools (e.g. admin MCP `pageNames`) so a reasonable call doesn't hard-fail.
         final List< ? > rawList = McpToolUtils.pageSlugs( arguments );
-        if ( rawList == null || rawList.isEmpty() ) {
-            return McpToolUtils.errorResult( KnowledgeMcpUtils.GSON,
-                    "a page-id list is required and must contain at least one entry (slugs)" );
+        final LinkedHashSet< String > slugs = rawList == null ? new LinkedHashSet<>() : dedupeSlugs( rawList );
+        final String refusal = refusal( rawList, slugs, arguments );
+        if ( refusal != null ) {
+            return McpToolUtils.errorResult( KnowledgeMcpUtils.GSON, refusal );
         }
-        if ( rawList.size() > MAX_SLUGS ) {
-            return McpToolUtils.errorResult( KnowledgeMcpUtils.GSON,
-                    "slugs exceeds cap of " + MAX_SLUGS + " entries" );
-        }
-
-        final LinkedHashSet< String > slugs = dedupeSlugs( rawList );
-        if ( slugs.isEmpty() ) {
-            return McpToolUtils.errorResult( KnowledgeMcpUtils.GSON,
-                    "slugs is required and must contain at least one entry" );
-        }
-
         final Object full = arguments.get( "full" );
-        if ( full != null && !( full instanceof Boolean ) ) {
-            return McpToolUtils.errorResult( KnowledgeMcpUtils.GSON, "full must be true or false" );
-        }
+        final Object approved = arguments.get( "approved" );
 
         final String heading = McpToolUtils.getString( arguments, "heading" );
         final String wantedHeading = heading == null || heading.isBlank() ? null : heading.strip();
         final List< PageFit.Read > reads = new ArrayList<>( slugs.size() );
+        final Set< String > visible = slugs.stream().filter( viewGate::canView )
+                .collect( Collectors.toCollection( LinkedHashSet::new ) );
+        final ApprovedReads approvals = Boolean.TRUE.equals( approved ) ? ApprovedReads.of( attestations, visible ) : null;
         for ( final String slug : slugs ) {
-            reads.add( readOne( slug, wantedHeading ) );
+            reads.add( readOne( slug, visible.contains( slug ), wantedHeading, approvals ) );
         }
         final Map< String, Object > answer = new LinkedHashMap<>();
         // One page asked for whole is a choice; a batch of them is a habit whose answer no client shows.
@@ -185,6 +202,27 @@ public class ReadPagesTool extends AbstractMcpTool {
         }
         answer.put( "pages", reads.stream().map( PageFit.Read::entry ).toList() );
         return McpToolUtils.jsonResult( KnowledgeMcpUtils.GSON, answer );
+    }
+
+    /** What is wrong with the arguments, in the words the caller reads, or null when nothing is. */
+    private static String refusal( final List< ? > rawList, final Set< String > slugs,
+                                   final Map< String, Object > arguments ) {
+        if ( rawList == null || rawList.isEmpty() ) {
+            return "a page-id list is required and must contain at least one entry (slugs)";
+        }
+        if ( rawList.size() > MAX_SLUGS ) {
+            return "slugs exceeds cap of " + MAX_SLUGS + " entries";
+        }
+        if ( slugs.isEmpty() ) {
+            return "slugs is required and must contain at least one entry";
+        }
+        for ( final String flag : List.of( "full", "approved" ) ) {
+            final Object value = arguments.get( flag );
+            if ( value != null && !( value instanceof Boolean ) ) {
+                return flag + " must be true or false";
+            }
+        }
+        return null;
     }
 
     /** Trims, drops nulls and blanks, and removes duplicates while keeping the caller's order. */
@@ -203,12 +241,13 @@ public class ReadPagesTool extends AbstractMcpTool {
      * batch must still return the other pages. The entry key order (slug, content, error) is the
      * wire order clients see.
      */
-    private PageFit.Read readOne( final String slug, final String heading ) {
+    private PageFit.Read readOne( final String slug, final boolean visible, final String heading,
+                                  final ApprovedReads approvals ) {
         final Map< String, Object > entry = new LinkedHashMap<>();
         entry.put( "slug", slug );
         // Guest view-ACL: a restricted page is hidden as not_found — indistinguishable from a
         // missing page — and its body is never read (see PageViewGate).
-        if ( !viewGate.canView( slug ) ) {
+        if ( !visible ) {
             return failed( entry, "not_found" );
         }
         try {
@@ -220,10 +259,20 @@ public class ReadPagesTool extends AbstractMcpTool {
             if ( page == null ) {
                 return failed( entry, "not_found" );
             }
+            final String stored;
+            if ( approvals == null ) {
+                stored = pageManager.getPureText( slug, PageProvider.LATEST_VERSION );
+            } else {
+                final ApprovedReads.Found found = approvals.read( pageManager, slug, page.getVersion(), entry );
+                if ( found.error() != null ) {
+                    return failed( entry, found.error() );
+                }
+                stored = found.text();
+            }
             // No caller here may edit (see PageViewGate), so access-rule directives — which name people
             // by login — are never returned, nor are comments (read-only keys never write the text back).
             final String text = LiveFrontmatter.expandRawText( ReaderText.withoutComments(
-                    AclDirectiveText.strip( pageManager.getPureText( slug, PageProvider.LATEST_VERSION ) ) ),
+                    AclDirectiveText.strip( stored ) ),
                     liveValues.get() );
             if ( heading == null || text == null ) {
                 entry.put( "content", text == null ? "" : text );

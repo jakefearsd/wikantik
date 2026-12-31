@@ -227,6 +227,11 @@
           "description": "Always true on a 200."
         },
         {
+          "field": "approval",
+          "type": "object",
+          "description": "Only while wikantik.attestation.enabled is true and the page has an attestation: {state, version, at, by, item, url, changed}. state is draft, approved, changed_since_approval, built or changed_since_built; version and at are those of the approval (absent for a draft); by, item and url are present only for a signed-in caller who may edit the page; changed lists the requirement ids that differ from the approved text, in the changed states when that text is available. It describes the current text, also with ?version=."
+        },
+        {
           "field": "draft_active",
           "type": "boolean",
           "description": "true while someone has a live collaborative editing session or unpublished draft on the page."
@@ -1251,6 +1256,11 @@
           "field": "data.id",
           "type": "string",
           "description": "The canonical_id."
+        },
+        {
+          "field": "data.approval",
+          "type": "object",
+          "description": "Only for a page with an attestation (wikantik.attestation.enabled), and then first in data: {state, version, at, changed}. state is draft, approved, changed_since_approval, built or changed_since_built; changed lists the requirement ids that differ from the approved text, in the changed states when that text is available."
         },
         {
           "field": "data.slug",

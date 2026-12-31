@@ -176,29 +176,22 @@ public final class PinReads {
         return new Description( page.canonicalId(), page.slug(),
                 title == null || title.toString().isBlank() ? page.slug() : title.toString(), page.version(),
                 page.bodyHash(), page.sections(), page.approval(), approved.isPresent(),
-                changed ? approved.map( text -> difference( text, page ) ).orElse( null ) : null );
+                changed ? approved.map( text -> difference( text, page.text() ) ).orElse( null ) : null );
     }
 
-    /**
-     * The approved text from the page's history, when the version the approval names still holds the text it hashed
-     * (DPA-08, DPA-22).
-     */
+    /** The approved text from the page's history, when it is there (see {@link ApprovedText}). */
     private Optional< String > approvedText( final Current page ) {
-        final PageAttestation approved = page.approval().approved();
-        if ( approved == null || approved.content().version() == null ) {
-            return Optional.empty();
-        }
-        final String text;
+        return approvedText( pages, page.slug(), page.approval().approved() );
+    }
+
+    /** As {@link #approvedText(Current)}, for any reader of this package; {@code approved} may be null. */
+    static Optional< String > approvedText( final PageManager pages, final String slug,
+                                            final PageAttestation approved ) {
         try {
-            if ( !pages.pageExists( page.slug(), approved.content().version() ) ) {
-                return Optional.empty();
-            }
-            text = pages.getPageText( page.slug(), approved.content().version() );
+            return Optional.ofNullable( ApprovedText.read( pages, slug, approved ).text() );
         } catch ( final ProviderException e ) {
-            throw unreadable( page.slug(), e );
+            throw unreadable( slug, e );
         }
-        return text != null && BodyHashes.bodyHash( text ).equals( approved.content().bodyHash() )
-                ? Optional.of( text ) : Optional.empty();
     }
 
     /**
@@ -209,15 +202,16 @@ public final class PinReads {
         return new IllegalStateException( "page " + slug + " could not be read", cause );
     }
 
-    private static Difference difference( final String approvedText, final Current page ) {
+    /** What differs between the approved text and the current one. */
+    static Difference difference( final String approvedText, final String currentText ) {
         final Map< String, List< String > > before = hashesById( BodyHashes.requirementSections( approvedText ) );
-        final Map< String, List< String > > now = hashesById( page.sections() );
+        final Map< String, List< String > > now = hashesById( BodyHashes.requirementSections( currentText ) );
         return new Difference(
                 before.keySet().stream().filter( id -> now.containsKey( id ) && !before.get( id ).equals( now.get( id ) ) )
                         .toList(),
                 only( now.keySet(), before.keySet() ), only( before.keySet(), now.keySet() ),
                 !BodyHashes.outsideRequirementsHash( approvedText )
-                        .equals( BodyHashes.outsideRequirementsHash( page.text() ) ) );
+                        .equals( BodyHashes.outsideRequirementsHash( currentText ) ) );
     }
 
     /** The hashes of the sections under each identifier, identifiers in page order. */

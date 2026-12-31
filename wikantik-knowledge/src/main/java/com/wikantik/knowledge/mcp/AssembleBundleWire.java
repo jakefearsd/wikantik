@@ -41,6 +41,14 @@ final class AssembleBundleWire {
     static Map< String, Object > grouped( final String query, final BundleGate.Outcome outcome, final boolean citeFull,
                                           final List< String > clusters, final Integer outOfScopeDropped,
                                           final PageCurrency currency ) {
+        return grouped( query, outcome, citeFull, clusters, outOfScopeDropped, currency, Map.of() );
+    }
+
+    /** @param approvals the {@code approval} object of each page that has one, by canonical id */
+    static Map< String, Object > grouped( final String query, final BundleGate.Outcome outcome, final boolean citeFull,
+                                          final List< String > clusters, final Integer outOfScopeDropped,
+                                          final PageCurrency currency,
+                                          final Map< String, Map< String, Object > > approvals ) {
         final Map< String, Object > out = new LinkedHashMap<>();
         out.put( "query", query );
         final Map< String, Object > coverage = new LinkedHashMap<>();
@@ -50,7 +58,7 @@ final class AssembleBundleWire {
         final Map< String, List< BundleSection > > byPage = groupByPage( outcome.sections() );
         final List< Object > pages = new ArrayList<>();
         for ( final Map.Entry< String, List< BundleSection > > e : byPage.entrySet() ) {
-            pages.add( page( e.getKey(), e.getValue(), citeFull, currency ) );
+            pages.add( page( e.getKey(), e.getValue(), citeFull, currency, approvals ) );
         }
         out.put( "pages", pages );
         if ( !outcome.nearest().isEmpty() ) {
@@ -80,7 +88,8 @@ final class AssembleBundleWire {
     }
 
     private static Map< String, Object > page( final String slug, final List< BundleSection > sections,
-                                               final boolean citeFull, final PageCurrency currency ) {
+                                               final boolean citeFull, final PageCurrency currency,
+                                               final Map< String, Map< String, Object > > approvals ) {
         final Map< String, Object > page = new LinkedHashMap<>();
         page.put( "slug", slug );
         final CitationHandle first = sections.get( 0 ).citation();
@@ -89,6 +98,11 @@ final class AssembleBundleWire {
         }
         currency.edited( slug ).ifPresent( day -> page.put( "edited", day.toString() ) );
         currency.verified( slug ).ifPresent( day -> page.put( "verified", day.toString() ) );
+        // Before the sections, so a changed page says so before its text (DPA-21).
+        final String canonicalId = sections.get( 0 ).canonicalId();
+        if ( canonicalId != null && approvals.containsKey( canonicalId ) ) {
+            page.put( "approval", approvals.get( canonicalId ) );
+        }
         final String title = sharedTitle( sections );
         if ( title != null ) {
             page.put( "title", title );

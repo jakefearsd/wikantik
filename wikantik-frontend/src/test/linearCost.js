@@ -10,11 +10,13 @@
  * - a ratio over the bound is measured again (at most `retries` more passes, the minimums carried over), because a
  *   stall that lands only on the large input's rounds inflates the ratio. Quadratic work is over the bound on every
  *   pass (about `factor ** 2`), so a retry cannot hide it; a loaded machine has been seen at 9.7 against a bound of 8.
+ *   Two retries were not enough at a load average of 18 under coverage (8.4 for work that measures 4.2 alone: the
+ *   larger input loses more to cache contention, which lasts longer than a stall), hence five.
  */
 
 /**
  * The per-test timeout every `linearCost` test passes (`it(name, fn, LINEAR_COST_TIMEOUT_MS)`): the helper runs the work
- * twelve times (thirty-two with both retries), which outlasts vitest's 5 s default on a slow CI runner while the ratio
+ * twelve times (sixty-two with every retry), which outlasts vitest's 5 s default on a slow CI runner while the ratio
  * itself is fine.
  */
 export const LINEAR_COST_TIMEOUT_MS = 60_000;
@@ -33,7 +35,7 @@ function msOf(fn) {
  * Times `make(n)`'s cost through `run` at `small` and `factor * small`; returns `{ ratio, bound }`.
  * `make(n)` builds the input once per size (not timed); `run(input)` is the timed work.
  */
-export function linearCost(make, run, { small = 5000, factor = 4, rounds = 5, floorMs = 0.5, retries = 2 } = {}) {
+export function linearCost(make, run, { small = 5000, factor = 4, rounds = 5, floorMs = 0.5, retries = 5 } = {}) {
   const a = make(small);
   const b = make(small * factor);
   run(a); // warm up both sizes

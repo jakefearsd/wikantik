@@ -38,6 +38,7 @@ import java.util.Map;
 final class OpenApiDocument {
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
+    private static final Map< String, Object > APPROVAL_REF = Map.of( "$ref", "#/components/schemas/Approval" );
 
     private OpenApiDocument() {}
 
@@ -116,6 +117,8 @@ final class OpenApiDocument {
                         prop( "name", "string", "Wiki page name" ),
                         prop( "reason", "string", "Short human-readable explanation of the link" ) ) ) );
 
+        schemas.put( "Approval", approvalSchema() );
+
         schemas.put( "SearchResult", Map.of(
                 "type", "object",
                 "properties", orderedProps(
@@ -125,6 +128,7 @@ final class OpenApiDocument {
                         prop( "summary", "string", "Page summary from frontmatter, when present" ),
                         prop( "tags", "array", "Page tags from frontmatter, when present" ),
                         prop( "cluster", "string", "Cluster the page belongs to (page frontmatter), when present" ),
+                        Map.entry( "approval", APPROVAL_REF ),
                         Map.entry( "contributingChunks", Map.of(
                                 "type", "array",
                                 "items", Map.of( "$ref", "#/components/schemas/ContributingChunk" ),
@@ -144,6 +148,7 @@ final class OpenApiDocument {
                         prop( "url", "string", "Absolute URL to the page (use verbatim in citations)" ),
                         prop( "summary", "string", "Page summary from frontmatter, when present" ),
                         prop( "tags", "array", "Page tags from frontmatter, when present" ),
+                        Map.entry( "approval", APPROVAL_REF ),
                         prop( "text", "string", "Raw Markdown body (frontmatter stripped)" ),
                         prop( "truncated", "boolean", "True when body was trimmed to maxChars" ),
                         prop( "totalChars", "integer", "Original body length, only present when truncated" ),
@@ -155,6 +160,30 @@ final class OpenApiDocument {
         comp.put( "securitySchemes", securitySchemes );
         comp.put( "schemas", schemas );
         return comp;
+    }
+
+    /** The design approval of a page (DPA-21), the same object as on the wiki's other surfaces. */
+    private static Map< String, Object > approvalSchema() {
+        return Map.of(
+                "type", "object",
+                "description", "The design approval of the page; absent for a page without an approval record",
+                "properties", orderedProps(
+                        Map.entry( "state", Map.of(
+                                "type", "string",
+                                "enum", List.of( "draft", "approved", "changed_since_approval", "built",
+                                        "changed_since_built" ),
+                                "description", "changed_since_approval: the text is not the approved one; "
+                                        + "changed_since_built: it is not a text confirmed as built" ) ),
+                        prop( "version", "integer", "Approved page version; absent for a draft" ),
+                        prop( "at", "string", "ISO-8601 time of the approval; absent for a draft" ),
+                        prop( "by", "string", "Approver; only for a key that covers mcp_agent" ),
+                        prop( "item", "string", "Work item of the approval; only for a key that covers mcp_agent" ),
+                        prop( "url", "string", "Link to the work item; only for a key that covers mcp_agent" ),
+                        Map.entry( "changed", Map.of(
+                                "type", "array",
+                                "items", Map.of( "type", "string" ),
+                                "description", "Requirement identifiers that differ from the approved text; only in "
+                                        + "the changed states and only where the page's text is in the answer" ) ) ) );
     }
 
     private static Map< String, Object > paths() {

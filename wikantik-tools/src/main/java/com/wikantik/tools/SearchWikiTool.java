@@ -33,6 +33,7 @@ import com.wikantik.api.querylog.QueryLogService;
 import com.wikantik.api.querylog.SourceSurface;
 import com.wikantik.api.spi.Wiki;
 import com.wikantik.auth.permissions.PermissionFilter;
+import com.wikantik.page.subsystem.PageSubsystemBridge;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -45,6 +46,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Executes the {@code search_wiki} tool: retrieves context via
@@ -109,11 +111,12 @@ class SearchWikiTool {
         final Set< String > viewable = viewableNames( request, candidateNames( retrieval.pages() ) );
 
         final String publicBaseUrl = config.publicBaseUrl();
-        final List< Map< String, Object > > shaped = new ArrayList<>();
-        for ( final RetrievedPage p : retrieval.pages() ) {
-            if ( shaped.size() >= clamped ) break;
-            if ( !viewable.contains( p.name() ) ) continue;
-            shaped.add( buildEntry( p, request, publicBaseUrl, viewable ) );
+        final List< RetrievedPage > listed = retrieval.pages().stream()
+                .filter( p -> viewable.contains( p.name() ) ).limit( clamped ).toList();
+        final Map< String, Map< String, Object > > approvals = approvals( request, listed );
+        final List< Map< String, Object > > shaped = new ArrayList<>( listed.size() );
+        for ( final RetrievedPage p : listed ) {
+            shaped.add( buildEntry( p, request, publicBaseUrl, viewable, approvals.get( p.name() ) ) );
         }
         final Map< String, Object > out = ResultShaper.orderedMap();
         out.put( "query", query );
@@ -134,6 +137,15 @@ class SearchWikiTool {
     Set< String > viewableNames( final HttpServletRequest request, final Collection< String > pageNames ) {
         final Session session = Wiki.session().find( engine, request );
         return new PermissionFilter( engine ).filterViewableQuietly( session, pageNames );
+    }
+
+    /** One read for the listed pages; as {@code retrieve_context}, only a page that brings chunk text names changes. */
+    private Map< String, Map< String, Object > > approvals( final HttpServletRequest request,
+                                                           final List< RetrievedPage > listed ) {
+        return ToolApprovals.bySlug( engine, PageSubsystemBridge.fromLegacyEngine( engine ).pages(), request,
+                listed.stream().map( RetrievedPage::name ).toList(),
+                listed.stream().filter( p -> !p.contributingChunks().isEmpty() ).map( RetrievedPage::name )
+                        .collect( Collectors.toSet() ) );
     }
 
     /** Every page name the response could mention: each result plus each of its related pages. */
@@ -166,7 +178,8 @@ class SearchWikiTool {
 
     /** Shapes one {@link RetrievedPage} into its LLM-facing JSON entry. */
     private static Map< String, Object > buildEntry( final RetrievedPage p, final HttpServletRequest request,
-                                                      final String publicBaseUrl, final Set< String > viewable ) {
+                                                      final String publicBaseUrl, final Set< String > viewable,
+                                                      final Map< String, Object > approval ) {
         final Map< String, Object > entry = ResultShaper.orderedMap();
         entry.put( "name", p.name() );
         entry.put( "url", ResultShaper.citationUrl( p.name(), request, publicBaseUrl ) );
@@ -174,6 +187,7 @@ class SearchWikiTool {
         if ( !p.summary().isEmpty() ) entry.put( "summary", p.summary() );
         if ( !p.tags().isEmpty() ) entry.put( "tags", p.tags() );
         if ( p.cluster() != null ) entry.put( "cluster", p.cluster() );
+        if ( approval != null ) entry.put( "approval", approval );
         appendChunks( entry, p.contributingChunks() );
         appendRelatedPages( entry, p.relatedPages(), viewable );
         if ( p.lastModified() != null ) {

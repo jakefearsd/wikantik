@@ -37,7 +37,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Executes the {@code get_page} tool: fetches a single page by name, strips frontmatter,
@@ -121,6 +123,12 @@ class GetPageTool {
         }
         if ( page.getAuthor() != null ) {
             out.put( "author", publicIdentity().displayName( page.getAuthor() ) );
+        }
+        // Ahead of the text, so a reader knows before it reads whether this is the approved one.
+        final Map< String, Object > approval = ToolApprovals
+                .bySlug( engine, pm, request, List.of( resolvedName ), Set.of( resolvedName ) ).get( resolvedName );
+        if ( approval != null ) {
+            out.put( "approval", approval );
         }
         out.put( "text", shown );
         out.put( "truncated", truncated );

@@ -197,6 +197,26 @@ class OpenApiDocumentTest {
         assertTrue( json.contains( "Display name of the last author, when recorded" ), json );
     }
 
+    @Test
+    void bothAnswersDescribeTheApprovalObject() {
+        final JsonObject schemas = JsonParser.parseString(
+                        OpenApiDocument.render( request, new ToolsConfig( new Properties() ) ) ).getAsJsonObject()
+                .getAsJsonObject( "components" ).getAsJsonObject( "schemas" );
+
+        assertTrue( schemas.has( "Approval" ), "no Approval schema in " + schemas.keySet() );
+        final JsonObject approval = schemas.getAsJsonObject( "Approval" ).getAsJsonObject( "properties" );
+        assertEquals( java.util.List.of( "state", "version", "at", "by", "item", "url", "changed" ),
+                java.util.List.copyOf( approval.keySet() ) );
+        assertEquals( "[\"draft\",\"approved\",\"changed_since_approval\",\"built\",\"changed_since_built\"]",
+                approval.getAsJsonObject( "state" ).get( "enum" ).toString() );
+        for ( final String answer : java.util.List.of( "SearchResult", "PageContent" ) ) {
+            final JsonObject property = schemas.getAsJsonObject( answer ).getAsJsonObject( "properties" )
+                    .getAsJsonObject( "approval" );
+            assertNotNull( property, answer + " has no approval property" );
+            assertEquals( "#/components/schemas/Approval", property.get( "$ref" ).getAsString() );
+        }
+    }
+
     // ---- mutation-driven additions ----
 
     private String serverUrlFor( final String scheme, final int port ) {

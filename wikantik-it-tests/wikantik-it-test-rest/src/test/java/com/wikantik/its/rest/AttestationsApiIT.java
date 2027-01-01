@@ -34,6 +34,7 @@ import java.util.Map;
 import static com.wikantik.its.rest.ItHttp.json;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Approve, edit, re-approve, confirm as built and withdraw over the wire, with a key an administrator issued. The
@@ -126,14 +127,20 @@ public class AttestationsApiIT {
                 gson.toJson( request( "withdrawn", cid, "withdraws", built.get( "id" ).getAsLong() ) ) ) )
                 .get( "state" ).getAsString() );
 
+        // Confirmed as built once more; this record is not taken back by itself.
+        assertEquals( "built", answer( 201, call( key, "POST", "/api/attestations",
+                gson.toJson( request( "built", cid, "bodyHash", second ) ) ) ).get( "state" ).getAsString() );
+
         final JsonObject withdrawn = answer( 201, call( key, "POST", "/api/attestations",
                 gson.toJson( request( "withdrawn", cid, "withdraws", again.get( "id" ).getAsLong() ) ) ) );
-        // The first approval stands again, over a text that has changed since.
+        // Taking the approval back ends the "built" record written under it. The first approval stands again, over a
+        // text that has changed since.
         assertEquals( "changed_since_approval", withdrawn.get( "state" ).getAsString() );
+        assertTrue( answer( 200, call( key, "GET", "/api/pins/pages/" + cid, null ) ).get( "built" ).isJsonNull() );
 
         final JsonArray rows = answer( 200, call( key, "GET", "/api/attestations?canonicalId=" + cid, null ) )
                 .getAsJsonArray( "attestations" );
-        assertEquals( 5, rows.size() );
+        assertEquals( 6, rows.size() );
         assertEquals( "withdrawn", rows.get( 0 ).getAsJsonObject().get( "kind" ).getAsString() );
     }
 }

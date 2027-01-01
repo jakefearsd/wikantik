@@ -98,7 +98,7 @@
         {
           "field": "built",
           "type": "object or null",
-          "description": "The built record behind state built or changed_since_built, in the same shape."
+          "description": "The built record behind state built or changed_since_built, in the same shape. A built record counts only while the approval it was written under is not withdrawn."
         },
         {
           "field": "approvedTextAvailable",
@@ -247,7 +247,7 @@
         {
           "field": "built",
           "type": "object or null",
-          "description": "The built record behind state built or changed_since_built, in the same shape."
+          "description": "The built record behind state built or changed_since_built, in the same shape. A built record counts only while the approval it was written under is not withdrawn."
         },
         {
           "field": "approvedTextAvailable",
@@ -560,7 +560,7 @@
           "name": "withdraws",
           "in": "body",
           "required": false,
-          "description": "Required for withdrawn only: id of a record written by a key of the same owner."
+          "description": "Required for withdrawn only: id of a record written by a key of the same owner. Withdrawing an approval also ends the built records written under it; they get no record of their own."
         },
         {
           "name": "by.name",

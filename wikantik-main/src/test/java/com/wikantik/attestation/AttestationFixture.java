@@ -124,6 +124,11 @@ public final class AttestationFixture {
         return record( AttestationKind.APPROVED, canonicalId, slug, version, bodyHash, null );
     }
 
+    /** Records that {@link #APPROVER} confirmed this version of the page as built; returns the record's id. */
+    public static long confirmBuilt( final String canonicalId, final String slug, final int version ) {
+        return record( AttestationKind.BUILT, canonicalId, slug, version, null );
+    }
+
     /** Takes the record {@code id} back. */
     public static void withdraw( final long id, final String canonicalId, final String slug ) {
         record( AttestationKind.WITHDRAWN, canonicalId, slug, null, id );

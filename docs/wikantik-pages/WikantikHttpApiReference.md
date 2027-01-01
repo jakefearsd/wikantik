@@ -4466,7 +4466,7 @@ Describes a page for pinning: its hashes, requirement sections and approval stat
 | `sections[].ambiguous` | boolean | Present and true when two headings share the identifier. |
 | `state` | string | draft, approved, changed_since_approval, built or changed_since_built. |
 | `approved` | object or null | The newest approval that is not withdrawn: id, version, bodyHash, by (display name), at. |
-| `built` | object or null | The built record behind state built or changed_since_built, in the same shape. |
+| `built` | object or null | The built record behind state built or changed_since_built, in the same shape. A built record counts only while the approval it was written under is not withdrawn. |
 | `approvedTextAvailable` | boolean | True when the version the approval names still holds the approved text; false without an approval. |
 | `changedSinceApproval` | object | Only in the two changed_since states and when the approved text is available: changed, added and removed requirement identifiers, and outsideRequirements. |
 | `diffUrl` | string | Present with changedSinceApproval: the wiki's diff page from the approved version to the current one. |
@@ -4529,7 +4529,7 @@ Finds a page by its name and describes it as /api/pins/pages/\{canonicalId} does
 | `sections[].ambiguous` | boolean | Present and true when two headings share the identifier. |
 | `state` | string | draft, approved, changed_since_approval, built or changed_since_built. |
 | `approved` | object or null | The newest approval that is not withdrawn: id, version, bodyHash, by (display name), at. |
-| `built` | object or null | The built record behind state built or changed_since_built, in the same shape. |
+| `built` | object or null | The built record behind state built or changed_since_built, in the same shape. A built record counts only while the approval it was written under is not withdrawn. |
 | `approvedTextAvailable` | boolean | True when the version the approval names still holds the approved text; false without an approval. |
 | `changedSinceApproval` | object | Only in the two changed_since states and when the approved text is available: changed, added and removed requirement identifiers, and outsideRequirements. |
 | `diffUrl` | string | Present with changedSinceApproval: the wiki's diff page from the approved version to the current one. |
@@ -4690,7 +4690,7 @@ Records that a person approved a page's text, confirmed it as built, or withdrew
 | `kind` | body | yes |  | approved, built or withdrawn. |
 | `canonicalId` | body | yes |  | The page. |
 | `bodyHash` | body | no |  | Required for approved and built: the hash of the body the person was shown. Not sent for withdrawn. |
-| `withdraws` | body | no |  | Required for withdrawn only: id of a record written by a key of the same owner. |
+| `withdraws` | body | no |  | Required for withdrawn only: id of a record written by a key of the same owner. Withdrawing an approval also ends the built records written under it; they get no record of their own. |
 | `by.name` | body | yes |  | The person's display name, at most 100 characters. |
 | `by.ref` | body | no |  | The caller's reference to the person, at most 200; never returned by these calls. |
 | `at` | body | yes |  | ISO-8601 time the person acted, at most five minutes ahead of the wiki's clock. |

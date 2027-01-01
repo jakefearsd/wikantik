@@ -109,6 +109,46 @@ class PageApprovalTest {
     }
 
     @Test
+    void withdrawingAnApprovalEndsTheBuiltRecordWrittenUnderIt() {
+        // B was approved and confirmed as built; that approval is taken back, the older approval of A stands again
+        final PageAttestation[] records = { approved( 1, A ), approved( 2, B ), built( 3, B ), withdrawn( 4, 2 ) };
+        assertState( CHANGED_SINCE_APPROVAL, B, records );
+        assertState( APPROVED, A, records );
+        assertNull( of( B, records ).built() );
+        assertEquals( 1, of( B, records ).approved().id() );
+        // and with no older approval the page is a draft
+        assertState( DRAFT, A, approved( 1, A ), built( 2, A ), withdrawn( 3, 1 ) );
+    }
+
+    @Test
+    void aBuiltRecordWrittenAfterAnEarlierWithdrawalStandsUnderTheApprovalThenInForce() {
+        // the approval of B was already taken back when A was confirmed as built, so that record belongs to A's approval
+        assertState( BUILT, A, approved( 1, A ), approved( 2, B ), withdrawn( 3, 2 ), built( 4, A ) );
+    }
+
+    @Test
+    void aBuiltRecordCountsAgainWhenTheApprovalThatReplacedItsOwnIsWithdrawn() {
+        final PageAttestation[] records = { approved( 1, A ), built( 2, A ), approved( 3, B ), withdrawn( 4, 3 ) };
+        assertState( BUILT, A, records );
+        assertEquals( 2, of( A, records ).built().id() );
+    }
+
+    @Test
+    void theRecordsThatCountAreTheLiveApprovalsAndTheBuiltRecordsUnderThem() {
+        assertEquals( List.of(), ids( PageApproval.counting( List.of( approved( 1, A ), built( 2, A ), withdrawn( 3, 1 ) ) ) ) );
+        assertEquals( List.of( 2L, 1L ), ids( PageApproval.counting( List.of( approved( 1, A ), built( 2, A ) ) ) ) );
+        assertEquals( List.of( 1L ), ids( PageApproval.counting(
+                List.of( approved( 1, A ), approved( 2, B ), built( 3, B ), withdrawn( 4, 2 ) ) ) ) );
+        assertEquals( List.of( 1L ), ids( PageApproval.counting( List.of( approved( 1, A ), built( 2, A ), withdrawn( 3, 2 ) ) ) ) );
+        // a built record with no approval before it never counted for anything
+        assertEquals( List.of( 2L ), ids( PageApproval.counting( List.of( built( 1, A ), approved( 2, A ) ) ) ) );
+    }
+
+    private static List< Long > ids( final List< PageAttestation > records ) {
+        return records.stream().map( PageAttestation::id ).toList();
+    }
+
+    @Test
     void theStatesAreSpelledAsTheApiSpellsThem() {
         assertEquals( "draft,approved,changed_since_approval,built,changed_since_built",
                 String.join( ",", java.util.Arrays.stream( ApprovalState.values() ).map( ApprovalState::wire ).toList() ) );

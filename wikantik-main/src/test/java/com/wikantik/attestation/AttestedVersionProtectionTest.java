@@ -189,6 +189,20 @@ class AttestedVersionProtectionTest {
     }
 
     @Test
+    void withdrawingTheApprovalAlsoEndsTheProtectionOfTheBuiltRecordWrittenUnderIt() throws Exception {
+        startWithVersions( 2 );
+        final long approval = approve( cid, PAGE, 1 );
+        confirmBuilt( cid, PAGE, 2 );
+        assertThrows( ProviderException.class, () -> pages.deletePage( PAGE ) );
+
+        withdraw( approval, cid, PAGE );
+
+        pages.deleteVersion( version( 1 ) );
+        pages.deletePage( PAGE );
+        assertFalse( pages.pageExists( PAGE ) );
+    }
+
+    @Test
     void aRenameKeepsTheAttestationsAndTheProtection() throws Exception {
         startWithVersions( 2 );
         approve( cid, PAGE, 1 );

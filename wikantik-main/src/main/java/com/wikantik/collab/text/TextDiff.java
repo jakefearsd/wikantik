@@ -41,6 +41,8 @@ public final class TextDiff {
 
     /** Weight of a line break (or the text's edge) beside the point a swallowed edit lands at: the clearest break. */
     private static final int LINE_BREAK = 3;
+    /** The landing rank of a deletion that touches no edit: above any break, since nothing lands at it. */
+    private static final int UNTOUCHED = Integer.MAX_VALUE;
 
     private TextDiff() {
     }
@@ -57,14 +59,18 @@ public final class TextDiff {
      * First to the position that overlaps the most of the text those ranges already took out: mapped over that text, a
      * deletion takes out only the rest, so the reading that shares the most of it takes the least text out of the draft,
      * where a shifted one would take out text beside it that the new text kept (fuzz seed CALM 2457288260633022016).
-     * Then to the position that puts the fewest of their boundaries strictly inside it: a deletion mapped over an edit
-     * inside it is split around that edit, so the slid deletion takes out exactly the text that was deleted instead of a
-     * shifted run that cuts the neighbouring text (fuzz seed PUBLISH_STORM 19005). When an edit is inside every reading,
-     * mapped over the deletion it lands at the deletion's start, between the two characters the deletion brings together:
-     * then to the position whose landing is the clearest break (a line break, whitespace, punctuation, before a letter or
-     * digit), so the draft's insertion is not put inside a word or token the new text kept, as prefix trimming alone does
-     * when the repeat ends mid-word (fuzz seed CALM 384696393395053656). Ties keep the position closest to the one the
-     * plain diff chose. A slide never crosses a neighbouring change and never splits a surrogate pair.
+     * Then to the position that puts the fewest boundaries of their deletions and replacements strictly inside it: a
+     * deletion mapped over an edit inside it is split around that edit, so the slid deletion takes out exactly the text
+     * that was deleted instead of a shifted run that cuts the neighbouring text (fuzz seed PUBLISH_STORM 19005). Then to
+     * a position that touches nothing: no boundary strictly inside it and no insertion at either edge, so every edit
+     * stays between the characters it was made between. An insertion a reading does touch, mapped over the deletion,
+     * lands where the deletion closes up, between the two characters it brings together, and one at the reading's edge
+     * lands there as much as one inside it (deep-fuzz seed CALM 439342126132440233). So, when every reading touches
+     * one, to the position whose landing is the clearest break (a line break, whitespace, punctuation, before a letter
+     * or digit): the draft's insertion is not put inside a word or token the new text kept, as prefix trimming alone
+     * does when the repeat ends mid-word (fuzz seed CALM 384696393395053656). Then to the position with the fewest
+     * insertions strictly inside it. Ties keep the position closest to the one the plain diff chose. A slide never
+     * crosses a neighbouring change and never splits a surrogate pair.
      */
     public static ChangeSet changeSet( final String from, final String to, final List< int[] > avoid ) {
         final List< int[] > hunks = hunks( from, to, MAX_EDITS );
@@ -88,9 +94,9 @@ public final class TextDiff {
 
     /**
      * The shift (negative left, positive right) of the deletion {@code [a0, a1)} of {@code a} within {@code [lo, hi]}
-     * that overlaps the most of {@code avoid}'s ranges, then puts the fewest of their boundaries strictly inside it, then
-     * (with any inside) lands it at the clearest break ({@link #landing}); the smallest such shift, so 0 on a tie with
-     * the original position.
+     * that overlaps the most of {@code avoid}'s ranges, then puts the fewest boundaries of their non-empty ranges strictly
+     * inside it, then touches nothing or else closes up at the clearest break ({@link #landing}), then has the fewest
+     * insertions strictly inside it; the smallest such shift, so 0 on a tie with the original position.
      */
     private static int bestSlide( final String a, final int a0, final int a1, final int lo, final int hi,
                                   final List< int[] > avoid ) {
@@ -119,14 +125,18 @@ public final class TextDiff {
     }
 
     /**
-     * One reading of a deletion, ranked: more of {@code avoid}'s text overlapped is better, then fewer of its boundaries
-     * inside, then (only with any inside, where the landing decides where that edit goes) a clearer landing.
+     * One reading of a deletion, ranked: more of {@code avoid}'s text overlapped is better, then fewer boundaries of its
+     * deletions and replacements inside, then a clearer landing (a reading that touches no edit lands nothing, which is
+     * {@link #UNTOUCHED}, the clearest), then fewer of its insertions inside.
      */
-    private record Slide( int overlap, int inside, int landing ) implements Comparable< Slide > {
+    private record Slide( int overlap, int rangesInside, int landing, int insertionsInside ) implements Comparable< Slide > {
 
         static Slide of( final String a, final int x, final int y, final List< int[] > avoid ) {
-            final int n = TextDiff.inside( x, y, avoid );
-            return new Slide( TextDiff.overlap( x, y, avoid ), n, n == 0 ? 0 : TextDiff.landing( a, x, y ) );
+            final int ranges = TextDiff.inside( x, y, avoid, false );
+            final int insertions = TextDiff.inside( x, y, avoid, true );
+            final boolean touched = ranges + insertions > 0 || TextDiff.insertionAtAnEdge( x, y, avoid );
+            return new Slide( TextDiff.overlap( x, y, avoid ), ranges, touched ? TextDiff.landing( a, x, y ) : UNTOUCHED,
+                insertions );
         }
 
         @Override
@@ -134,10 +144,13 @@ public final class TextDiff {
             if ( overlap != o.overlap ) {
                 return Integer.compare( overlap, o.overlap );
             }
-            if ( inside != o.inside ) {
-                return Integer.compare( o.inside, inside );
+            if ( rangesInside != o.rangesInside ) {
+                return Integer.compare( o.rangesInside, rangesInside );
             }
-            return Integer.compare( landing, o.landing );
+            if ( landing != o.landing ) {
+                return Integer.compare( landing, o.landing );
+            }
+            return Integer.compare( o.insertionsInside, insertionsInside );
         }
     }
 
@@ -171,13 +184,31 @@ public final class TextDiff {
         return n;
     }
 
-    /** How many boundaries of {@code avoid} lie strictly inside {@code (x, y)}. */
-    private static int inside( final int x, final int y, final List< int[] > avoid ) {
+    /**
+     * How many boundaries of {@code avoid} lie strictly inside {@code (x, y)}: those of its insertions (empty ranges,
+     * one boundary each) when {@code insertions}, else those of its deletions and replacements.
+     */
+    private static int inside( final int x, final int y, final List< int[] > avoid, final boolean insertions ) {
         int n = 0;
         for ( final int[] r : avoid ) {
-            n += ( r[ 0 ] > x && r[ 0 ] < y ? 1 : 0 ) + ( r[ 1 ] != r[ 0 ] && r[ 1 ] > x && r[ 1 ] < y ? 1 : 0 );
+            if ( insertions == ( r[ 0 ] == r[ 1 ] ) ) {
+                n += ( r[ 0 ] > x && r[ 0 ] < y ? 1 : 0 ) + ( r[ 1 ] != r[ 0 ] && r[ 1 ] > x && r[ 1 ] < y ? 1 : 0 );
+            }
         }
         return n;
+    }
+
+    /**
+     * True when an insertion of {@code avoid} (an empty range) sits exactly at {@code x} or {@code y}: mapped over the
+     * deletion {@code [x, y)} it ends up where the deletion closes up, as an edit inside it does.
+     */
+    private static boolean insertionAtAnEdge( final int x, final int y, final List< int[] > avoid ) {
+        for ( final int[] r : avoid ) {
+            if ( r[ 0 ] == r[ 1 ] && ( r[ 0 ] == x || r[ 0 ] == y ) ) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** True when {@code pos} falls between the two halves of a surrogate pair. */

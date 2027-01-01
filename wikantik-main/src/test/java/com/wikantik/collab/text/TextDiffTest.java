@@ -508,4 +508,73 @@ class TextDiffTest {
         final ChangeSet local = ChangeSet.replace( from.length(), 15, 15, " 中⟦HMAYG⟧" );
         assertEquals( "r⟦ALWPW⟧ 中⟦HMAYG⟧⟦ISBTP⟧\n", slid.map( local ).apply( local.apply( from ) ) );
     }
+
+    // ---- an insertion at the edge of a reading lands at the join too (deep-fuzz seed CALM 439342126132440233) ---------
+
+    @Test
+    void anInsertionAtTheEdgeOfAReadingIsNotTakenForOneTheDeletionLeavesAlone() {
+        // the page loses "⟦JZZKA⟧" (or "⟧⟦JZZKA", or "A⟧⟦JZZK" along the repeated "A⟧"); the draft typed inside that
+        // token, before its "A". The reading "A⟧⟦JZZK" ends exactly at the insertion, so nothing of the draft is
+        // strictly inside it, but the insertion still lands where the deletion closes up: inside "⟦MMBHA⟧", which the
+        // page kept
+        final String from = "v\n𝕏⟦MMBHA⟧⟦JZZKA⟧\n";
+        final String to = "v\n𝕏⟦MMBHA⟧\n";
+        assertArrayEquals( new int[] { 11, 18 }, TextDiff.changeSet( from, to ).touchedRanges().get( 0 ), "the baseline" );
+
+        final ChangeSet slid = TextDiff.changeSet( from, to, List.of( new int[] { 16, 16 } ) );
+
+        assertEquals( to, slid.apply( from ) );
+        assertArrayEquals( new int[] { 11, 18 }, slid.touchedRanges().get( 0 ) );
+        final ChangeSet local = ChangeSet.replace( from.length(), 16, 16, "協y⟦EMADK⟧" );
+        assertEquals( "v\n𝕏⟦MMBHA⟧協y⟦EMADK⟧\n", slid.map( local ).apply( local.apply( from ) ) );
+    }
+
+    @Test
+    void aReadingThatTouchesNoEditStillWinsOverOneWithAClearLanding() {
+        // "ab ab " loses one "ab " ([3,6), or [2,5), [1,4), [0,3)); the draft typed at 5. Only [0,3) and [1,4) leave
+        // that insertion between the two characters it was typed between ([1,4) is the closer one to the plain diff),
+        // though [3,6), with the insertion inside, closes up at a line break
+        final String from = "ab ab \n";
+        final String to = "ab \n";
+
+        final ChangeSet slid = TextDiff.changeSet( from, to, List.of( new int[] { 5, 5 } ) );
+
+        assertEquals( to, slid.apply( from ) );
+        final ChangeSet local = ChangeSet.replace( from.length(), 5, 5, "X" );
+        assertEquals( "abX \n", slid.map( local ).apply( local.apply( from ) ) );
+        assertArrayEquals( new int[] { 1, 4 }, slid.touchedRanges().get( 0 ) );
+    }
+
+    @Test
+    void anInsertionAtTheStartOfAReadingLandsAtTheJoinToo() {
+        // the mirror image: the page loses "⟦JAAAA⟧", and prefix trimming (the repeated "⟦J") deletes "AAAA⟧⟦J", which
+        // starts exactly at the draft's insertion after that "J". Mapped over it the insertion lands between "J" and
+        // "B", inside "⟦JBBBB⟧", which the page kept
+        final String from = "s\n⟦JAAAA⟧⟦JBBBB⟧\n";
+        final String to = "s\n⟦JBBBB⟧\n";
+        assertArrayEquals( new int[] { 4, 11 }, TextDiff.changeSet( from, to ).touchedRanges().get( 0 ), "the baseline trims right" );
+
+        final ChangeSet slid = TextDiff.changeSet( from, to, List.of( new int[] { 4, 4 } ) );
+
+        assertEquals( to, slid.apply( from ) );
+        assertArrayEquals( new int[] { 2, 9 }, slid.touchedRanges().get( 0 ) );
+        final ChangeSet local = ChangeSet.replace( from.length(), 4, 4, "X" );
+        assertEquals( "s\nX⟦JBBBB⟧\n", slid.map( local ).apply( local.apply( from ) ) );
+    }
+
+    @Test
+    void aReplacementInsideAReadingStillCountsBeforeTheLanding() {
+        // a table loses its second row; the draft replaced the space at [11,12), after that row's first "|". [11,21)
+        // has one boundary of the replacement inside, [10,20) both: the fewer wins, though [10,20) closes up at the
+        // clearer break, so the replacement stays inside the row's cell
+        final String from = "| a | b |\n| a | c |\n| d | e |\n";
+        final String to = "| a | b |\n| d | e |\n";
+
+        final ChangeSet slid = TextDiff.changeSet( from, to, List.of( new int[] { 11, 12 } ) );
+
+        assertEquals( to, slid.apply( from ) );
+        assertArrayEquals( new int[] { 11, 21 }, slid.touchedRanges().get( 0 ) );
+        final ChangeSet local = ChangeSet.replace( from.length(), 11, 12, "XX" );
+        assertEquals( "| a | b |\n|XX d | e |\n", slid.map( local ).apply( local.apply( from ) ) );
+    }
 }

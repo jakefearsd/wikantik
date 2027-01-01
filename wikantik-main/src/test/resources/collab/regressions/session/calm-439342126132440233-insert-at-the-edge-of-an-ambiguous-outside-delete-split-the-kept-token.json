@@ -1,0 +1,218 @@
+{
+  "format": 1,
+  "seed": 439342126132440233,
+  "profile": "CALM",
+  "config": {
+    "pageName": "SimPage",
+    "maxPageBytes": 65536,
+    "ringSize": 4,
+    "rewrite": "none",
+    "clients": 4
+  },
+  "initialDoc": "編o 作flqy𝕏e xo\nke ly c\n集字zpkd mcno𝕏ciaa😀p集l編z🎉\nggp",
+  "steps": [
+    {
+      "id": 70,
+      "action": "DELETE"
+    },
+    {
+      "id": 74,
+      "action": "SEND_PULL",
+      "client": 3
+    },
+    {
+      "id": 85,
+      "action": "EXTERNAL_SAVE",
+      "from": 0,
+      "to": 0,
+      "insert": "v𝕏⟦JZZKA⟧"
+    },
+    {
+      "id": 94,
+      "action": "DELIVER",
+      "messageId": "74.0"
+    },
+    {
+      "id": 96,
+      "action": "EXTERNAL_SAVE",
+      "from": 1,
+      "to": 3,
+      "insert": "\n𝕏⟦MMBHA⟧"
+    },
+    {
+      "id": 113,
+      "action": "DELIVER",
+      "messageId": "94.0"
+    },
+    {
+      "id": 117,
+      "action": "DELIVER",
+      "messageId": "113.0"
+    },
+    {
+      "id": 122,
+      "action": "DELIVER",
+      "messageId": "117.0"
+    },
+    {
+      "id": 130,
+      "action": "DELIVER",
+      "messageId": "122.0"
+    },
+    {
+      "id": 136,
+      "action": "DELIVER",
+      "messageId": "130.0"
+    },
+    {
+      "id": 137,
+      "action": "LOCAL_EDIT",
+      "client": 3,
+      "from": 16,
+      "to": 16,
+      "insert": "協y中😀⟦EMADK⟧"
+    },
+    {
+      "id": 138,
+      "action": "SEND_PUSH",
+      "client": 3
+    },
+    {
+      "id": 144,
+      "action": "DELIVER",
+      "messageId": "138.0"
+    },
+    {
+      "id": 151,
+      "action": "EXTERNAL_SAVE",
+      "from": 11,
+      "to": 19,
+      "insert": ""
+    }
+  ],
+  "outcome": {
+    "status": "FAIL",
+    "message": "token oracle: a server update dropped [MMBHA] from the draft without a recorded delete (text lost)",
+    "at": "151",
+    "kind": "token-oracle/lost"
+  },
+  "clients": [
+    {
+      "name": "A",
+      "authorKey": "author-A",
+      "trace": [
+        {
+          "type": "join",
+          "participantId": "mjuohs00.1-p1",
+          "clientId": "mjuohs00.1-c1",
+          "version": 0,
+          "doc": "編o 作flqy𝕏e xo\nke ly c\n集字zpkd mcno𝕏ciaa😀p集l編z🎉\nggp\n"
+        }
+      ]
+    },
+    {
+      "name": "B",
+      "authorKey": "author-B",
+      "trace": [
+        {
+          "type": "join",
+          "participantId": "mjuohs00.1-p2",
+          "clientId": "mjuohs00.1-c2",
+          "version": 0,
+          "doc": "編o 作flqy𝕏e xo\nke ly c\n集字zpkd mcno𝕏ciaa😀p集l編z🎉\nggp\n"
+        }
+      ]
+    },
+    {
+      "name": "C",
+      "authorKey": "author-C",
+      "trace": [
+        {
+          "type": "join",
+          "participantId": "mjuohs00.1-p3",
+          "clientId": "mjuohs00.1-c3",
+          "version": 0,
+          "doc": "編o 作flqy𝕏e xo\nke ly c\n集字zpkd mcno𝕏ciaa😀p集l編z🎉\nggp\n"
+        }
+      ]
+    },
+    {
+      "name": "D",
+      "authorKey": "author-D",
+      "trace": [
+        {
+          "type": "join",
+          "participantId": "mjuohs00.1-p4",
+          "clientId": "mjuohs00.1-c4",
+          "version": 0,
+          "doc": "編o 作flqy𝕏e xo\nke ly c\n集字zpkd mcno𝕏ciaa😀p集l編z🎉\nggp\n"
+        },
+        {
+          "type": "receive",
+          "fromVersion": 0,
+          "updates": [
+            {
+              "clientID": "server",
+              "changes": [
+                [
+                  53,
+                  "v𝕏⟦JZZKA⟧"
+                ],
+                1
+              ]
+            }
+          ]
+        },
+        {
+          "type": "sendable",
+          "version": 1,
+          "doc": "v𝕏⟦JZZKA⟧\n",
+          "sendable": []
+        },
+        {
+          "type": "resync",
+          "version": 2,
+          "clientId": "mjuohs00.1-c5",
+          "participantId": "mjuohs00.1-p5",
+          "doc": "v\n𝕏⟦MMBHA⟧⟦JZZKA⟧\n",
+          "unsynced": 0
+        },
+        {
+          "type": "sendable",
+          "version": 2,
+          "doc": "v\n𝕏⟦MMBHA⟧⟦JZZKA⟧\n",
+          "sendable": []
+        },
+        {
+          "type": "local",
+          "changes": [
+            16,
+            [
+              0,
+              "協y中😀⟦EMADK⟧"
+            ],
+            3
+          ]
+        },
+        {
+          "type": "sendable",
+          "version": 2,
+          "doc": "v\n𝕏⟦MMBHA⟧⟦JZZK協y中😀⟦EMADK⟧A⟧\n",
+          "sendable": [
+            {
+              "clientID": "mjuohs00.1-c5",
+              "changes": [
+                16,
+                [
+                  0,
+                  "協y中😀⟦EMADK⟧"
+                ],
+                3
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

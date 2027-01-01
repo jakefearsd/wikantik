@@ -191,6 +191,118 @@ describe('PageEditor collaborative mode', () => {
     expect(draftHook.saveDraft).not.toHaveBeenCalled();
   });
 
+  it('a publish whose answer says the text now differs from the approved version says so (DPA-51)', async () => {
+    const base = server.transportFor('ada');
+    const transport = {
+      ...base,
+      publish: async (body) => ({
+        ...(await base.publish(body)),
+        approval: { state: 'changed_since_approval', version: 5, at: '2027-01-01T10:00:00Z' },
+      }),
+    };
+    const { view } = await mount({ transport });
+    await until(() => docOf(view) === 'Hello world');
+    await publishThroughDialog();
+    await screen.findByTestId('wiki-view');
+    expect(toast.info).toHaveBeenCalledWith('Published. The text now differs from the approved version 5.');
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  describe('the approval notice follows versions this editor did not save (DPA-50)', () => {
+    const approvalOf = (state) => ({ state, version: 7, at: '2027-01-01T10:00:00Z', changed: [] });
+    const pageWith = (approval, extra = {}) => (
+      { content: 'saved page text', metadata: {}, version: 7, markupSyntax: 'markdown', approval, ...extra });
+    const notice = () => screen.queryByTestId('editor-approval-notice');
+    const differs = () => notice()?.textContent.includes('The text differs from the approved version 7.') === true;
+
+    async function mountApproved() {
+      api.getPage.mockResolvedValue(pageWith(approvalOf('approved')));
+      const mounted = await mount();
+      await until(() => docOf(mounted.view) === 'Hello world');
+      expect(notice()).toHaveTextContent('Version 7 is approved.');
+      return mounted;
+    }
+    const bobPublishes = async () => {
+      const bob = await joinAs('bob');
+      const id = { sessionId: bob.j.sessionId, participantId: bob.j.participantId };
+      await bob.t.publish({ ...id, version: server.version, changeNote: 'by bob' });
+    };
+
+    it('reloads it when another participant publishes', async () => {
+      await mountApproved();
+      api.getPage.mockResolvedValue(pageWith(approvalOf('changed_since_approval'), { version: 8 }));
+      await bobPublishes();
+      await until(differs);
+      expect(screen.getByRole('link', { name: 'Show changes since version 7' }))
+        .toHaveAttribute('href', '/diff/Existing?from=7&to=8');
+    });
+
+    it('reloads it when an outside write is merged', async () => {
+      await mountApproved();
+      api.getPage.mockResolvedValue(pageWith(approvalOf('changed_since_approval'), { version: 8 }));
+      act(() => { server.externalChange({ source: 'wiki-agent', text: 'Hello outside' }); });
+      await until(differs);
+    });
+
+    it('reloads it when the session joined a newer page than the one loaded', async () => {
+      api.getPage.mockResolvedValueOnce(pageWith(approvalOf('approved'), { version: 6 }));
+      api.getPage.mockResolvedValue(pageWith(approvalOf('changed_since_approval')));
+      await mount(); // the session's base page version is 7
+      await until(differs);
+    });
+
+    it('clears the notice when the reload fails', async () => {
+      await mountApproved();
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      api.getPage.mockRejectedValue(new Error('offline'));
+      await bobPublishes();
+      await until(() => notice() === null);
+      expect(warn).toHaveBeenCalledWith('[editor] could not reload the page approval', 'offline');
+      warn.mockRestore();
+    });
+
+    it('drops an answer that arrives for a page the editor has left', async () => {
+      await mountApproved();
+      const late = deferred();
+      api.getPage.mockReturnValue(late.promise);
+      act(() => { server.externalChange({ source: 'wiki-agent' }); });
+      await until(() => api.getPage.mock.calls.length === 2);
+      api.getPage.mockResolvedValue(pageWith(undefined));
+      fireEvent.click(screen.getByTestId('nav-other'));
+      await until(() => screen.getByTestId('page-editor').dataset.pageName === 'Other' && notice() === null);
+      await act(async () => { late.resolve(pageWith(approvalOf('approved'))); await late.promise; });
+      expect(notice()).toBeNull();
+    });
+
+    it('does not reload on its own publish: the answer carries the approval', async () => {
+      api.getPage.mockResolvedValue(pageWith(approvalOf('approved'), { content: "Hello ''world''", markupSyntax: 'wiki' }));
+      api.convertWikiToMarkdown.mockResolvedValue({ markdown: 'Hello *world*', warnings: [] });
+      const base = server.transportFor('ada');
+      const transport = {
+        ...base,
+        publish: async (body) => ({ ...(await base.publish(body)), approval: approvalOf('changed_since_approval') }),
+      };
+      const { view } = await mount({ transport });
+      await until(() => docOf(view) === 'Hello world');
+      fireEvent.click(screen.getByRole('button', { name: 'Convert and publish' }));
+      fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Convert and publish' }));
+      await until(differs);
+      await wait(300);
+      expect(differs()).toBe(true); // a reload would have brought back 'approved'
+      expect(api.getPage).toHaveBeenCalledTimes(2); // the load, and the existing markup-syntax refresh
+    });
+
+    it('removes it after a publish whose answer has no approval', async () => {
+      api.getPage.mockResolvedValue(pageWith(approvalOf('approved'), { markupSyntax: 'wiki' }));
+      api.convertWikiToMarkdown.mockResolvedValue({ markdown: 'Hello *world*', warnings: [] });
+      await mount();
+      await until(() => notice() !== null);
+      fireEvent.click(await screen.findByRole('button', { name: 'Convert and publish' }));
+      fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Convert and publish' }));
+      await until(() => notice() === null);
+    });
+  });
+
   it('noFullDocumentReplacementReachesCollab: typing, a re-render and an attachment rename push only minimal changes', async () => {
     server = createFakeCollabServer({ initialText: '![x](old.png) and [y](old.png)', pollTimeoutMs: 2000 });
     const { view } = await mount();

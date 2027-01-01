@@ -108,9 +108,17 @@ import { useTableControls } from '../hooks/useTableControls';
 import { useBlockPicker } from '../hooks/useBlockPicker';
 import ConflictDialog from './editor/ConflictDialog';
 import DraftRestoreBanner from './DraftRestoreBanner';
+import ApprovalNotice from './editor/ApprovalNotice';
+import { approvalWords } from '../utils/approval';
+import { usePageApproval } from '../hooks/usePageApproval';
 import KeyboardShortcutsDialog from './KeyboardShortcutsDialog';
 import '../styles/article.css';
 import '../styles/admin.css';
+
+/** What to say when a save's answer shows the text left what was approved or built; else null. */
+function textDiffersMessage(approval) {
+  return approvalWords(approval)?.afterSave?.(approval.version) ?? null;
+}
 
 /**
  * The page editor. `collabTransport` (tests only) replaces the collaboration HTTP transport; collaborative mode itself
@@ -208,8 +216,18 @@ export default function PageEditor({ collabTransport } = {}) {
   // me plus everyone in the live presence map
   const editorCount = 1 + Object.keys(collab.presence ?? {}).length;
   const collabMeta = collabEditing ? collab.meta : null;
+  const pageApproval = usePageApproval(name, {
+    published: collabMode ? collab.published : null,
+    externalChange: collabMode ? collab.externalChange : null,
+    basePageVersion: collabMode ? collab.basePageVersion : null,
+    loadPage: api.getPage,
+  });
+  const { record: recordApproval } = pageApproval;
   const renamedTo = collabMode ? collab.renamedTo : null;
-  if (renamedTo && renamedTo !== name && collabKeptFor !== renamedTo) setCollabKeptFor(renamedTo);
+  if (renamedTo && renamedTo !== name && collabKeptFor !== renamedTo) {
+    setCollabKeptFor(renamedTo);
+    pageApproval.moveTo(renamedTo); // the approval moves with the page; nothing is reloaded
+  }
   useEffect(() => {
     if (renamedTo && renamedTo !== name) navigate(pageEditHref(renamedTo), { replace: true, state: { collabKeep: true } });
   }, [renamedTo, name, navigate]);
@@ -441,6 +459,7 @@ export default function PageEditor({ collabTransport } = {}) {
       const full = reconstructContent(meta, pageBody);
       setLoadedContent(full); // dirty baseline = current server content
       setOriginalVersion(page.version); // expectedVersion stays the CURRENT version
+      recordApproval(page.approval, page.version);
       setMarkupSyntax(page.markupSyntax || 'markdown');
       setIsNew(false);
       if (restoreVersion) {
@@ -482,6 +501,7 @@ export default function PageEditor({ collabTransport } = {}) {
           setRestorePrompt(true);
         }
         setIsNew(true);
+        recordApproval(undefined);
       } else {
         setError(err.message);
       }
@@ -491,7 +511,7 @@ export default function PageEditor({ collabTransport } = {}) {
       setLoadedFor(name);
     });
     return () => { cancelled = true; };
-  }, [name, draft, restoreVersion, pathname, navigate, location.state?.initialContent, location.state?.initialMetadata, capabilitiesLoading, collabWanted, collabKeep]);
+  }, [name, draft, restoreVersion, pathname, navigate, location.state?.initialContent, location.state?.initialMetadata, capabilitiesLoading, collabWanted, collabKeep, recordApproval]);
 
   // Debounced autosave — fires 800 ms after the user stops typing.
   useEffect(() => {
@@ -694,6 +714,17 @@ export default function PageEditor({ collabTransport } = {}) {
   };
   const publishAsMarkdown = () => publishContent({ stay: true, note: 'Converted to Markdown', markup: 'markdown' });
 
+  // The one message after a save or publish: its warnings, and that the text left the approved version (DPA-51).
+  const announceSave = (verb, res, warns, mathWarns) => {
+    const differs = textDiffersMessage(res?.approval);
+    let warned = null;
+    if (mathWarns.length) warned = `${mathWarns.length} math warning${mathWarns.length > 1 ? 's' : ''}`;
+    else if (warns.length) warned = `${warns.length} advisory warning${warns.length > 1 ? 's' : ''}`;
+    if (warned) toast.info(`${verb} with ${warned}${differs ? `. ${differs}` : ''}`);
+    else if (differs) toast.info(`${verb}. ${differs}`);
+    else toast.success(verb);
+  };
+
   // Collab mode's Save: publish the shared draft once every local edit is on the server (the hook waits for sync).
   // `note` and `markup` override the change note and the markup syntax (Convert and publish).
   const publishContent = async ({ stay = false, recreateConfirmed = false, note, markup } = {}) => {
@@ -714,7 +745,8 @@ export default function PageEditor({ collabTransport } = {}) {
       // always the editor's known syntax: left out, the server would infer it from the file extension (R12).
       // "likely-wiki" is only a heuristic over a page stored as Markdown.
       const syntax = markup ?? (markupSyntax === 'wiki' ? 'wiki' : 'markdown');
-      const res = await collab.publish(note || changeNote || (isNew ? 'Created page' : 'Updated page'), { markupSyntax: syntax });
+      const res = await pageApproval.ownPublish(
+        collab.publish(note || changeNote || (isNew ? 'Created page' : 'Updated page'), { markupSyntax: syntax }));
       if (!res.ok) {
         if (res.status === 422) problems.showRefusal(res.body);
         else {
@@ -729,13 +761,8 @@ export default function PageEditor({ collabTransport } = {}) {
       if (syntax === 'markdown') setConvertPending(false);
       evictPreview(name);
       afterPageWrite(queryClient, name);
-      if (mathWarns.length) {
-        toast.info(`Published with ${mathWarns.length} math warning${mathWarns.length > 1 ? 's' : ''}`);
-      } else if (warns.length) {
-        toast.info(`Published with ${warns.length} advisory warning${warns.length > 1 ? 's' : ''}`);
-      } else {
-        toast.success('Published');
-      }
+      recordApproval(res.approval, res.pageVersion ?? originalVersion);
+      announceSave('Published', res, warns, mathWarns);
       if (stay) {
         setIsNew(false);
         setOriginalVersion(res.pageVersion ?? originalVersion);
@@ -758,6 +785,7 @@ export default function PageEditor({ collabTransport } = {}) {
     const serverPage = await api.getPage(name);
     // No version means Overwrite could not pin what it overwrites: treat it as a failed fetch.
     if (serverPage?.version == null) throw new Error('the server page carried no version');
+    recordApproval(serverPage.approval, serverPage.version);
     setConflict({
       serverMetadata: serverPage.metadata || {},
       serverBody: serverPage.content || '',
@@ -792,13 +820,8 @@ export default function PageEditor({ collabTransport } = {}) {
       clearDraft();
       evictPreview(name);
       afterPageWrite(queryClient, name);
-      if (mathWarns.length) {
-        toast.info(`Saved with ${mathWarns.length} math warning${mathWarns.length > 1 ? 's' : ''}`);
-      } else if (warns.length) {
-        toast.info(`Saved with ${warns.length} advisory warning${warns.length > 1 ? 's' : ''}`);
-      } else {
-        toast.success('Saved');
-      }
+      recordApproval(res?.approval, res?.version ?? originalVersion);
+      announceSave('Saved', res, warns, mathWarns);
       if (stay) {
         setIsNew(false);
         setOriginalVersion(res?.version ?? originalVersion);
@@ -911,13 +934,16 @@ export default function PageEditor({ collabTransport } = {}) {
     setSaving(true);
     setError(null);
     try {
-      await api.savePage(name, {
+      const res = await api.savePage(name, {
         content: body,
         metadata,
         replaceMetadata: true,
         changeNote: changeNote || 'Updated page (overwrite)',
         expectedVersion: shownVersion,
       });
+      recordApproval(res?.approval, res?.version ?? shownVersion);
+      const differs = textDiffersMessage(res?.approval);
+      if (differs) toast.info(`Saved. ${differs}`);
       setConflict(null);
       clearDraft();
       afterPageWrite(queryClient, name);
@@ -1062,6 +1088,8 @@ export default function PageEditor({ collabTransport } = {}) {
           )}
         </div>
       </div>
+
+      <ApprovalNotice approval={pageApproval.approval} pageName={name} currentVersion={pageApproval.version} />
 
       {isLegacyWiki && (
         <div className="info-banner">

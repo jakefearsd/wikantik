@@ -276,7 +276,7 @@ public class ConnectorCredentialsResource extends RestServletBase {
         RestAuditSupport.recordConnectorAudit( getEngine(), eventType, actorLogin, connectorId, targetLabel );
     }
 
-    private static String currentLogin( final HttpServletRequest request ) {
-        return RestAuditSupport.currentLogin( request );
+    private String currentLogin( final HttpServletRequest request ) {
+        return RestAuditSupport.currentLogin( getEngine(), request );
     }
 }

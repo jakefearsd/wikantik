@@ -57,9 +57,9 @@ final class AdminUserBulk {
 
     /** Handles the whole bulk request, sending the response itself. */
     void handle( final HttpServletRequest request, final HttpServletResponse response ) throws IOException {
-        final String actor = RestAuditSupport.currentLogin( request );
+        final String actor = RestAuditSupport.currentLogin( servlet.getEngine(), request );
         final BulkTarget target = new BulkTarget();
-        BulkActions.handle( request, response, "users", List.of(
+        BulkActions.handle( request, response, "users", actor, List.of(
                 userAction( "lock", "users locked", id -> servlet.tryLockUser( id, actor ) ),
                 userAction( "unlock", "users unlocked", id -> servlet.tryUnlockUser( id, actor ) ),
                 userAction( "delete", "users deleted", id -> servlet.tryDeleteUser( id, actor, target.session ) ),
@@ -130,7 +130,7 @@ final class AdminUserBulk {
             return false;
         } catch ( final Exception e ) {
             LOG.warn( "bulk add-to-group: could not resolve group actor={}: {}",
-                    RestAuditSupport.currentLogin( request ), e.getMessage(), e );
+                    RestAuditSupport.currentLogin( servlet.getEngine(), request ), e.getMessage(), e );
             servlet.sendError( response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
                     "Failed to resolve group" );
             return false;

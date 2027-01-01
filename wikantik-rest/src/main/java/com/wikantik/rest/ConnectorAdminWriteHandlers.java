@@ -406,7 +406,7 @@ final class ConnectorAdminWriteHandlers {
         RestAuditSupport.recordConnectorAudit( resource.getEngine(), eventType, actorLogin, connectorId, targetLabel );
     }
 
-    private static String currentLogin( final HttpServletRequest request ) {
-        return RestAuditSupport.currentLogin( request );
+    private String currentLogin( final HttpServletRequest request ) {
+        return RestAuditSupport.currentLogin( resource.getEngine(), request );
     }
 }

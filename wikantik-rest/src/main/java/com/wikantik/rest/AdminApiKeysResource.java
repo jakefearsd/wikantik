@@ -150,7 +150,7 @@ public class AdminApiKeysResource extends RestServletBase {
             return;
         }
 
-        final String createdBy = RestAuditSupport.currentLogin( request );
+        final String createdBy = RestAuditSupport.currentLogin( getEngine(), request );
         try {
             final ApiKeyService.Generated generated = svc.generate( principal, label, scope, createdBy );
             LOG.info( "API key generated: id={}, principal={}, scope={}, by={}",
@@ -195,7 +195,7 @@ public class AdminApiKeysResource extends RestServletBase {
             sendError( response, HttpServletResponse.SC_BAD_REQUEST, "Key id must be numeric" );
             return;
         }
-        final String revokedBy = RestAuditSupport.currentLogin( request );
+        final String revokedBy = RestAuditSupport.currentLogin( getEngine(), request );
         final String label = labelOf( svc, id );
         final boolean revoked = svc.revoke( id, revokedBy );
         if ( !revoked ) {
@@ -225,8 +225,8 @@ public class AdminApiKeysResource extends RestServletBase {
     private void doBulkAction( final HttpServletRequest request,
             final HttpServletResponse response, final ApiKeyService svc )
             throws IOException {
-        final String actor = RestAuditSupport.currentLogin( request );
-        BulkActions.handle( request, response, "apikeys", List.of(
+        final String actor = RestAuditSupport.currentLogin( getEngine(), request );
+        BulkActions.handle( request, response, "apikeys", actor, List.of(
                 new BulkActions.Action( "revoke", "keys revoked",
                         ( id, result ) -> revokeOneBulkId( id, svc, actor, result ),
                         "id must be a non-blank string or integer", null ) ), null );

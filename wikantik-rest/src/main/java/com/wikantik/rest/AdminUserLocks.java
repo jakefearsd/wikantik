@@ -123,7 +123,7 @@ final class AdminUserLocks {
         final JsonObject body = servlet.parseJsonBody( request, response );
         if ( body == null ) return;
 
-        final String actor = RestAuditSupport.currentLogin( request );
+        final String actor = RestAuditSupport.currentLogin( servlet.getEngine(), request );
         final String expiryStr = servlet.getJsonString( body, "expiry" );
 
         if ( expiryStr != null && !expiryStr.isBlank() ) {
@@ -197,7 +197,7 @@ final class AdminUserLocks {
     /** {@code POST /admin/users/{login}/unlock}. */
     void handleUnlock( final HttpServletRequest request, final HttpServletResponse response, final String loginName )
             throws IOException {
-        final String actor = RestAuditSupport.currentLogin( request );
+        final String actor = RestAuditSupport.currentLogin( servlet.getEngine(), request );
         final Optional< String > err = servlet.tryUnlockUser( loginName, actor );
         if ( err.isEmpty() ) {
             LOG.info( "Unlocked user: {}", loginName );

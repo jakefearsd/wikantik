@@ -90,11 +90,13 @@ final class BulkActions {
      * Runs the template for one request.
      *
      * @param resource the resource label of the summary log line, for example {@code users}
+     * @param actor    the acting administrator's login, for the log lines
      * @param actionList the supported actions, in the order the 400 text lists their names
      * @param prepare  the optional pre-step, or {@code null}
      */
     static void handle( final HttpServletRequest req, final HttpServletResponse resp, final String resource,
-                        final List< Action > actionList, final Prepare prepare ) throws IOException {
+                        final String actor, final List< Action > actionList, final Prepare prepare )
+            throws IOException {
         final Map< String, Action > actions = new LinkedHashMap<>();
         for ( final Action a : actionList ) {
             actions.put( a.name(), a );
@@ -124,7 +126,6 @@ final class BulkActions {
             return;
         }
 
-        final String actor = RestAuditSupport.currentLogin( req );
         final BulkActionResult result = new BulkActionResult();
         for ( final JsonElement idEl : ids ) {
             applyOne( action, idEl, actor, result );

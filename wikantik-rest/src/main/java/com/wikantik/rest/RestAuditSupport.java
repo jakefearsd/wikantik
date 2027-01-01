@@ -20,6 +20,8 @@ package com.wikantik.rest;
 
 import com.wikantik.WikiEngine;
 import com.wikantik.api.core.Engine;
+import com.wikantik.api.core.Session;
+import com.wikantik.api.spi.Wiki;
 import com.wikantik.audit.AuditCategory;
 import com.wikantik.audit.AuditEntry;
 import com.wikantik.audit.AuditOutcome;
@@ -136,9 +138,19 @@ final class RestAuditSupport {
         recordAdminAudit( engine, eventType, actorLogin, "apikey", id, label != null ? label : id );
     }
 
-    /** The acting user's login for {@code request}, or {@code null} if unauthenticated. */
-    static String currentLogin( final HttpServletRequest request ) {
-        final Principal p = request.getUserPrincipal();
-        return p != null ? p.getName() : null;
+    /**
+     * The acting user's login for {@code request}, or {@code null} if nobody is signed in. A principal the
+     * request itself carries (an API-key request is wrapped to name the key's owner) wins. Otherwise it is the
+     * wiki session's login: a person signed in through the wiki has no container principal on an admin request,
+     * so {@code request.getUserPrincipal()} alone is null for exactly the administrator the audit entry must name.
+     */
+    static String currentLogin( final Engine engine, final HttpServletRequest request ) {
+        final Principal carried = request.getUserPrincipal();
+        if ( carried != null ) {
+            return carried.getName();
+        }
+        final Session session = Wiki.session().find( engine, request );
+        final Principal login = session != null && session.isAuthenticated() ? session.getLoginPrincipal() : null;
+        return login != null ? login.getName() : null;
     }
 }

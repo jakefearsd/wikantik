@@ -393,6 +393,10 @@ public class AuditLogIT {
                             + POLL_TIMEOUT_MS + " ms" );
             assertTrue( found.get( "eventType" ).getAsString().startsWith( "policy.grant." ),
                     "eventType should start with 'policy.grant.': " + found );
+            assertTrue( found.has( "actorPrincipal" ) && !found.get( "actorPrincipal" ).isJsonNull(),
+                    "an admin write must name the administrator who made it: " + found );
+            assertEquals( "janne", found.get( "actorPrincipal" ).getAsString(),
+                    "the actor is the login of the signed-in administrator: " + found );
         } finally {
             logoutAdmin();
         }

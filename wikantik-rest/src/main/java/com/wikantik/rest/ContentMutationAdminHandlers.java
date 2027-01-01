@@ -74,11 +74,9 @@ final class ContentMutationAdminHandlers {
         final List< String > deleted = new ArrayList<>();
         final List< Map< String, String > > failed = new ArrayList<>();
 
-        final String actor = resolveActor( request );
-        LOG.info( "Bulk delete started by {}: {} page(s) requested",
-            actor, pagesArray.size() );
-
+        // The wiki session's login: the container knows no user on an admin request of a signed-in person.
         final String login = AuthorKeys.loginOf( Wiki.session().find( resource.getEngine(), request ) );
+        LOG.info( "Bulk delete started by {}: {} page(s) requested", login, pagesArray.size() );
         for ( int i = 0; i < pagesArray.size(); i++ ) {
             final String pageName = pagesArray.get( i ).getAsString();
             if ( resource.isSystemPage( pageName ) ) {
@@ -100,7 +98,7 @@ final class ContentMutationAdminHandlers {
         }
 
         LOG.info( "Bulk delete finished by {}: {} deleted, {} failed",
-            actor, deleted.size(), failed.size() );
+            login, deleted.size(), failed.size() );
         resource.sendJson( response, Map.of( "deleted", deleted, "failed", failed ) );
     }
 
@@ -152,10 +150,5 @@ final class ContentMutationAdminHandlers {
         } catch ( final Exception e ) {
             resource.sendError( response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Failed to purge versions" );
         }
-    }
-
-    private static String resolveActor( final HttpServletRequest request ) {
-        final String user = request.getRemoteUser();
-        return ( user != null && !user.isEmpty() ) ? user : "admin";
     }
 }

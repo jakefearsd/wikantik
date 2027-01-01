@@ -253,7 +253,7 @@ public class AdminPolicyResource extends RestServletBase {
     private void recordGrantAudit( final HttpServletRequest request, final String eventType,
                                     final String targetId, final String targetLabel ) {
         RestAuditSupport.recordAdminAudit( getEngine(), eventType,
-            RestAuditSupport.currentLogin( request ), "policy", targetId, targetLabel );
+            RestAuditSupport.currentLogin( getEngine(), request ), "policy", targetId, targetLabel );
     }
 
     private void handleUpdateGrant( final HttpServletRequest request, final HttpServletResponse response,

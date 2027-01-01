@@ -80,7 +80,7 @@ public class AdminFeaturedResource extends RestServletBase {
         final FeaturedSelection.UpdateResult result;
         try {
             final CurationUpdate update = FeaturedJson.update( body, service );
-            result = service.update( update, RestAuditSupport.currentLogin( request ), "rest" );
+            result = service.update( update, RestAuditSupport.currentLogin( getEngine(), request ), "rest" );
         } catch ( final IllegalArgumentException e ) {
             sendError( response, HttpServletResponse.SC_BAD_REQUEST, e.getMessage() );
             return;

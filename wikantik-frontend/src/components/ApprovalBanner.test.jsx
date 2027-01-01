@@ -131,6 +131,43 @@ describe('ApprovalBanner changed states', () => {
   });
 });
 
+describe('ApprovalBanner and the way to the decision (DPA-52)', () => {
+  it.each(['changed_since_approval', 'changed_since_built'])(
+    '%s names the work item link for the act',
+    (state) => {
+      renderBanner({ ...BASE, ...PEOPLE, state });
+      const link = screen.getByRole('link', { name: 'Decide on PLAT-3' });
+      expect(link).toHaveAttribute('href', PEOPLE.url);
+      expect(link).toHaveAttribute('target', '_blank');
+      expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+      expect(text()).not.toContain('Work item');
+    },
+  );
+
+  it.each(['approved', 'built'])('%s keeps the plain work item link', (state) => {
+    renderBanner({ ...BASE, ...PEOPLE, state });
+    expect(text()).toContain('Work item PLAT-3');
+    expect(screen.getByRole('link', { name: 'PLAT-3' })).toHaveAttribute('href', PEOPLE.url);
+    expect(text()).not.toContain('Decide on');
+  });
+
+  it('offers no decision to a reader who is sent no work item', () => {
+    renderBanner({ ...BASE, state: 'changed_since_approval', changed: [] });
+    expect(text()).not.toContain('Decide on');
+    expect(screen.getAllByRole('link')).toHaveLength(1); // the diff
+  });
+
+  it.each(['javascript:alert(1)', undefined])(
+    'names the item as text on a changed page when the url is %s',
+    (url) => {
+      renderBanner({ ...BASE, ...PEOPLE, url, state: 'changed_since_approval' });
+      expect(text()).toContain('Work item PLAT-3');
+      expect(text()).not.toContain('Decide on');
+      expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    },
+  );
+});
+
 describe('approval banner styles', () => {
   const read = (file) => readFileSync(resolve(process.cwd(), 'src/styles', file), 'utf8');
   const rules = [...read('article.css').matchAll(/(\.approval-banner[^{}]*)\{([^}]*)\}/g)];

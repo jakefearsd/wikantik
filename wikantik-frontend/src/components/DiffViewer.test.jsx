@@ -191,3 +191,62 @@ describe('DiffViewer starting selection from the address', () => {
     expect(await selected()).toEqual(['1', '3']);
   });
 });
+
+describe('DiffViewer and the way to the decision (DPA-52)', () => {
+  const V3 = [{ version: 3 }, { version: 2 }, { version: 1 }];
+  const URL = 'https://work.example.com/work/PLAT?item=PLAT-3';
+  const APPROVAL = { state: 'changed_since_approval', version: 2, at: '2027-01-04T10:30:00Z', changed: [] };
+  const PEOPLE = { by: 'Dana Okafor', item: 'PLAT-3', url: URL };
+  const decision = () => screen.queryByRole('link', { name: 'Decide on PLAT-3' });
+  const shown = async () => {
+    await screen.findByText(/^d$/);
+    await waitFor(() => expect(api.getPage).toHaveBeenCalled());
+  };
+
+  beforeEach(() => {
+    api.getHistory.mockResolvedValue({ versions: V3 });
+    api.getDiff.mockResolvedValue({ diff: '<p>d</p>' });
+  });
+
+  it.each(['changed_since_approval', 'changed_since_built'])(
+    'links the decision above the diff from the approved version of a %s page',
+    async (state) => {
+      api.getPage.mockResolvedValue({ permissions: { edit: true }, approval: { ...APPROVAL, ...PEOPLE, state } });
+      renderDiffViewer('TestPage', '?from=2&to=3');
+      const link = await screen.findByRole('link', { name: 'Decide on PLAT-3' });
+      expect(link).toHaveAttribute('href', URL);
+      expect(link).toHaveAttribute('target', '_blank');
+      expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+      const diff = await screen.findByTestId('diff-html');
+      expect(link.compareDocumentPosition(diff) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(screen.getByTestId('diff-decision').textContent)
+        .toContain('These are the changes since the approved version 2.');
+    },
+  );
+
+  it('shows it only while From is the approved version', async () => {
+    api.getPage.mockResolvedValue({ permissions: { edit: true }, approval: { ...APPROVAL, ...PEOPLE } });
+    renderDiffViewer('TestPage', '?from=2&to=3');
+    await screen.findByRole('link', { name: 'Decide on PLAT-3' });
+    fireEvent.change(screen.getByLabelText(/From version/i), { target: { value: '1' } });
+    expect(decision()).not.toBeInTheDocument();
+  });
+
+  it('shows none to a reader who is sent no work item', async () => {
+    api.getPage.mockResolvedValue({ permissions: { edit: false }, approval: APPROVAL });
+    renderDiffViewer('TestPage', '?from=2&to=3');
+    await shown();
+    expect(screen.queryByTestId('diff-decision')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['an approved page', { ...APPROVAL, ...PEOPLE, state: 'approved' }],
+    ['a page without an approval', undefined],
+    ['an address that is not http(s)', { ...APPROVAL, ...PEOPLE, url: 'javascript:alert(1)' }],
+  ])('shows none for %s', async (_label, approval) => {
+    api.getPage.mockResolvedValue({ permissions: { edit: true }, approval });
+    renderDiffViewer('TestPage', '?from=2&to=3');
+    await shown();
+    expect(screen.queryByTestId('diff-decision')).not.toBeInTheDocument();
+  });
+});

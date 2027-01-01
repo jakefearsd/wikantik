@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
 import { usePageDiff, usePageHistory, usePageSource } from '../queries/pages';
 import Spinner from './ui/Spinner';
+import ApprovalDecisionLink from './ApprovalDecisionLink';
+import { approvalDecision } from '../utils/approval';
 import '../styles/article.css';
 
 /**
@@ -104,6 +106,9 @@ export default function DiffViewer() {
     if (source.isError) console.warn('[diff] could not load page permissions', source.error?.message || source.error);
   }, [source.isError, source.error]);
   const currentVersion = versions && versions.length ? versions[0].version : null;
+  // The diff from the approved version of a changed page leads to its decision (DPA-52).
+  const approval = source.data?.approval;
+  const decides = !!approvalDecision(approval) && fromVer != null && fromVer === approval.version;
 
   // A valid, distinct version pair to diff — null while unselected/equal.
   const hasPair = fromVer != null && toVer != null && fromVer !== toVer;
@@ -184,6 +189,16 @@ export default function DiffViewer() {
           </div>
 
           {error && <div className="error-banner">{error}</div>}
+
+          {decides && fromVer !== toVer && (
+            <p data-testid="diff-decision" style={{
+              fontFamily: 'var(--font-ui)', fontSize: '0.9rem', color: 'var(--text-secondary)',
+              marginBottom: 'var(--space-md)',
+            }}>
+              These are the changes since the approved version {approval.version}.{' '}
+              <ApprovalDecisionLink approval={approval} />
+            </p>
+          )}
 
           {fromVer === toVer && (
             <p style={{ color: 'var(--text-muted)', fontFamily: 'var(--font-ui)', fontSize: '0.9rem' }}>

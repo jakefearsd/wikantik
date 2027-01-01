@@ -1,10 +1,11 @@
 import { Link } from 'react-router-dom';
 import Icon from '../ui/Icon';
+import ApprovalDecisionLink from '../ApprovalDecisionLink';
 import { approvalWords, approvalDiffPath } from '../../utils/approval';
 
 /**
- * What saving does to an approved page, above the editor's fields and text (DPA-50). Pure function of props, so typing
- * never changes it.
+ * What saving does to an approved page, above the editor's fields and text (DPA-50), and on a changed page the link to
+ * its decision (DPA-51, DPA-52). Pure function of props, so typing never changes it.
  */
 export default function ApprovalNotice({ approval, pageName, currentVersion }) {
   const words = approvalWords(approval);
@@ -19,6 +20,7 @@ export default function ApprovalNotice({ approval, pageName, currentVersion }) {
         <div className="approval-banner-details">
           <span>{words.notice(approval.version)}</span>
           {diffPath && <Link to={diffPath}>{words.compare(approval.version)}</Link>}
+          <ApprovalDecisionLink approval={approval} />
         </div>
         <div>A change note is optional, and it is what the approver reads first.</div>
       </div>

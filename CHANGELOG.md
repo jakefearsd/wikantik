@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Added: a page that changed after its design approval leads to the decision (needs `wikantik.attestation.enabled`; DPA-52, WIKIENG-36). For a reader who may edit the page, the banner's work item link reads "Decide on PLAT-3" in the states `changed_since_approval` and `changed_since_built`, and the same link stands above the diff from the approved version and in the editor's notice. It opens the address the approval was recorded with; the wiki calls nothing. An approved or built page keeps the plain work item link.
+
 ## [2.12.0] - 2027-01-01
 
 - Added: changing an approved design page is a supported flow (needs `wikantik.attestation.enabled`; decided on WIKIENG-33). The page editor says above the text that a page is approved at version N and that saving a change to the text marks it as changed, or that the text already differs, with a link to the changes. The answer to a save carries the page's `approval` object as it stands after the save, on `PUT` and `PATCH /api/pages/{name}`, the collaborative editor's publish and `update_page`, so an agent that changed approved text learns it at once; the editor says so after saving.

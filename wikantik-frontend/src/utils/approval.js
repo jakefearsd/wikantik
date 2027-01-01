@@ -50,3 +50,18 @@ export function approvalDiffPath(pageName, approval, currentVersion) {
   if (!approvalWords(approval)?.changed || !Array.isArray(approval.changed)) return null;
   return `/diff/${encodeURIComponent(pageName)}?from=${approval.version}&to=${currentVersion}`;
 }
+
+/** `url` when it is an http(s) address, the only kind the work item is linked with; else null. */
+export function workItemUrl(url) {
+  return /^https?:\/\//i.test(url || '') ? url : null;
+}
+
+/**
+ * Where the decision on a changed page is made (DPA-52): `{ item, url }`, or null. The server sends `item` and `url`
+ * only to a reader who may edit the page, and an unchanged page has nothing to decide.
+ */
+export function approvalDecision(approval) {
+  if (!approvalWords(approval)?.changed || !approval.item) return null;
+  const url = workItemUrl(approval.url);
+  return url ? { item: approval.item, url } : null;
+}

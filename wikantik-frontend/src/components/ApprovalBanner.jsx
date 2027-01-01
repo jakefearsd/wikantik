@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import Icon from './ui/Icon';
-import { approvalWords, approvalDiffPath } from '../utils/approval';
+import ApprovalDecisionLink from './ApprovalDecisionLink';
+import { approvalWords, approvalDiffPath, approvalDecision, workItemUrl } from '../utils/approval';
 
 /** The date in the reader's own locale, in the short form used for page dates. */
 function approvalDate(iso) {
@@ -10,11 +11,19 @@ function approvalDate(iso) {
     : date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
-/** The work item, linked to the work product only for an http(s) address. */
-function WorkItem({ item, url }) {
-  return /^https?:\/\//i.test(url || '')
-    ? <a href={url} target="_blank" rel="noopener noreferrer">{item}</a>
-    : <span>{item}</span>;
+/**
+ * The work item of the approval. On a changed page it is the link to the decision (DPA-52); else its key, linked to the
+ * work product only for an http(s) address.
+ */
+function WorkItem({ approval }) {
+  if (approvalDecision(approval)) return <ApprovalDecisionLink approval={approval} />;
+  const { item } = approval;
+  const url = workItemUrl(approval.url);
+  return (
+    <span>
+      Work item {url ? <a href={url} target="_blank" rel="noopener noreferrer">{item}</a> : <span>{item}</span>}
+    </span>
+  );
 }
 
 /**
@@ -25,7 +34,7 @@ export default function ApprovalBanner({ approval, pageName, currentVersion }) {
   const state = approvalWords(approval);
   if (!state) return null;
 
-  const { version, at, by, item, url, changed } = approval;
+  const { version, at, by, item, changed } = approval;
   const diffPath = approvalDiffPath(pageName, approval, currentVersion);
   return (
     <div
@@ -39,7 +48,7 @@ export default function ApprovalBanner({ approval, pageName, currentVersion }) {
         {(by || item) && (
           <div className="approval-banner-details">
             {by && <span>Approved by {by}</span>}
-            {item && <span>Work item <WorkItem item={item} url={url} /></span>}
+            {item && <WorkItem approval={approval} />}
           </div>
         )}
         {diffPath && (

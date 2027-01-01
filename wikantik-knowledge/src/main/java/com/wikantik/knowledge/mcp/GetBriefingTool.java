@@ -31,6 +31,7 @@ import com.wikantik.api.querylog.QueryLogService;
 import com.wikantik.api.querylog.SourceSurface;
 import com.wikantik.api.bundle.BundleAssemblyService;
 import com.wikantik.api.bundle.BundleSection;
+import com.wikantik.knowledge.briefing.BriefingPages;
 import com.wikantik.knowledge.briefing.BriefingAclGate;
 import com.wikantik.knowledge.briefing.BriefingBudgetFitter;
 import com.wikantik.knowledge.briefing.BriefingLogEntries;
@@ -78,6 +79,7 @@ public class GetBriefingTool extends AbstractMcpTool {
     private final ClusterLookup clusterLookup;
     private final BundleAssemblyService bundleService;
     private final PageCurrency currency;
+    private final Approvals approvals;
 
     public GetBriefingTool( final BriefingAssemblyService service,
                             final Supplier< QueryLogService > queryLog,
@@ -112,6 +114,14 @@ public class GetBriefingTool extends AbstractMcpTool {
                             final StructuralIndexService structuralIndex,
                             final BundleAssemblyService bundleService,
                             final PageCurrency currency ) {
+        this( service, queryLog, briefingLog, viewGate, structuralIndex, bundleService, currency, Approvals.NONE );
+    }
+
+    GetBriefingTool( final BriefingAssemblyService service, final Supplier< QueryLogService > queryLog,
+                     final Supplier< BriefingLogService > briefingLog, final PageViewGate viewGate,
+                     final StructuralIndexService structuralIndex, final BundleAssemblyService bundleService,
+                     final PageCurrency currency, final Approvals approvals ) {
+        this.approvals = approvals;
         this.currency = currency;
         this.bundleService = bundleService;
         this.clusterLookup = structuralIndex == null ? null : new ClusterLookup( structuralIndex );
@@ -158,7 +168,9 @@ public class GetBriefingTool extends AbstractMcpTool {
                         + "sections, the project's own pages (cluster members ranked by in-cluster links), the "
                         + "shared pages the project cites ('Contracts this project cites'), and one-line pointers "
                         + "to relevant sections elsewhere in the wiki, within a token budget. Returns "
-                        + "injection-ready markdown. Call this ONCE at session start with your project cluster in "
+                        + "injection-ready markdown. A page with a design approval says so on a 'Design approval' line "
+                        + "before its text (state, version, date; who and in which work item for a key with mcp_agent); "
+                        + "changed_since_approval or changed_since_built means the text is not the approved one. Call this ONCE at session start with your project cluster in "
                         + "`clusters` and the user's first request as `prompt`; use assemble_bundle for follow-up "
                         + "questions. Does NOT synthesize an answer." )
                 .inputSchema( new McpSchema.JsonSchema( "object", props, List.of(), null, null, null ) )
@@ -224,8 +236,11 @@ public class GetBriefingTool extends AbstractMcpTool {
         }
 
         final PageCurrency known = currency.snapshot();
+        // One read for every page of the briefing; the fitter below renders many times over it.
+        final Map< String, Map< String, Object > > marks =
+                approvals.bySlug( BriefingPages.all( gated ), BriefingPages.withText( gated ) );
         final Function< ContextBriefing, String > render = b -> {
-            final String md = MarkdownBriefingRenderer.render( b, known );
+            final String md = MarkdownBriefingRenderer.render( b, known, marks );
             return clusters.isEmpty() && !matchedPages( b ).isEmpty() ? withClusterHint( md, b ) : md;
         };
         final ContextBriefing served = BriefingBudgetFitter.fit( gated, render );

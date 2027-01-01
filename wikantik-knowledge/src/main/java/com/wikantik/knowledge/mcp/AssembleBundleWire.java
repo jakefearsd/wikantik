@@ -44,7 +44,7 @@ final class AssembleBundleWire {
         return grouped( query, outcome, citeFull, clusters, outOfScopeDropped, currency, Map.of() );
     }
 
-    /** @param approvals the {@code approval} object of each page that has one, by canonical id */
+    /** @param approvals the {@code approval} object of each page that has one, by page name */
     static Map< String, Object > grouped( final String query, final BundleGate.Outcome outcome, final boolean citeFull,
                                           final List< String > clusters, final Integer outOfScopeDropped,
                                           final PageCurrency currency,
@@ -99,9 +99,8 @@ final class AssembleBundleWire {
         currency.edited( slug ).ifPresent( day -> page.put( "edited", day.toString() ) );
         currency.verified( slug ).ifPresent( day -> page.put( "verified", day.toString() ) );
         // Before the sections, so a changed page says so before its text (DPA-21).
-        final String canonicalId = sections.get( 0 ).canonicalId();
-        if ( canonicalId != null && approvals.containsKey( canonicalId ) ) {
-            page.put( "approval", approvals.get( canonicalId ) );
+        if ( approvals.containsKey( slug ) ) {
+            page.put( "approval", approvals.get( slug ) );
         }
         final String title = sharedTitle( sections );
         if ( title != null ) {

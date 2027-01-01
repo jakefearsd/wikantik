@@ -217,8 +217,8 @@ public class AssembleBundleTool extends AbstractMcpTool {
         logQuery( req, outcome );
         return McpToolUtils.jsonTextResult( McpToolUtils.SHARED_GSON, AssembleBundleWire.grouped( bundle.query(),
                 outcome, req.citeFull(), req.clusters(), droppedCount( req, viewable, inScope ),
-                currency.snapshot(), approvals.withChanges(
-                        outcome.sections().stream().map( BundleSection::canonicalId ).toList() ) ) );
+                currency.snapshot(), approvals.withText(
+                        outcome.sections().stream().map( BundleSection::slug ).distinct().toList() ) ) );
     }
 
     private AssembleBundleRequest validated( final Map< String, Object > arguments ) {

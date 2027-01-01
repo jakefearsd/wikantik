@@ -142,9 +142,9 @@ public class ListPagesByFilterTool extends AbstractMcpTool {
         final List< PageDescriptor > visible = visiblePages( filter );
         // One read for the whole listing; a descriptor without an approval stays as it was.
         final Map< String, Map< String, Object > > approved =
-                approvals.summaries( visible.stream().map( PageDescriptor::canonicalId ).toList() );
+                approvals.listed( visible.stream().map( PageDescriptor::slug ).toList() );
         final List< Object > entries = visible.stream()
-                .map( d -> ApprovalJson.beside( d, approved.get( d.canonicalId() ) ) ).toList();
+                .map( d -> ApprovalJson.beside( d, approved.get( d.slug() ) ) ).toList();
         final List< Object > shown = entries.subList( 0, fitting( entries, filter.limit() ) );
         final boolean truncated = shown.size() < entries.size();
         final Map< String, Object > out = new LinkedHashMap<>();

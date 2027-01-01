@@ -192,15 +192,15 @@ public class GetPageForAgentTool extends AbstractMcpTool {
         final ForAgentProjection projection = maybe.get().withDisplayNames( publicIdentity.get() );
         final JsonObject payload = PROJECTION_GSON.toJsonTree( projection ).getAsJsonObject();
         payload.addProperty( "draft_active", draftActive.test( projection.slug() ) );
-        return McpToolUtils.jsonResult( PROJECTION_GSON, withApproval( payload, projection.canonicalId() ) );
+        return McpToolUtils.jsonResult( PROJECTION_GSON, withApproval( payload, projection.slug() ) );
     }
 
     /**
      * Puts {@code approval} first, so that a changed page says so before any of its text (DPA-21). Added here, never
      * on the cached projection: it depends on the caller and on records the cache key does not see.
      */
-    private JsonObject withApproval( final JsonObject payload, final String canonicalId ) {
-        final Map< String, Object > approval = approvals.withChanges( List.of( canonicalId ) ).get( canonicalId );
+    private JsonObject withApproval( final JsonObject payload, final String slug ) {
+        final Map< String, Object > approval = approvals.withText( List.of( slug ) ).get( slug );
         if ( approval == null ) {
             return payload;
         }

@@ -28,6 +28,7 @@ import io.modelcontextprotocol.spec.McpSchema;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * MCP tool: fetch a single page by name for pinned-context flows. Returns
@@ -40,12 +41,18 @@ public class GetPageTool extends AbstractMcpTool {
 
     private final ContextRetrievalService service;
     private final PageViewGate viewGate;
+    private final Approvals approvals;
 
     public GetPageTool( final ContextRetrievalService service ) {
         this( service, PageViewGate.ALLOW_ALL );
     }
 
     public GetPageTool( final ContextRetrievalService service, final PageViewGate viewGate ) {
+        this( service, viewGate, Approvals.NONE );
+    }
+
+    GetPageTool( final ContextRetrievalService service, final PageViewGate viewGate, final Approvals approvals ) {
+        this.approvals = approvals;
         this.service = service;
         this.viewGate = viewGate == null ? PageViewGate.ALLOW_ALL : viewGate;
     }
@@ -84,7 +91,9 @@ public class GetPageTool extends AbstractMcpTool {
             .description( "Fetch a single wiki page by name. Use for pinned-context flows " +
                 "when you already know which page to load. Returns the page's frontmatter " +
                 "metadata and a URL: metadata only, no body (use read_pages for the body). " +
-                "Use retrieve_context instead when querying by topic." )
+                "Use retrieve_context instead when querying by topic. A page with a design approval also carries " +
+                "approval {state, version, at} (by, item and url for a key with mcp_agent); changed_since_approval or " +
+                "changed_since_built means the current text is not the approved one." )
             .inputSchema( new McpSchema.JsonSchema(
                 "object", properties, List.of(), null, null, null ) )
             .outputSchema( outputSchema )
@@ -114,7 +123,15 @@ public class GetPageTool extends AbstractMcpTool {
         if ( !viewGate.canView( pageName ) ) {
             return notFound( pageName );
         }
-        return McpToolUtils.jsonResult( KnowledgeMcpUtils.GSON, page );
+        return McpToolUtils.jsonResult( KnowledgeMcpUtils.GSON, withApproval( page ) );
+    }
+
+    /** The page as it is when it has no approval; else its JSON with `approval` before its summary. No body goes with it. */
+    private Object withApproval( final RetrievedPage page ) {
+        final Map< String, Object > approval =
+                approvals.bySlug( List.of( page.name() ), Set.of() ).get( page.name() );
+        return approval == null ? page
+                : ApprovalJson.before( KnowledgeMcpUtils.GSON.toJsonTree( page ).getAsJsonObject(), "summary", approval );
     }
 
     /** The same answer for a page that does not exist and one the guest gate hides, so the two cannot be told apart. */

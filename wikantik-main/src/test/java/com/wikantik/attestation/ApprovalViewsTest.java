@@ -33,6 +33,7 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -150,6 +151,34 @@ class ApprovalViewsTest {
 
         assertTrue( new ApprovalViews( new AttestationStore( new PageBodyStateRepository( untouched ),
                 new PageAttestationRepository( untouched ) ), pages ).summaries( List.of(), true ).isEmpty() );
+        verifyNoInteractions( untouched );
+    }
+
+    @Test
+    void pagesAskedForByNameTakeOneReadAndNameChangesOnlyWhereTheTextGoes() throws Exception {
+        page( "F", APPROVED, CHANGED );
+        page( "G", APPROVED, CHANGED );
+        final AtomicInteger statements = new AtomicInteger();
+        final DataSource counted = counting( ds, statements );
+        final ApprovalViews once = new ApprovalViews( new AttestationStore(
+                new PageBodyStateRepository( counted ), new PageAttestationRepository( counted ) ), pages );
+
+        final Map< String, Map< String, Object > > all = once.bySlug( List.of( "F", "G", "Nowhere" ), Set.of( "F" ), false );
+
+        assertEquals( Set.of( "F", "G" ), all.keySet() );
+        assertEquals( List.of( "OLD-02", "OLD-03" ), all.get( "F" ).get( "changed" ) );
+        assertEquals( "changed_since_approval", all.get( "G" ).get( "state" ) );
+        assertFalse( all.get( "G" ).containsKey( "changed" ) );
+        assertFalse( all.get( "F" ).containsKey( "by" ) );
+        assertEquals( 2, statements.get() );
+    }
+
+    @Test
+    void namesThatAreNotThereMeanNoReadOfRecords() {
+        final DataSource untouched = mock( DataSource.class );
+
+        assertTrue( new ApprovalViews( new AttestationStore( new PageBodyStateRepository( untouched ),
+                new PageAttestationRepository( untouched ) ), pages ).bySlug( List.of(), Set.of(), true ).isEmpty() );
         verifyNoInteractions( untouched );
     }
 

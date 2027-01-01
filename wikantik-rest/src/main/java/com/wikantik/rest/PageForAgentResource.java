@@ -118,7 +118,7 @@ public class PageForAgentResource extends RestServletBase {
         final JsonObject data = toJson( p.withDisplayNames( getSubsystems().auth().publicIdentity() ) );
         // Added here, never on the cached projection: it is volatile (a live session answers first).
         data.addProperty( "draft_active", CollabEngineAccess.draftActive( getEngine(), p.slug() ) );
-        envelope.add( "data", withApproval( data, p.canonicalId() ) );
+        envelope.add( "data", withApproval( data, p.slug() ) );
         final String body = AGENT_GSON.toJson( envelope );
         resp.setContentType( "application/json; charset=UTF-8" );
         resp.setStatus( 200 );
@@ -130,10 +130,10 @@ public class PageForAgentResource extends RestServletBase {
      * Added here, never on the cached projection. No caller of this URL comes with an {@code mcp_agent} key that
      * the wiki verifies, so the approver, work item and link are left out.
      */
-    private JsonObject withApproval( final JsonObject data, final String canonicalId ) {
+    private JsonObject withApproval( final JsonObject data, final String slug ) {
         final ApprovalViews views = RestApprovals.of( this );
-        final Map< String, Object > approval = views == null ? null
-                : views.withChanges( List.of( canonicalId ), false ).get( canonicalId );
+        // By name, never by the id the page carries: a copy that keeps another page's id has no approval of its own.
+        final Map< String, Object > approval = views == null ? null : views.forSlug( slug, false ).orElse( null );
         if ( approval == null ) {
             return data;
         }

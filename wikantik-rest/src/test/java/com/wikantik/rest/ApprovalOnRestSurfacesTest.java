@@ -19,6 +19,14 @@
 package com.wikantik.rest;
 
 import com.google.gson.JsonObject;
+import com.google.gson.JsonElement;
+import com.wikantik.api.briefing.BriefingAssemblyService;
+import com.wikantik.api.briefing.BriefingRequest;
+import com.wikantik.api.briefing.ContextBriefing;
+import com.wikantik.api.bundle.CitationHandle;
+import com.wikantik.auth.apikeys.ApiKeyPrincipalRequest;
+import com.wikantik.auth.apikeys.ApiKeyService;
+import java.time.Instant;
 import com.google.gson.JsonParser;
 import com.wikantik.HttpMockFactory;
 import com.wikantik.TestEngine;
@@ -54,6 +62,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -64,7 +73,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * The approval state on the page call, the projection and the bundle over HTTP (DPA-21), on an engine wired as at
+ * The approval state on the page call, the projection, the bundle, the briefing and the page descriptors over HTTP (DPA-21), on an engine wired as at
  * boot with the feature on, and off.
  */
 @RequiresPostgres
@@ -199,9 +208,13 @@ class ApprovalOnRestSurfacesTest {
     }
 
     private static String bundle( final ApprovalViews views, final String id ) throws Exception {
+        return bundle( views, id, "RestApproved" );
+    }
+
+    private static String bundle( final ApprovalViews views, final String id, final String slug ) throws Exception {
         final BundleAssemblyService service = mock( BundleAssemblyService.class );
         final ContextBundle bundle = new ContextBundle( "q",
-                List.of( new BundleSection( id, "RestApproved", List.of( "h" ), "the text", 0.9, null ) ),
+                List.of( new BundleSection( id, slug, List.of( "h" ), "the text", 0.9, null ) ),
                 new BundleCoverage( 1, 1, -1.0, BundleCoverage.UNKNOWN ) );
         when( service.assemble( anyString(), any( RetrievalMode.class ) ) ).thenReturn( bundle );
         when( service.coverageFor( any(), any(), org.mockito.ArgumentMatchers.anyInt() ) ).thenReturn( bundle.coverage() );
@@ -234,8 +247,189 @@ class ApprovalOnRestSurfacesTest {
         final JsonObject without = JsonParser.parseString( bundle( null, approvedId ) ).getAsJsonObject();
         answer.remove( "pages" );
         assertEquals( without, answer, "the rest of the bundle is unchanged" );
-        assertEquals( bundle( null, unrecorded ), bundle( views, unrecorded ),
+        assertEquals( bundle( null, unrecorded, "RestUnrecorded" ), bundle( views, unrecorded, "RestUnrecorded" ),
                 "a page without a record changes nothing" );
+        assertEquals( bundle( null, approvedId, "RestTwin" ), bundle( views, approvedId, "RestTwin" ),
+                "a copy that carries the approved page's id shows nothing of that page" );
+    }
+
+    /** A hub and one article of a cluster; the article is approved, and changed afterwards. Returns the article's id. */
+    private static String clusterPages( final TestEngine wiki, final String cluster ) throws Exception {
+        final String hubId = AttestationFixture.newCanonicalId();
+        wiki.saveText( cluster + "Hub", "---\ncanonical_id: " + hubId + "\ntype: hub\ncluster: " + cluster
+                + "\nsummary: hub\n---\n\n" + BODY + "\n" );
+        final String id = AttestationFixture.newCanonicalId();
+        wiki.saveText( cluster + "Page", "---\ncanonical_id: " + id + "\ncluster: " + cluster
+                + "\nsummary: page\n---\n\n" + BODY + "\n" );
+        return id;
+    }
+
+    private static JsonObject data( final TestEngine wiki, final String path ) throws Exception {
+        final HttpServletRequest request = anonymous( "x" );
+        when( request.getPathInfo() ).thenReturn( path.substring( path.indexOf( ':' ) + 1 ) );
+        return JsonParser.parseString( body( r -> {
+            if ( path.startsWith( "by-id:" ) ) {
+                new PageByIdResource( wiki ).doGet( request, r );
+            } else {
+                new StructureResource( wiki ).doGet( request, r );
+            }
+        } ) ).getAsJsonObject().getAsJsonObject( "data" );
+    }
+
+    /** The descriptor with this id anywhere in {@code element}. */
+    private static JsonObject descriptor( final JsonElement element, final String id ) {
+        if ( element.isJsonObject() && element.getAsJsonObject().has( "id" )
+                && id.equals( element.getAsJsonObject().get( "id" ).getAsString() ) ) {
+            return element.getAsJsonObject();
+        }
+        final Iterable< JsonElement > children = element.isJsonArray() ? element.getAsJsonArray()
+                : element.isJsonObject() ? element.getAsJsonObject().asMap().values() : List.of();
+        for ( final JsonElement child : children ) {
+            final JsonObject found = descriptor( child, id );
+            if ( found != null ) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    @Test
+    void everyPageDescriptorCarriesTheStateWithoutPeople() throws Exception {
+        final String id = clusterPages( engine, "restcluster" );
+        approve( id, "restclusterPage" );
+        final String hubId = data( engine, "structure:/clusters/restcluster" ).getAsJsonObject( "hub_page" )
+                .get( "id" ).getAsString();
+
+        for ( final String path : List.of( "by-id:/" + id, "structure:/pages", "structure:/sitemap",
+                "structure:/clusters/restcluster" ) ) {
+            final JsonObject answer = data( engine, path );
+            final JsonObject page = descriptor( answer, id );
+            assertNotNull( page, path + " " + answer );
+            final JsonObject approval = page.getAsJsonObject( "approval" );
+            assertNotNull( approval, path );
+            assertEquals( java.util.Set.of( "state", "version", "at" ), approval.keySet(), path );
+            if ( !path.startsWith( "by-id" ) ) {
+                assertFalse( descriptor( answer, hubId ).has( "approval" ), path );
+            }
+        }
+        assertFalse( data( engine, "by-id:/" + hubId ).has( "approval" ), "a page without a record" );
+        approve( hubId, "restclusterHub" );
+        assertTrue( descriptor( data( engine, "structure:/clusters" ), hubId ).has( "approval" ), "the cluster list" );
+    }
+
+    /** The descriptor of the page with this name anywhere in {@code element}. */
+    private static JsonObject named( final JsonElement element, final String slug ) {
+        if ( element.isJsonObject() && element.getAsJsonObject().has( "id" ) && element.getAsJsonObject().has( "slug" )
+                && slug.equals( element.getAsJsonObject().get( "slug" ).getAsString() ) ) {
+            return element.getAsJsonObject();
+        }
+        final Iterable< JsonElement > children = element.isJsonArray() ? element.getAsJsonArray()
+                : element.isJsonObject() ? element.getAsJsonObject().asMap().values() : List.of();
+        for ( final JsonElement child : children ) {
+            final JsonObject found = named( child, slug );
+            if ( found != null ) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    @Test
+    void aPageThatCarriesAnotherPagesIdDoesNotShowThatPagesApproval() throws Exception {
+        // A copy keeps the original's canonical_id. The approval is the original's: shown on the copy, it would
+        // tell a reader of the copy about a page they may not be allowed to see.
+        final String id = clusterPages( engine, "copycluster" );
+        approve( id, "copyclusterPage" );
+        engine.saveText( "copyclusterTwin", "---\ncanonical_id: " + id + "\ncluster: copycluster\nsummary: twin\n---\n\n"
+                + BODY + "\n" );
+
+        for ( final String path : List.of( "structure:/pages", "structure:/sitemap", "structure:/clusters/copycluster" ) ) {
+            final JsonObject answer = data( engine, path );
+            final JsonObject twin = named( answer, "copyclusterTwin" );
+            if ( twin != null ) {
+                assertFalse( twin.has( "approval" ), path + " " + twin );
+            }
+            final JsonObject original = named( answer, "copyclusterPage" );
+            if ( original != null ) {
+                assertTrue( original.has( "approval" ), path + " " + original );
+            }
+            assertTrue( twin != null || original != null, path + " shows neither page: " + answer );
+        }
+    }
+
+    private static BriefingResource briefing( final TestEngine wiki, final String id, final String slug ) {
+        final BriefingAssemblyService service = mock( BriefingAssemblyService.class );
+        when( service.assemble( any( BriefingRequest.class ) ) ).thenReturn( new ContextBriefing( null,
+                List.of( new BundleSection( id, slug, List.of( "h" ), "the text", 0.9,
+                        new CitationHandle( id, 2, List.of( "h" ), "the text", "x" ) ) ),
+                new BundleCoverage( 1, 1, 0.9, BundleCoverage.STRONG ), List.of(), List.of(), 4000, 10 ) );
+        return new BriefingResource( wiki ) {
+            @Override protected BriefingAssemblyService briefingService() { return service; }
+        };
+    }
+
+    private static String briefed( final BriefingResource resource, final String format, final boolean agentKey )
+            throws Exception {
+        final HttpServletRequest request = anonymous( "briefing" );
+        when( request.getParameter( "prompt" ) ).thenReturn( "q" );
+        when( request.getParameter( "format" ) ).thenReturn( format );
+        if ( agentKey ) {
+            when( request.getAttribute( ApiKeyPrincipalRequest.ATTR_API_KEY_RECORD ) ).thenReturn(
+                    new ApiKeyService.Record( 1, "h", "alice", "k", ApiKeyService.Scope.MCP_AGENT, Instant.EPOCH,
+                            "a", null, null, null, false ) );
+        }
+        return body( r -> resource.doGet( request, r ) );
+    }
+
+    @Test
+    void theBriefingSaysAChangedPageBeforeItsTextAndNamesPeopleOnlyToAnAgentKey() throws Exception {
+        final String id = AttestationFixture.newCanonicalId();
+        engine.saveText( "RestBriefed", AttestationFixture.page( id, BODY ) );
+        approve( id, "RestBriefed" );
+        engine.saveText( "RestBriefed", AttestationFixture.page( id, BODY.replace( "One.", "Two." ) ) );
+        final BriefingResource resource = briefing( engine, id, "RestBriefed" );
+
+        final String json = briefed( resource, null, false );
+        final JsonObject entry = JsonParser.parseString( json ).getAsJsonObject().getAsJsonArray( "pages" )
+                .get( 0 ).getAsJsonObject();
+        assertEquals( "RestBriefed", entry.get( "slug" ).getAsString(), json );
+        assertEquals( "OLD-01", entry.getAsJsonObject( "approval" ).getAsJsonArray( "changed" ).get( 0 ).getAsString() );
+        assertNull( entry.getAsJsonObject( "approval" ).get( "by" ) );
+        assertTrue( json.indexOf( "changed_since_approval" ) < json.indexOf( "the text" ), json );
+        assertTrue( briefed( resource, null, true ).contains( AttestationFixture.APPROVER ) );
+
+        final String md = briefed( resource, "md", false );
+        final int note = md.indexOf( "Design approval: changed_since_approval" );
+        assertTrue( note >= 0 && note < md.indexOf( "the text" ), md );
+        assertTrue( md.contains( "changed: OLD-01" ), md );
+        assertFalse( md.contains( AttestationFixture.APPROVER ), md );
+        assertTrue( briefed( resource, "md", true ).contains( "by " + AttestationFixture.APPROVER ) );
+
+        final BriefingResource plain = briefing( engine, AttestationFixture.newCanonicalId(), "RestNoRecord" );
+        assertFalse( briefed( plain, null, true ).contains( "\"pages\"" ) );
+        assertFalse( briefed( plain, "md", true ).contains( "approval" ) );
+    }
+
+    @Test
+    void offTheDescriptorsAndTheBriefingAreByteIdentical() throws Exception {
+        final TestEngine off = AttestationFixture.start( false );
+        try {
+            final String id = clusterPages( off, "restoff" );
+            final BriefingResource resource = briefing( off, id, "restoffPage" );
+            final java.util.concurrent.Callable< List< String > > answers = () -> List.of(
+                    data( off, "by-id:/" + id ).toString(),
+                    data( off, "structure:/pages" ).toString(),
+                    data( off, "structure:/clusters/restoff" ).toString(),
+                    briefed( resource, null, true ), briefed( resource, "md", true ) );
+            final List< String > before = answers.call();
+
+            AttestationFixture.approve( id, "restoffPage", 1 );
+
+            assertEquals( before, answers.call() );
+            assertFalse( before.toString().contains( "approval" ), before.toString() );
+        } finally {
+            off.stop();
+        }
     }
 
     @Test

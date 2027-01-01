@@ -437,6 +437,26 @@
           "description": "The prompt as sent; null when none."
         },
         {
+          "field": "pages",
+          "type": "object[]",
+          "description": "Present only while wikantik.attestation.enabled is true and a page of the briefing has an attestation; comes before sections."
+        },
+        {
+          "field": "pages[].slug",
+          "type": "string",
+          "description": "Page name."
+        },
+        {
+          "field": "pages[].canonicalId",
+          "type": "string or null",
+          "description": "Rename-stable id of the page."
+        },
+        {
+          "field": "pages[].approval",
+          "type": "object",
+          "description": "{state, version, at, by, item, url, changed}: state is draft, approved, changed_since_approval, built or changed_since_built; by, item and url only for a key with mcp_agent; changed lists the requirement ids that differ from the approved text, for a page whose text is in the briefing, in the changed states when that text is available. With format=md the same is said on a 'Design approval' line before each such page's text, and at the end of its pointer lines."
+        },
+        {
           "field": "sections",
           "type": "object[]",
           "description": "Retrieval-driven sections for the prompt, best first (same shape as in /api/bundle)."

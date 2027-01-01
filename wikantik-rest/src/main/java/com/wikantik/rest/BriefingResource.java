@@ -246,8 +246,9 @@ public class BriefingResource extends RestServletBase {
 
         // The markdown form is trimmed to its budget; the briefing log records the briefing as served.
         final PageCurrency known = currency().snapshot();
+        final Map< String, Map< String, Object > > marks = RestApprovals.of( this, gated, agentKey( req ) != null );
         final ContextBriefing served = "md".equals( format )
-                ? BriefingBudgetFitter.fit( gated, b -> MarkdownBriefingRenderer.render( b, known ) ) : gated;
+                ? BriefingBudgetFitter.fit( gated, b -> MarkdownBriefingRenderer.render( b, known, marks ) ) : gated;
         resp.setStatus( 200 );
         if ( agentKey( req ) != null ) {
             // This answer may hold private pages: no shared cache may keep it for the next, anonymous caller.
@@ -255,10 +256,10 @@ public class BriefingResource extends RestServletBase {
         }
         if ( "md".equals( format ) ) {
             resp.setContentType( "text/markdown; charset=UTF-8" );
-            resp.getWriter().write( MarkdownBriefingRenderer.render( served, known ) );
+            resp.getWriter().write( MarkdownBriefingRenderer.render( served, known, marks ) );
         } else {
             resp.setContentType( "application/json; charset=UTF-8" );
-            resp.getWriter().write( BRIEFING_GSON.toJson( gated ) );
+            resp.getWriter().write( BRIEFING_GSON.toJson( RestApprovals.beside( gated, marks, BRIEFING_GSON ) ) );
         }
 
         // Telemetry (fail-open; interfaces are contracted never to throw, never affects the

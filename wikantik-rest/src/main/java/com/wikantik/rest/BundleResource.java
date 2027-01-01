@@ -186,20 +186,21 @@ public class BundleResource extends RestServletBase {
         if ( views == null ) {
             return bundle;
         }
-        final Map< String, String > slugs = new LinkedHashMap<>();
+        // By page name, never by the id a section carries: a copy that keeps another page's id has no approval.
+        final Map< String, String > ids = new LinkedHashMap<>();
         bundle.sections().stream().filter( s -> s.canonicalId() != null )
-                .forEach( s -> slugs.putIfAbsent( s.canonicalId(), s.slug() ) );
-        final Map< String, Map< String, Object > > approvals = views.withChanges( slugs.keySet(), false );
+                .forEach( s -> ids.putIfAbsent( s.slug(), s.canonicalId() ) );
+        final Map< String, Map< String, Object > > approvals = views.bySlug( ids.keySet(), ids.keySet(), false );
         if ( approvals.isEmpty() ) {
             return bundle;
         }
         final JsonArray pages = new JsonArray();
-        slugs.forEach( ( id, slug ) -> {
-            if ( approvals.containsKey( id ) ) {
+        ids.forEach( ( slug, id ) -> {
+            if ( approvals.containsKey( slug ) ) {
                 final JsonObject page = new JsonObject();
                 page.addProperty( "slug", slug );
                 page.addProperty( "canonicalId", id );
-                page.add( "approval", BUNDLE_GSON.toJsonTree( approvals.get( id ) ) );
+                page.add( "approval", BUNDLE_GSON.toJsonTree( approvals.get( slug ) ) );
                 pages.add( page );
             }
         } );

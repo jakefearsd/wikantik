@@ -26,12 +26,14 @@ import org.apache.logging.log4j.Logger;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BinaryOperator;
 import java.util.stream.Collectors;
 
 /**
@@ -61,6 +63,9 @@ public final class ApprovalViews {
     /**
      * For listings: without `changed`, so that no page is read. Two queries for any number of pages.
      *
+     * <p>By canonical id: only for a caller that holds the id of the record itself. An answer about a page known
+     * by name uses {@link #bySlug}: a copy that keeps another page's id must not show that page's approval.
+     *
      * @return the approval object of each of the pages that has a record, by canonical id
      */
     public Map< String, Map< String, Object > > summaries( final Collection< String > canonicalIds,
@@ -80,19 +85,54 @@ public final class ApprovalViews {
 
     /** As {@link #withChanges}, for the page now named `slug`. */
     public Optional< Map< String, Object > > forSlug( final String slug, final boolean people ) {
-        try {
-            return store.bodies().findLiveBySlug( slug ).stream()
-                    .max( java.util.Comparator.comparingLong( PageBodyState::seq ) )
-                    .flatMap( row -> {
-                        final List< PageAttestation > records =
-                                store.attestations().listForPage( row.canonicalId().strip() );
-                        return records.isEmpty() ? Optional.empty() : Optional.of(
-                                full( new Page( row.slug(), PageApproval.from( records, row.bodyHash() ) ), people ) );
-                    } );
-        } catch ( final RuntimeException e ) {
-            LOG.warn( "Could not read the approval state of page {}, so none is shown: {}", slug, e.getMessage(), e );
-            return Optional.empty();
+        return Optional.ofNullable( bySlug( List.of( slug ), Set.of( slug ), people ).get( slug ) );
+    }
+
+    /**
+     * For answers that know their pages by name. One read for all of them; only those in `withText`, whose text goes
+     * with the answer, name what changed.
+     *
+     * @return the approval object of each of the pages that has a record, by the name asked for
+     */
+    public Map< String, Map< String, Object > > bySlug( final Collection< String > slugs,
+                                                        final Set< String > withText, final boolean people ) {
+        final Map< String, Map< String, Object > > out = new LinkedHashMap<>();
+        readBySlug( slugs ).forEach( ( slug, page ) ->
+                out.put( slug, withText.contains( slug ) ? full( page, people ) : json( page.approval(), people ) ) );
+        return out;
+    }
+
+    private Map< String, Page > readBySlug( final Collection< String > slugs ) {
+        final Set< String > names = slugs.stream().filter( s -> s != null && !s.isBlank() )
+                .collect( Collectors.toCollection( LinkedHashSet::new ) );
+        if ( names.isEmpty() ) {
+            return Map.of();
         }
+        try {
+            final Map< String, PageBodyState > rows = store.bodies().findLiveBySlugs( names ).stream()
+                    .collect( Collectors.toMap( PageBodyState::slug, row -> row,
+                            BinaryOperator.maxBy( Comparator.comparingLong( PageBodyState::seq ) ) ) );
+            final Map< String, List< PageAttestation > > records = records(
+                    rows.values().stream().map( row -> row.canonicalId().strip() ).toList() );
+            final Map< String, Page > out = new LinkedHashMap<>();
+            for ( final String name : names ) {
+                final PageBodyState row = rows.get( name );
+                final List< PageAttestation > own = row == null ? null : records.get( row.canonicalId().strip() );
+                if ( own != null ) {
+                    out.put( name, new Page( row.slug(), PageApproval.from( own, row.bodyHash() ) ) );
+                }
+            }
+            return out;
+        } catch ( final RuntimeException e ) {
+            LOG.warn( "Could not read the approval state of the pages {}, so none is shown: {}", names,
+                    e.getMessage(), e );
+            return Map.of();
+        }
+    }
+
+    private Map< String, List< PageAttestation > > records( final Collection< String > canonicalIds ) {
+        return canonicalIds.isEmpty() ? Map.of() : store.attestations().listForPages( canonicalIds ).stream()
+                .collect( Collectors.groupingBy( a -> a.content().canonicalId().strip() ) );
     }
 
     private Map< String, Page > read( final Collection< String > canonicalIds ) {
@@ -102,8 +142,7 @@ public final class ApprovalViews {
             return Map.of();
         }
         try {
-            final Map< String, List< PageAttestation > > records = store.attestations().listForPages( ids ).stream()
-                    .collect( Collectors.groupingBy( a -> a.content().canonicalId().strip() ) );
+            final Map< String, List< PageAttestation > > records = records( ids );
             if ( records.isEmpty() ) {
                 return Map.of();
             }

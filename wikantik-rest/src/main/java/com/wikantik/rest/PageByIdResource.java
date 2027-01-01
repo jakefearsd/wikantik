@@ -88,6 +88,7 @@ public class PageByIdResource extends RestServletBase {
         final JsonArray tags = new JsonArray();
         p.tags().forEach( tags::add );
         data.add( "tags", tags );
+        RestApprovals.describe( this, java.util.List.of( data ) );
 
         final JsonObject envelope = new JsonObject();
         envelope.add( "data", data );

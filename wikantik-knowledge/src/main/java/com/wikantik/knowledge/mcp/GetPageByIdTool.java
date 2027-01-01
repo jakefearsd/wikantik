@@ -123,6 +123,6 @@ public class GetPageByIdTool extends AbstractMcpTool {
         }
         final PageDescriptor page = found.get();
         return McpToolUtils.jsonResult( KnowledgeMcpUtils.GSON, ApprovalJson.beside( page,
-                approvals.summaries( List.of( page.canonicalId() ) ).get( page.canonicalId() ) ) );
+                approvals.listed( List.of( page.slug() ) ).get( page.slug() ) ) );
     }
 }

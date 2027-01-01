@@ -51,9 +51,19 @@ public class GetPageNeighborsTool extends AbstractMcpTool {
     private final StructuralIndexService index;
     private final Supplier< ReferenceManager > references;  // yields null until the async page scan has built it
     private final PageViewGate viewGate;
+    private final Approvals approvals;
+
+    /** A neighbor as put into the answer, kept so that its approval can be added after one read for all of them. */
+    private record Shown( String slug, Map< String, Object > entry ) { }
 
     public GetPageNeighborsTool( final StructuralIndexService index, final Supplier< ReferenceManager > references,
                                  final PageViewGate viewGate ) {
+        this( index, references, viewGate, Approvals.NONE );
+    }
+
+    GetPageNeighborsTool( final StructuralIndexService index, final Supplier< ReferenceManager > references,
+                          final PageViewGate viewGate, final Approvals approvals ) {
+        this.approvals = approvals;
         this.index = index;
         this.references = references == null ? () -> null : references;
         this.viewGate = viewGate == null ? PageViewGate.ALLOW_ALL : viewGate;
@@ -96,7 +106,9 @@ public class GetPageNeighborsTool extends AbstractMcpTool {
                 .name( TOOL_NAME )
                 .description( "The 1-hop Page Graph neighborhood of a page, without page bodies: pages it wikilinks "
                         + "to (outbound), pages that wikilink to it (inbound), and its cluster siblings (sub-cluster "
-                        + "members included) with each cluster's hub. Each neighbor is {slug, title, type, summary}; lists are alphabetical and "
+                        + "members included) with each cluster's hub. Each neighbor is {slug, title, type, summary}, plus approval "
+                        + "{state, version, at} for a page with a design approval (by, item and url for a key with mcp_agent); "
+                        + "lists are alphabetical and "
                         + "capped by 'limit', with *Total counts. Use it to choose which page to read next." )
                 .inputSchema( new McpSchema.JsonSchema( "object", props, List.of( "slug" ), null, null, null ) )
                 .outputSchema( outputSchema )
@@ -129,14 +141,16 @@ public class GetPageNeighborsTool extends AbstractMcpTool {
 
         final Map< String, Object > out = new LinkedHashMap<>();
         final String page = self.get().slug();
+        final List< Shown > shown = new ArrayList<>();
         out.put( "page", page );
-        putCapped( out, "outbound", linked( refs.findRefersTo( page ), page ), limit );
-        putCapped( out, "inbound", linked( refs.findReferrers( page ), page ), limit );
+        putCapped( out, "outbound", linked( refs.findRefersTo( page ), page ), limit, shown );
+        putCapped( out, "inbound", linked( refs.findReferrers( page ), page ), limit, shown );
         final List< Map< String, Object > > clusters = new ArrayList<>();
         for ( final String name : self.get().clusters() ) {
-            index.getCluster( name ).ifPresent( c -> clusters.add( cluster( c, page, limit ) ) );
+            index.getCluster( name ).ifPresent( c -> clusters.add( cluster( c, page, limit, shown ) ) );
         }
         out.put( "clusters", clusters );
+        addApprovals( shown );
         return McpToolUtils.jsonResult( KnowledgeMcpUtils.GSON, out );
     }
 
@@ -158,34 +172,47 @@ public class GetPageNeighborsTool extends AbstractMcpTool {
                 .toList();
     }
 
-    private Map< String, Object > cluster( final ClusterDetails c, final String self, final int limit ) {
+    private void addApprovals( final List< Shown > shown ) {
+        final Map< String, Map< String, Object > > found =
+                approvals.listed( shown.stream().map( Shown::slug ).toList() );
+        for ( final Shown neighbor : shown ) {
+            final Map< String, Object > approval = found.get( neighbor.slug() );
+            if ( approval != null ) {
+                neighbor.entry().put( "approval", approval );
+            }
+        }
+    }
+
+    private Map< String, Object > cluster( final ClusterDetails c, final String self, final int limit,
+                                           final List< Shown > shown ) {
         final Map< String, Object > out = new LinkedHashMap<>();
         out.put( "name", c.name() );
         final PageDescriptor hub = c.hubPage();
         final String hubSlug = hub == null ? null : hub.slug();
         if ( hub != null && !hubSlug.equals( self ) && viewGate.canView( hubSlug ) ) {
-            out.put( "hub", light( hub ) );
+            out.put( "hub", light( hub, shown ) );
         }
         // articles lists every member, the hub and sub-cluster members included; the hub is reported above.
         putCapped( out, "siblings", c.articles().stream()
                 .filter( d -> !d.slug().equals( self ) && !d.slug().equals( hubSlug ) && viewGate.canView( d.slug() ) )
                 .sorted( Comparator.comparing( PageDescriptor::slug ) )
-                .toList(), limit );
+                .toList(), limit, shown );
         return out;
     }
 
     private static void putCapped( final Map< String, Object > out, final String key,
-                                   final List< PageDescriptor > pages, final int limit ) {
-        out.put( key, pages.stream().limit( limit ).map( GetPageNeighborsTool::light ).toList() );
+                                   final List< PageDescriptor > pages, final int limit, final List< Shown > shown ) {
+        out.put( key, pages.stream().limit( limit ).map( d -> light( d, shown ) ).toList() );
         out.put( key + "Total", pages.size() );
     }
 
-    private static Map< String, Object > light( final PageDescriptor d ) {
+    private static Map< String, Object > light( final PageDescriptor d, final List< Shown > shown ) {
         final Map< String, Object > m = new LinkedHashMap<>();
         m.put( "slug", d.slug() );
         m.put( "title", d.title() );
         m.put( "type", d.type() == null ? null : d.type().asFrontmatterValue() );
         m.put( "summary", d.summary() );
+        shown.add( new Shown( d.slug(), m ) );
         return m;
     }
 }

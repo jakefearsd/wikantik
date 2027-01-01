@@ -1190,6 +1190,11 @@
           "field": "data.tags",
           "type": "array",
           "description": "Tags of the page (strings)."
+        },
+        {
+          "field": "data.approval",
+          "type": "object",
+          "description": "Only while wikantik.attestation.enabled is true and the page has an attestation: {state, version, at}. state is draft, approved, changed_since_approval, built or changed_since_built; version and at are those of the approval (absent for a draft)."
         }
       ],
       "errors": [
@@ -2037,6 +2042,11 @@
           "field": "data.generated_at",
           "type": "string",
           "description": "ISO-8601 instant of the response."
+        },
+        {
+          "field": "data.clusters[].hub_page.approval",
+          "type": "object",
+          "description": "Only while wikantik.attestation.enabled is true and the page has an attestation: {state, version, at}. state is draft, approved, changed_since_approval, built or changed_since_built; version and at are those of the approval (absent for a draft)."
         }
       ],
       "errors": [
@@ -2196,6 +2206,16 @@
           "field": "data.tag_distribution",
           "type": "object",
           "description": "Map from tag to the number of viewable members carrying it."
+        },
+        {
+          "field": "data.hub_page.approval",
+          "type": "object",
+          "description": "Only while wikantik.attestation.enabled is true and the page has an attestation: {state, version, at}. state is draft, approved, changed_since_approval, built or changed_since_built; version and at are those of the approval (absent for a draft)."
+        },
+        {
+          "field": "data.articles[].approval",
+          "type": "object",
+          "description": "Only while wikantik.attestation.enabled is true and the page has an attestation: {state, version, at}. state is draft, approved, changed_since_approval, built or changed_since_built; version and at are those of the approval (absent for a draft)."
         }
       ],
       "errors": [
@@ -2431,6 +2451,11 @@
           "field": "data.next_cursor",
           "type": "string",
           "description": "canonical_id to pass as cursor for the next page; absent on the last page."
+        },
+        {
+          "field": "data.pages[].approval",
+          "type": "object",
+          "description": "Only while wikantik.attestation.enabled is true and the page has an attestation: {state, version, at}. state is draft, approved, changed_since_approval, built or changed_since_built; version and at are those of the approval (absent for a draft)."
         }
       ],
       "errors": [
@@ -2540,6 +2565,11 @@
           "field": "data.generated_at",
           "type": "string",
           "description": "ISO-8601 instant the index was built."
+        },
+        {
+          "field": "data.pages[].approval",
+          "type": "object",
+          "description": "Only while wikantik.attestation.enabled is true and the page has an attestation: {state, version, at}. state is draft, approved, changed_since_approval, built or changed_since_built; version and at are those of the approval (absent for a draft)."
         }
       ],
       "errors": [

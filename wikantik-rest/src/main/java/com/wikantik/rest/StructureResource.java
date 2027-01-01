@@ -123,6 +123,7 @@ public class StructureResource extends RestServletBase {
         }
         final JsonObject data = new JsonObject();
         data.add( "clusters", arr );
+        RestApprovals.describeIn( this, data );
         data.addProperty( "generated_at", Instant.now().toString() );
         writeEnvelope( resp, data );
     }
@@ -137,6 +138,7 @@ public class StructureResource extends RestServletBase {
             return;
         }
         final JsonObject data = visible.detailJson( d.get().name() );
+        RestApprovals.describeIn( this, data );
         writeEnvelope( resp, data );
     }
 
@@ -181,6 +183,7 @@ public class StructureResource extends RestServletBase {
         pages.forEach( p -> arr.add( describe( p ) ) );
         final JsonObject data = new JsonObject();
         data.add( "pages", arr );
+        RestApprovals.describeIn( this, data );
         data.addProperty( "count", pages.size() );
         data.addProperty( "total", viewable.size() );
         if ( rest.size() > pages.size() ) {
@@ -212,6 +215,7 @@ public class StructureResource extends RestServletBase {
         pages.forEach( p -> arr.add( describe( p ) ) );
         final JsonObject data = new JsonObject();
         data.add( "pages", arr );
+        RestApprovals.describeIn( this, data );
         data.addProperty( "count", pages.size() );
         data.addProperty( "generated_at", s.generatedAt().toString() );
         writeEnvelope( resp, data );

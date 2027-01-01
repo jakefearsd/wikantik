@@ -23,6 +23,7 @@ import com.wikantik.api.pagegraph.ClusterSummary;
 import com.wikantik.api.pagegraph.PageDescriptor;
 import com.wikantik.api.pagegraph.StructuralIndexService;
 import com.google.gson.Gson;
+import com.google.gson.JsonObject;
 import com.wikantik.mcp.AbstractMcpTool;
 import com.wikantik.mcp.tools.McpToolUtils;
 import io.modelcontextprotocol.spec.McpSchema;
@@ -48,12 +49,18 @@ public class ListClustersTool extends AbstractMcpTool {
 
     private final StructuralIndexService service;
     private final PageViewGate viewGate;
+    private final Approvals approvals;
 
     public ListClustersTool( final StructuralIndexService service ) {
         this( service, PageViewGate.ALLOW_ALL );
     }
 
     public ListClustersTool( final StructuralIndexService service, final PageViewGate viewGate ) {
+        this( service, viewGate, Approvals.NONE );
+    }
+
+    ListClustersTool( final StructuralIndexService service, final PageViewGate viewGate, final Approvals approvals ) {
+        this.approvals = approvals;
         this.service = service;
         this.viewGate = viewGate != null ? viewGate : PageViewGate.ALLOW_ALL;
     }
@@ -104,7 +111,8 @@ public class ListClustersTool extends AbstractMcpTool {
                         "articleCount, updatedAt}; hub and title are null when the cluster has no hub page. Call this " +
                         "first when an agent needs a map of topic areas before drilling into a specific cluster. " +
                         "Pass detail=true for each hub page's full descriptor (hubPage: canonicalId, slug, title, type, " +
-                        "tags, summary, ...) instead; it is several times larger." )
+                        "tags, summary, ...) instead; it is several times larger. With detail=true a hub page with a design " +
+                        "approval also carries approval {state, version, at} (by, item and url for a key with mcp_agent)." )
                 .inputSchema( new McpSchema.JsonSchema( "object", properties, List.of(), null, null, null ) )
                 .outputSchema( outputSchema )
                 .annotations( READ_ONLY_ANNOTATIONS )
@@ -127,8 +135,35 @@ public class ListClustersTool extends AbstractMcpTool {
                 : clusters.stream().map( this::viewableSummary ).flatMap( Optional::stream ).toList();
         final boolean detail = McpToolUtils.getBoolean( arguments, "detail" );
         final List< ? > entries = detail ? visible : visible.stream().map( ListClustersTool::lean ).toList();
-        return McpToolUtils.jsonResult( KnowledgeMcpUtils.GSON,
-                McpToolUtils.paginate( "clusters", entries, arguments, detail ? DETAIL_PAGE : LEAN_PAGE ) );
+        final Map< String, Object > out =
+                McpToolUtils.paginate( "clusters", entries, arguments, detail ? DETAIL_PAGE : LEAN_PAGE );
+        // Only detail entries hold a page descriptor (hubPage); the lean ones name the cluster.
+        return McpToolUtils.jsonResult( KnowledgeMcpUtils.GSON, detail ? withApprovals( out ) : out );
+    }
+
+    /** {@code out} itself when no shown hub has an approval; else its JSON with `approval` on those hub pages. */
+    private Object withApprovals( final Map< String, Object > out ) {
+        final List< ClusterSummary > shown = ( ( List< ? > ) out.get( "clusters" ) ).stream()
+                .map( ClusterSummary.class::cast ).toList();
+        // One read for every hub shown.
+        final Map< String, Map< String, Object > > found = approvals.listed( shown.stream()
+                .map( ClusterSummary::hubPage ).filter( Objects::nonNull ).map( PageDescriptor::slug ).toList() );
+        if ( found.isEmpty() ) {
+            return out;
+        }
+        out.put( "clusters", shown.stream().map( c -> withHubApproval( c, found ) ).toList() );
+        // With approvals the entries hold Gson trees, which only Gson writes correctly into structuredContent.
+        return KnowledgeMcpUtils.GSON.toJsonTree( out );
+    }
+
+    private static JsonObject withHubApproval( final ClusterSummary c, final Map< String, Map< String, Object > > found ) {
+        final JsonObject entry = KnowledgeMcpUtils.GSON.toJsonTree( c ).getAsJsonObject();
+        final PageDescriptor hub = c.hubPage();
+        if ( hub != null && found.containsKey( hub.slug() ) ) {
+            entry.add( "hubPage", KnowledgeMcpUtils.GSON.toJsonTree(
+                    ApprovalJson.beside( hub, found.get( hub.slug() ) ) ) );
+        }
+        return entry;
     }
 
     /** The default entry: just enough to name a cluster and find its hub, without the hub's full descriptor. */

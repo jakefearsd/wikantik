@@ -37,4 +37,19 @@ final class ApprovalJson {
         json.add( "approval", KnowledgeMcpUtils.GSON.toJsonTree( approval ) );
         return json;
     }
+
+    /** {@code entry} with `approval` right before its member {@code member} (DPA-21); {@code entry} itself when it has none. */
+    static JsonObject before( final JsonObject entry, final String member, final Map< String, Object > approval ) {
+        if ( approval == null ) {
+            return entry;
+        }
+        final JsonObject out = new JsonObject();
+        entry.entrySet().forEach( e -> {
+            if ( member.equals( e.getKey() ) ) {
+                out.add( "approval", KnowledgeMcpUtils.GSON.toJsonTree( approval ) );
+            }
+            out.add( e.getKey(), e.getValue() );
+        } );
+        return out;
+    }
 }

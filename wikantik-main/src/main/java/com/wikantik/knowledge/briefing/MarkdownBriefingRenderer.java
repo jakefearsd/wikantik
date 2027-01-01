@@ -57,6 +57,12 @@ public final class MarkdownBriefingRenderer {
     }
 
     public static String render( final ContextBriefing briefing, final PageCurrency currency ) {
+        return render( briefing, currency, Map.of() );
+    }
+
+    /** @param approvals the `approval` object of each page that has one, by page name; a page says it before its text */
+    public static String render( final ContextBriefing briefing, final PageCurrency currency,
+                                 final Map< String, Map< String, Object > > approvals ) {
         final StringBuilder sb = new StringBuilder();
         sb.append( "# Wiki context briefing\n" );
         final Tiers tiers = Tiers.of( briefing.items() );
@@ -65,16 +71,17 @@ public final class MarkdownBriefingRenderer {
         if ( !briefing.sections().isEmpty() ) {
             sb.append( "\n## Task-relevant sections\n" );
             for ( final BundleSection section : briefing.sections() ) {
-                sb.append( '\n' ).append( sectionHeading( section, currency ) ).append( "\n\n" );
+                sb.append( '\n' ).append( sectionHeading( section, currency ) ).append( "\n\n" )
+                    .append( BriefingApprovalNotes.before( approvals.get( section.slug() ) ) );
                 appendSectionBody( sb, section, currency.notes( section.slug(), section.headingPath() ) );
             }
         }
 
-        appendNearest( sb, tiers.nearest() );
-        appendStanding( sb, tiers.standing() );
-        appendCited( sb, tiers.cited() );
-        appendElsewhere( sb, tiers.elsewhere() );
-        appendAvailableOnRequest( sb, tiers.pointers() );
+        appendNearest( sb, tiers.nearest(), approvals );
+        appendStanding( sb, tiers.standing(), approvals );
+        appendCited( sb, tiers.cited(), approvals );
+        appendElsewhere( sb, tiers.elsewhere(), approvals );
+        appendAvailableOnRequest( sb, tiers.pointers(), approvals );
 
         if ( !briefing.warnings().isEmpty() ) {
             sb.append( '\n' ).append( "> Briefing warnings: " )
@@ -122,7 +129,8 @@ public final class MarkdownBriefingRenderer {
         }
     }
 
-    private static void appendNearest( final StringBuilder sb, final List< BriefingItem > nearest ) {
+    private static void appendNearest( final StringBuilder sb, final List< BriefingItem > nearest,
+                                       final Map< String, Map< String, Object > > approvals ) {
         if ( nearest.isEmpty() ) return;
         sb.append( "\n## Nearest matches\n\nNothing in the wiki matched the prompt well. The closest sections:\n\n" );
         for ( final BriefingItem item : nearest ) {
@@ -130,29 +138,32 @@ public final class MarkdownBriefingRenderer {
             if ( !item.summary().isBlank() ) {
                 sb.append( " › " ).append( item.summary() );
             }
-            sb.append( '\n' );
+            sb.append( BriefingApprovalNotes.after( approvals.get( item.slug() ) ) ).append( '\n' );
         }
     }
 
-    private static void appendStanding( final StringBuilder sb, final List< BriefingItem > standing ) {
+    private static void appendStanding( final StringBuilder sb, final List< BriefingItem > standing,
+                                        final Map< String, Map< String, Object > > approvals ) {
         if ( standing.isEmpty() ) return;
         sb.append( "\n## Standing context\n" );
-        standing.forEach( item -> appendBody( sb, item ) );
+        standing.forEach( item -> appendBody( sb, item, approvals ) );
     }
 
     /** Cited bodies first, each as a standing-context entry, then the trimmed ones as pointer lines. */
-    private static void appendCited( final StringBuilder sb, final List< BriefingItem > cited ) {
+    private static void appendCited( final StringBuilder sb, final List< BriefingItem > cited,
+                                     final Map< String, Map< String, Object > > approvals ) {
         if ( cited.isEmpty() ) return;
         sb.append( "\n## Contracts this project cites\n" );
-        cited.stream().filter( BriefingItem::included ).forEach( item -> appendBody( sb, item ) );
+        cited.stream().filter( BriefingItem::included ).forEach( item -> appendBody( sb, item, approvals ) );
         final List< BriefingItem > pointers = cited.stream().filter( item -> !item.included() ).toList();
         if ( !pointers.isEmpty() ) {
             sb.append( '\n' );
-            pointers.forEach( item -> sb.append( pointerLine( item ) ).append( '\n' ) );
+            pointers.forEach( item -> sb.append( pointerLine( item, approvals ) ).append( '\n' ) );
         }
     }
 
-    private static void appendElsewhere( final StringBuilder sb, final List< BriefingItem > elsewhere ) {
+    private static void appendElsewhere( final StringBuilder sb, final List< BriefingItem > elsewhere,
+                                         final Map< String, Map< String, Object > > approvals ) {
         if ( elsewhere.isEmpty() ) return;
         final Map< String, List< BriefingItem > > byCluster = new LinkedHashMap<>();
         for ( final BriefingItem item : elsewhere ) {
@@ -162,19 +173,23 @@ public final class MarkdownBriefingRenderer {
         sb.append( "\n## Elsewhere in the wiki\n\n" );
         byCluster.forEach( ( cluster, members ) -> {
             sb.append( "- **" ).append( cluster ).append( "**\n" );
-            members.forEach( item -> sb.append( elsewhereLine( item ) ).append( '\n' ) );
+            members.forEach( item -> sb.append( elsewhereLine( item ) )
+                    .append( BriefingApprovalNotes.after( approvals.get( item.slug() ) ) ).append( '\n' ) );
         } );
     }
 
-    private static void appendAvailableOnRequest( final StringBuilder sb, final List< BriefingItem > pointers ) {
+    private static void appendAvailableOnRequest( final StringBuilder sb, final List< BriefingItem > pointers,
+                                                  final Map< String, Map< String, Object > > approvals ) {
         if ( pointers.isEmpty() ) return;
         sb.append( "\n## Available on request\n\n" );
-        pointers.forEach( item -> sb.append( pointerLine( item ) ).append( '\n' ) );
+        pointers.forEach( item -> sb.append( pointerLine( item, approvals ) ).append( '\n' ) );
     }
 
-    private static void appendBody( final StringBuilder sb, final BriefingItem item ) {
+    private static void appendBody( final StringBuilder sb, final BriefingItem item,
+                                    final Map< String, Map< String, Object > > approvals ) {
         sb.append( '\n' ).append( "### " ).append( item.title() )
             .append( " (`" ).append( item.slug() ).append( "`)\n\n" )
+            .append( BriefingApprovalNotes.before( approvals.get( item.slug() ) ) )
             .append( item.content() ).append( '\n' );
     }
 
@@ -225,13 +240,13 @@ public final class MarkdownBriefingRenderer {
         return sb.toString();
     }
 
-    private static String pointerLine( final BriefingItem item ) {
+    private static String pointerLine( final BriefingItem item, final Map< String, Map< String, Object > > approvals ) {
         final StringBuilder sb = new StringBuilder( "- **" ).append( item.title() )
             .append( "** (`" ).append( item.slug() ).append( "`)" );
         final String summary = item.summary();
         if ( summary != null && !summary.isBlank() ) {
             sb.append( " — " ).append( summary );
         }
-        return sb.toString();
+        return sb.append( BriefingApprovalNotes.after( approvals.get( item.slug() ) ) ).toString();
     }
 }

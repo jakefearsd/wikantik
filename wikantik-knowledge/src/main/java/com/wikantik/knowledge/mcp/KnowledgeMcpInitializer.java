@@ -236,7 +236,9 @@ public class KnowledgeMcpInitializer implements ServletContextListener {
             "no full-text search) use list_clusters, list_tags, list_pages_by_filter, " +
             "or get_page_by_id; get_page_neighbors lists a page's wikilinks in and out " +
             "plus its cluster siblings. Where a page has a design approval, list_pages_by_filter, get_page_by_id, " +
-            "get_page_for_agent and assemble_bundle carry approval {state, version, at}; changed_since_approval or " +
+            "get_page_for_agent, assemble_bundle, read_pages, get_page, retrieve_context, get_page_neighbors and " +
+            "list_clusters (detail: true) carry approval {state, version, at}, and get_briefing says it on a 'Design " +
+            "approval' line; changed_since_approval or " +
             "changed_since_built means the text is not the approved one (changed: the requirement ids that differ). " +
             "For wiki content use assemble_bundle " +
             "(primary answer-grounding tool: up to 6 sections by coverage, pointers only when coverage is weak; optional maxSections, clusters, includeWeak and cite: \"full\"), retrieve_context (page/section discovery), " +
@@ -291,12 +293,12 @@ public class KnowledgeMcpInitializer implements ServletContextListener {
         }
         final PageViewGate viewGate = deps.viewGate();
         tools.add( new RetrieveContextTool( ctxService, viewGate, deps.strongSimilarity(), deps.partialSimilarity(),
-                deps.searchContext() ) );
-        tools.add( new GetPageTool( ctxService, viewGate ) );
+                deps.searchContext(), deps.approvals() ) );
+        tools.add( new GetPageTool( ctxService, viewGate, deps.approvals() ) );
         tools.add( new ListPagesTool( ctxService, viewGate ) );
         tools.add( new ListMetadataValuesTool( ctxService, viewGate ) );
         tools.add( new ReadPagesTool( deps.pageManager(), ReadPagesMetrics.resolveAndBind(), viewGate,
-                deps.liveValues(), deps.attestations() ) );
+                deps.liveValues(), deps.attestations(), deps.approvals() ) );
     }
 
     private static void addStructuralSpineTools( final List< McpTool > tools, final KnowledgeToolDeps deps ) {
@@ -305,11 +307,12 @@ public class KnowledgeMcpInitializer implements ServletContextListener {
             return;
         }
         final PageViewGate viewGate = deps.viewGate();
-        tools.add( new ListClustersTool( structuralIndex, viewGate ) );
+        tools.add( new ListClustersTool( structuralIndex, viewGate, deps.approvals() ) );
         tools.add( new ListTagsTool( structuralIndex, viewGate ) );
         tools.add( new ListPagesByFilterTool( structuralIndex, viewGate, deps.approvals() ) );
         tools.add( new GetPageByIdTool( structuralIndex, viewGate, deps.approvals() ) );
-        tools.add( new GetPageNeighborsTool( structuralIndex, deps.referenceManager(), viewGate ) );
+        tools.add( new GetPageNeighborsTool( structuralIndex, deps.referenceManager(), viewGate,
+                deps.approvals() ) );
     }
 
     private static void addProjectionAndBundleTools( final List< McpTool > tools, final KnowledgeToolDeps deps ) {
@@ -326,7 +329,7 @@ public class KnowledgeMcpInitializer implements ServletContextListener {
         }
         if ( deps.briefingService() != null ) {
             tools.add( new GetBriefingTool( deps.briefingService(), deps.queryLog(), deps.briefingLog(), viewGate,
-                    deps.structuralIndex(), deps.bundleService(), deps.currency() ) );
+                    deps.structuralIndex(), deps.bundleService(), deps.currency(), deps.approvals() ) );
         }
     }
 

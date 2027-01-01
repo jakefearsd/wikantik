@@ -365,6 +365,10 @@ Assembles a session-start briefing from pinned pages, clusters and an optional p
 | Field | Type | Description |
 |---|---|---|
 | `prompt` | string or null | The prompt as sent; null when none. |
+| `pages` | object[] | Present only while wikantik.attestation.enabled is true and a page of the briefing has an attestation; comes before sections. |
+| `pages[].slug` | string | Page name. |
+| `pages[].canonicalId` | string or null | Rename-stable id of the page. |
+| `pages[].approval` | object | \{state, version, at, by, item, url, changed}: state is draft, approved, changed_since_approval, built or changed_since_built; by, item and url only for a key with mcp_agent; changed lists the requirement ids that differ from the approved text, for a page whose text is in the briefing, in the changed states when that text is available. With format=md the same is said on a 'Design approval' line before each such page's text, and at the end of its pointer lines. |
 | `sections` | object[] | Retrieval-driven sections for the prompt, best first (same shape as in /api/bundle). |
 | `sections[].canonicalId` | string | Rename-stable id of the page the section belongs to. |
 | `sections[].slug` | string | Page name. |
@@ -1545,6 +1549,7 @@ Looks a page up by its rename-stable canonical_id and returns its structural des
 | `data.summary` | string | Frontmatter summary; omitted when none. |
 | `data.updated` | string | ISO-8601 instant of the last update; omitted when unknown. |
 | `data.tags` | array | Tags of the page (strings). |
+| `data.approval` | object | Only while wikantik.attestation.enabled is true and the page has an attestation: \{state, version, at}. state is draft, approved, changed_since_approval, built or changed_since_built; version and at are those of the approval (absent for a draft). |
 
 **Errors**
 
@@ -2048,6 +2053,7 @@ None.
 | `data.clusters[].article_count` | integer | Viewable non-hub members. |
 | `data.clusters[].updated_at` | string | ISO-8601 instant of the newest viewable member; omitted when none has a date. |
 | `data.generated_at` | string | ISO-8601 instant of the response. |
+| `data.clusters[].hub_page.approval` | object | Only while wikantik.attestation.enabled is true and the page has an attestation: \{state, version, at}. state is draft, approved, changed_since_approval, built or changed_since_built; version and at are those of the approval (absent for a draft). |
 
 **Errors**
 
@@ -2129,6 +2135,8 @@ Returns one cluster: its hub, every viewable article and the tag distribution.
 | `data.articles[].updated` | string | ISO-8601 instant of the last update; omitted when unknown. |
 | `data.articles[].tags` | array | Tags (strings). |
 | `data.tag_distribution` | object | Map from tag to the number of viewable members carrying it. |
+| `data.hub_page.approval` | object | Only while wikantik.attestation.enabled is true and the page has an attestation: \{state, version, at}. state is draft, approved, changed_since_approval, built or changed_since_built; version and at are those of the approval (absent for a draft). |
+| `data.articles[].approval` | object | Only while wikantik.attestation.enabled is true and the page has an attestation: \{state, version, at}. state is draft, approved, changed_since_approval, built or changed_since_built; version and at are those of the approval (absent for a draft). |
 
 **Errors**
 
@@ -2274,6 +2282,7 @@ Lists page descriptors filtered by type, cluster, tags and update time, in canon
 | `data.count` | integer | Number of pages in this response. |
 | `data.total` | integer | All matching viewable pages, across every cursor page. |
 | `data.next_cursor` | string | canonical_id to pass as cursor for the next page; absent on the last page. |
+| `data.pages[].approval` | object | Only while wikantik.attestation.enabled is true and the page has an attestation: \{state, version, at}. state is draft, approved, changed_since_approval, built or changed_since_built; version and at are those of the approval (absent for a draft). |
 
 **Errors**
 
@@ -2343,6 +2352,7 @@ None.
 | `data.pages[].tags` | array | Tags (strings). |
 | `data.count` | integer | Number of pages. |
 | `data.generated_at` | string | ISO-8601 instant the index was built. |
+| `data.pages[].approval` | object | Only while wikantik.attestation.enabled is true and the page has an attestation: \{state, version, at}. state is draft, approved, changed_since_approval, built or changed_since_built; version and at are those of the approval (absent for a draft). |
 
 **Errors**
 

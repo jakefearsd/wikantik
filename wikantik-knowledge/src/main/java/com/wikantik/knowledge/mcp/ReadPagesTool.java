@@ -64,6 +64,7 @@ public class ReadPagesTool extends AbstractMcpTool {
 
     private final java.util.function.Supplier< LiveValues > liveValues;
     private final java.util.function.Supplier< AttestationStore > attestations;
+    private final Approvals notices;
 
     public ReadPagesTool( final PageManager pageManager, final ReadPagesMetrics metrics ) {
         this( pageManager, metrics, PageViewGate.ALLOW_ALL );
@@ -84,6 +85,13 @@ public class ReadPagesTool extends AbstractMcpTool {
     public ReadPagesTool( final PageManager pageManager, final ReadPagesMetrics metrics,
                           final PageViewGate viewGate, final java.util.function.Supplier< LiveValues > liveValues,
                           final java.util.function.Supplier< AttestationStore > attestations ) {
+        this( pageManager, metrics, viewGate, liveValues, attestations, Approvals.NONE );
+    }
+
+    ReadPagesTool( final PageManager pageManager, final ReadPagesMetrics metrics, final PageViewGate viewGate,
+                   final java.util.function.Supplier< LiveValues > liveValues,
+                   final java.util.function.Supplier< AttestationStore > attestations, final Approvals notices ) {
+        this.notices = notices;
         this.attestations = attestations;
         this.liveValues = liveValues;
         this.pageManager = pageManager;
@@ -153,8 +161,13 @@ public class ReadPagesTool extends AbstractMcpTool {
                               "(e.g. a section assemble_bundle returned a part of). A page that would make the answer too " +
                               "large comes with truncated: true, its beginning, totalChars and an outline [{heading, level, " +
                               "chars}] whose heading values can be passed back as heading. A page that fits always comes whole. " +
+                              "A page with a design approval also carries approval {state, version, at}, before its content " +
+                              "(by, item and url for a key with mcp_agent): state is draft, approved, changed_since_approval, " +
+                              "built or changed_since_built, and in the changed states changed lists the requirement ids that " +
+                              "differ from the approved text, when that text is available. " +
                               "Pass approved: true for the approved text instead of the current one: such an entry has " +
-                              "approved: true, version (the approved version) and currentVersion; to see what changed, diff " +
+                              "approved: true, version (the approved version) and currentVersion (its approval member " +
+                              "still describes the current text); to see what changed, diff " +
                               "those two versions (GET /api/diff/{page}?from={version}&to={currentVersion}). A page " +
                               "without an approval answers error not_approved, one whose approved version cannot be " +
                               "found unchanged approved_text_unavailable, and a wiki with attestations switched off " +
@@ -190,8 +203,10 @@ public class ReadPagesTool extends AbstractMcpTool {
         final Set< String > visible = slugs.stream().filter( viewGate::canView )
                 .collect( Collectors.toCollection( LinkedHashSet::new ) );
         final ApprovedReads approvals = Boolean.TRUE.equals( approved ) ? ApprovedReads.of( attestations, visible ) : null;
+        // One read for the whole batch, over the pages this caller may view.
+        final Map< String, Map< String, Object > > marks = notices.bySlug( visible, visible );
         for ( final String slug : slugs ) {
-            reads.add( readOne( slug, visible.contains( slug ), wantedHeading, approvals ) );
+            reads.add( readOne( slug, visible.contains( slug ), wantedHeading, approvals, marks.get( slug ) ) );
         }
         final Map< String, Object > answer = new LinkedHashMap<>();
         // One page asked for whole is a choice; a batch of them is a habit whose answer no client shows.
@@ -242,7 +257,7 @@ public class ReadPagesTool extends AbstractMcpTool {
      * wire order clients see.
      */
     private PageFit.Read readOne( final String slug, final boolean visible, final String heading,
-                                  final ApprovedReads approvals ) {
+                                  final ApprovedReads approvals, final Map< String, Object > approval ) {
         final Map< String, Object > entry = new LinkedHashMap<>();
         entry.put( "slug", slug );
         // Guest view-ACL: a restricted page is hidden as not_found — indistinguishable from a
@@ -259,6 +274,8 @@ public class ReadPagesTool extends AbstractMcpTool {
             if ( page == null ) {
                 return failed( entry, "not_found" );
             }
+            // Before the text, so that a changed page says so first (DPA-21).
+            putIfPresent( entry, "approval", approval );
             final String stored;
             if ( approvals == null ) {
                 stored = pageManager.getPureText( slug, PageProvider.LATEST_VERSION );
@@ -283,6 +300,12 @@ public class ReadPagesTool extends AbstractMcpTool {
         } catch ( final Exception e ) {
             LOG.warn( "read_pages: lookup failed for {}: {}", slug, e.getMessage() );
             return failed( entry, "internal_error" );
+        }
+    }
+
+    private static void putIfPresent( final Map< String, Object > entry, final String key, final Object value ) {
+        if ( value != null ) {
+            entry.put( key, value );
         }
     }
 

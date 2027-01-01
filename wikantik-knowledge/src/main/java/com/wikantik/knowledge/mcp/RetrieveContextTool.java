@@ -54,6 +54,7 @@ public class RetrieveContextTool extends AbstractMcpTool {
     private final double strongSimilarity;
     private final double partialSimilarity;
     private final Supplier< Context > searchContext;
+    private final Approvals approvals;
 
     public RetrieveContextTool( final ContextRetrievalService service ) {
         this( service, PageViewGate.ALLOW_ALL );
@@ -75,6 +76,13 @@ public class RetrieveContextTool extends AbstractMcpTool {
     public RetrieveContextTool( final ContextRetrievalService service, final PageViewGate viewGate,
                                 final double strongSimilarity, final double partialSimilarity,
                                 final Supplier< Context > searchContext ) {
+        this( service, viewGate, strongSimilarity, partialSimilarity, searchContext, Approvals.NONE );
+    }
+
+    RetrieveContextTool( final ContextRetrievalService service, final PageViewGate viewGate,
+                         final double strongSimilarity, final double partialSimilarity,
+                         final Supplier< Context > searchContext, final Approvals approvals ) {
+        this.approvals = approvals;
         this.searchContext = searchContext;
         this.service = service;
         this.viewGate = viewGate == null ? PageViewGate.ALLOW_ALL : viewGate;
@@ -157,7 +165,9 @@ public class RetrieveContextTool extends AbstractMcpTool {
             .name( TOOL_NAME )
             .description( "Discover which wiki pages/sections are relevant to a query. Returns {query, pages: [{name, url, " +
                 "score, summary, cluster, tags, contributingChunks, relatedPages, author, lastModified}], " +
-                "coverage: {pageCount, topSimilarity, confidence}}. score is a rank score (1/rank), comparable only within one response. " +
+                "coverage: {pageCount, topSimilarity, confidence}}. A page with a design approval also carries approval " +
+                "{state, version, at} before its chunks (by, item and url for a key with mcp_agent); changed_since_approval " +
+                "or changed_since_built means the text is not the approved one (changed: the requirement ids that differ). score is a rank score (1/rank), comparable only within one response. " +
                 "Above about 45,000 characters the answer carries truncated: true and the lower-ranked pages' chunks have no text. " +
                 "To COMPOSE AN ANSWER, prefer assemble_bundle (cited section text). One call usually suffices — raise " +
                 "maxPages/chunksPerPage rather than re-querying with reworded queries. Unknown filter keys are refused, and filters.tags must be an array of strings. Ground any claim only in the " +
@@ -201,12 +211,14 @@ public class RetrieveContextTool extends AbstractMcpTool {
                             : p.contributingChunks().stream() )
                     .mapToDouble( RetrievedChunk::chunkScore )
                     .max().orElse( 0.0 );
+            // One read for the whole answer; a page with a design approval says so before its chunks (DPA-21).
+            final Map< String, Map< String, Object > > marks = approvals.forRetrieved( filtered );
             final com.google.gson.JsonArray pages = new com.google.gson.JsonArray();
             for ( int i = 0; i < filtered.size(); i++ ) {
                 final RetrievedPage p = filtered.get( i );
                 final com.google.gson.JsonObject node = KnowledgeMcpUtils.GSON.toJsonTree( p ).getAsJsonObject();
                 node.addProperty( "score", round3( 1.0 / ( i + 1 ) ) );
-                pages.add( node );
+                pages.add( ApprovalJson.before( node, "contributingChunks", marks.get( p.name() ) ) );
             }
             final double shownTop = top < 0 ? -1.0 : round3( top );
             final com.google.gson.JsonObject coverage = new com.google.gson.JsonObject();

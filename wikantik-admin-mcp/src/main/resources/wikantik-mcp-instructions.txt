@@ -294,7 +294,16 @@ update_page       Edit an existing page. PREFER the edits argument for any
                   one call can set one field and retire another. Keys the page
                   does not have are ignored, and 'canonical_id' is refused —
                   it is the page's rename-stable identity. Returns {pageName,
-                  updated, newContentHash, newVersion} on success or {pageName,
+                  updated, newContentHash, newVersion} on success (with
+                  approval {state, version, at, by, item, url, changed} when
+                  the page has a design approval: the state after this save;
+                  changed_since_approval means the saved text is not the
+                  approved one, changed_since_built that it is not a text
+                  confirmed as built, and changed names the requirement ids
+                  that differ from the approved text; frontmatter fields
+                  approved_version, approved_by, approved_at and approved_how
+                  record no approval and draw a frontmatterWarnings entry on an
+                  attested page) or {pageName,
                   updated:false, error:"hash mismatch", currentHash,
                   latestContent} if another writer changed the page first
                   (pages over 20000 characters return latestContentOmitted:

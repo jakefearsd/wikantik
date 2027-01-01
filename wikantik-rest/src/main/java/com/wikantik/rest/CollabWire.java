@@ -269,12 +269,16 @@ final class CollabWire {
         return new Answer( 200, o );
     }
 
-    /** The publish answer's 200 body. */
-    static Answer published( final int pageVersion, final Object warnings, final Object mathWarnings ) {
+    /** The publish answer's 200 body; {@code approval} is left out when null. */
+    static Answer published( final int pageVersion, final Object warnings, final Object mathWarnings,
+                             final Map< String, Object > approval ) {
         final JsonObject o = new JsonObject();
         o.addProperty( "pageVersion", pageVersion );
         o.add( "warnings", PAGE_BODIES.toJsonTree( warnings ) );
         o.add( "mathWarnings", PAGE_BODIES.toJsonTree( mathWarnings ) );
+        if( approval != null ) {
+            o.add( "approval", PAGE_BODIES.toJsonTree( approval ) );
+        }
         return new Answer( 200, o );
     }
 

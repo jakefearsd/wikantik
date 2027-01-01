@@ -40,6 +40,7 @@ import com.wikantik.api.pages.SaveOptions;
 import com.wikantik.api.pages.VersionConflictException;
 import com.wikantik.api.providers.PageProvider;
 import com.wikantik.api.spi.Wiki;
+import com.wikantik.attestation.SaveApproval;
 import com.wikantik.auth.AuthorKeys;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -47,6 +48,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -105,10 +107,18 @@ final class PagePatchHandler {
         result.put( "success", true );
         result.put( "name", pageName );
         result.put( "version", Math.max( saved.getVersion(), 1 ) );
-        final List< FieldViolation > patchWarnings = PageSaveHandler.withPostSaveWarning(
-                com.wikantik.livevalues.LiveValueLoss.warnings( change.currentText(), change.newText() ), outcome );
+        // Edit permission was checked, so the approval object names the approver (DPA-51).
+        final SaveApproval approval = SaveApproval.of( RestApprovals.of( servlet ), pageName,
+                servlet.getSubsystems().page().pages().getPureText( pageName, PageProvider.LATEST_VERSION ) );
+        final List< FieldViolation > found = new ArrayList<>(
+                com.wikantik.livevalues.LiveValueLoss.warnings( change.currentText(), change.newText() ) );
+        found.addAll( approval.warnings() );
+        final List< FieldViolation > patchWarnings = PageSaveHandler.withPostSaveWarning( found, outcome );
         if ( !patchWarnings.isEmpty() ) {
             result.put( "warnings", patchWarnings );
+        }
+        if ( approval.approval() != null ) {
+            result.put( "approval", approval.approval() );
         }
         final PublicIdentity identity = servlet.getSubsystems().auth().publicIdentity();
         result.put( "author", IdentityDisplay.ofAuthor( identity, saved.getAuthor() ) ); // D7

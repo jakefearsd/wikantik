@@ -37,6 +37,7 @@ import com.wikantik.api.pages.SavedButPostSaveFailedException;
 import com.wikantik.api.pages.VersionConflictException;
 import com.wikantik.api.providers.PageProvider;
 import com.wikantik.api.spi.Wiki;
+import com.wikantik.attestation.SaveApproval;
 import com.wikantik.auth.AuthorKeys;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -277,10 +278,16 @@ final class PageSaveHandler {
         result.put( "version", Math.max( saved.getVersion(), 1 ) );
         final List< FieldViolation > warnings = new ArrayList<>( FrontmatterWarningSink.drain( pageName ) );
         // An edit that started from a reader surface (which shows values) drops the page's {{wiki:...}} tokens: say so.
-        warnings.addAll( com.wikantik.livevalues.LiveValueLoss.warnings( before,
-                pm.getPureText( pageName, PageProvider.LATEST_VERSION ) ) );
+        final String stored = pm.getPureText( pageName, PageProvider.LATEST_VERSION );
+        warnings.addAll( com.wikantik.livevalues.LiveValueLoss.warnings( before, stored ) );
+        // Edit permission was checked, so the approval object names the approver (DPA-51).
+        final SaveApproval approval = SaveApproval.of( RestApprovals.of( servlet ), pageName, stored );
+        warnings.addAll( approval.warnings() );
         result.put( "warnings", withPostSaveWarning( warnings, outcome ) );
         result.put( "mathWarnings", ContentWarningSink.drain() );
+        if ( approval.approval() != null ) {
+            result.put( "approval", approval.approval() );
+        }
 
         servlet.sendJson( response, result );
     }

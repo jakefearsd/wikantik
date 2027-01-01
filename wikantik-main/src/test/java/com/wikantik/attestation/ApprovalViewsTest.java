@@ -38,6 +38,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -82,6 +83,40 @@ class ApprovalViewsTest {
                         "by", AttestationFixture.APPROVER, "item", AttestationFixture.SOURCE_ITEM ),
                 views.withChanges( List.of( id ), true ).get( id ) );
         assertEquals( views.withChanges( List.of( id ), true ).get( id ), views.forSlug( "A", true ).orElseThrow() );
+    }
+
+    @Test
+    void theAnswerToASaveGivesNoStateWhenTheRecordedHashIsNotThatOfTheStoredText() throws Exception {
+        // The hash is recorded after the save. When that did not happen, the row still describes the old text, and
+        // the state worked out from it would call a changed text approved.
+        page( "Stale", APPROVED, APPROVED );
+        final String stored = AttestationFixture.page( "01STALE", CHANGED );
+
+        final SaveApproval answer = SaveApproval.of( views, "Stale", stored );
+
+        assertNull( answer.approval(), String.valueOf( answer.approval() ) );
+    }
+
+    @Test
+    void theAnswerToASaveGivesTheStateOfTheStoredTextWithThePeople() throws Exception {
+        page( "Fresh", APPROVED, CHANGED );
+
+        final SaveApproval answer = SaveApproval.of( views, "Fresh", CHANGED );
+
+        assertEquals( "changed_since_approval", answer.approval().get( "state" ) );
+        assertEquals( List.of( "OLD-02", "OLD-03" ), answer.approval().get( "changed" ) );
+        assertEquals( AttestationFixture.APPROVER, answer.approval().get( "by" ) );
+    }
+
+    @Test
+    void theAnswerToASaveWarnsOfApprovalFieldsEvenWhenItCannotGiveTheState() throws Exception {
+        page( "StaleField", APPROVED, APPROVED );
+        final String stored = "---\napproved_version: 3\n---\n\n" + CHANGED;
+
+        final SaveApproval answer = SaveApproval.of( views, "StaleField", stored );
+
+        assertNull( answer.approval() );
+        assertEquals( List.of( "approved_version" ), answer.warnings().stream().map( w -> w.field() ).toList() );
     }
 
     @Test

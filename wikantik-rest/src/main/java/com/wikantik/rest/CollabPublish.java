@@ -22,21 +22,27 @@ import com.wikantik.api.content.ContentValidationException;
 import com.wikantik.api.content.ContentWarningSink;
 import com.wikantik.api.exceptions.AccessRuleShapeException;
 import com.wikantik.api.exceptions.FrontmatterValidationException;
+import com.wikantik.api.frontmatter.schema.FieldViolation;
 import com.wikantik.api.frontmatter.schema.FrontmatterWarningSink;
+import com.wikantik.attestation.SaveApproval;
 import com.wikantik.collab.CollabSession;
 import com.wikantik.collab.model.PublishResponse;
 import com.wikantik.rest.CollabWire.Answer;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.BiConsumer;
+import java.util.function.Supplier;
 
 /**
  * {@code POST /publish} past the permission check: the session's publish (section 7.3) with the save's warning sinks
  * cleared before and drained after (the save runs on this thread, as {@code PageResource.doPut}'s does), and its
- * answers on the wire: 200 {@code {pageVersion, warnings, mathWarnings}}; 422 with exactly {@link PageResource}'s
+ * answers on the wire: 200 {@code {pageVersion, warnings, mathWarnings}}, with {@code approval} and its field warnings
+ * as the page save has them ({@link SaveApproval}); 422 with exactly {@link PageResource}'s
  * bodies for the save pipeline's validation refusals (E19); every other refusal by its reason.
  */
 final class CollabPublish {
@@ -46,16 +52,20 @@ final class CollabPublish {
     private CollabPublish() {
     }
 
-    static Answer run( final CollabSession s, final String participantId, final String authorKey, final int version,
-                       final String changeNote, final String markupSyntax, final String pageName,
-                       final BiConsumer< Integer, String > observe ) {
+    /** What one publish asks of the session. */
+    record Request( String participantId, String authorKey, int version, String changeNote, String markupSyntax ) {
+    }
+
+    static Answer run( final CollabSession s, final Request request, final String pageName,
+                       final BiConsumer< Integer, String > observe, final Supplier< SaveApproval > approvalAfterSave ) {
         FrontmatterWarningSink.clear();
         ContentWarningSink.clear();
         final PublishResponse r;
         try {
-            r = s.publish( participantId, authorKey, version, changeNote, markupSyntax );
+            r = s.publish( request.participantId(), request.authorKey(), request.version(), request.changeNote(),
+                request.markupSyntax() );
         } catch( final RuntimeException e ) {
-            LOG.error( "collab session {}: publish of {} by {} failed: {}", s.id(), pageName, participantId,
+            LOG.error( "collab session {}: publish of {} by {} failed: {}", s.id(), pageName, request.participantId(),
                 e.getMessage(), e );
             clearSinks();
             observe.accept( 500, "writer-failed" );
@@ -63,8 +73,11 @@ final class CollabPublish {
         }
         observe.accept( r.status(), r.reason() );
         if( r.status() == 200 ) {
-            return CollabWire.published( r.pageVersion(), FrontmatterWarningSink.drain( pageName ),
-                ContentWarningSink.drain() );
+            // The save, and with it the recorded body hash, happened on this thread: the state is that after it.
+            final SaveApproval approval = approvalAfterSave.get();
+            final List< FieldViolation > warnings = new ArrayList<>( FrontmatterWarningSink.drain( pageName ) );
+            warnings.addAll( approval.warnings() );
+            return CollabWire.published( r.pageVersion(), warnings, ContentWarningSink.drain(), approval.approval() );
         }
         clearSinks();
         if( r.status() == 422 ) {

@@ -3462,12 +3462,17 @@
         {
           "field": "warnings[]",
           "type": "object[]",
-          "description": "Save warnings, in the same shape as PUT /api/pages/{name}."
+          "description": "Save warnings, in the same shape as PUT /api/pages/{name}, including its approval.field warnings."
         },
         {
           "field": "mathWarnings[]",
           "type": "object[]",
           "description": "Math validation warnings."
+        },
+        {
+          "field": "approval",
+          "type": "object",
+          "description": "As on PUT /api/pages/{name}: only while wikantik.attestation.enabled is true and the page has an approval that counts, {state, version, at, by, item, url, changed} as it stands after the publish. Left out when the state recorded for the page is not that of the text just published, and for a publish that names the page as it was before a rename."
         }
       ],
       "errors": [
@@ -3772,6 +3777,11 @@
           "description": "Cluster the page belongs to, when present."
         },
         {
+          "field": "results[].approval",
+          "type": "object",
+          "description": "Only while wikantik.attestation.enabled is true and the page has an attestation: {state, version, at, by, item, url, changed}. state is draft, approved, changed_since_approval, built or changed_since_built; version and at are those of the approval (absent for a draft); by, item and url are present only for an API key that covers mcp_agent (so a key of scope all; never a caller admitted by address alone); changed lists the requirement ids that differ from the approved text, in the changed states when that text is available, and only on a result that brings contributingChunks."
+        },
+        {
           "field": "results[].contributingChunks",
           "type": "object[]",
           "description": "Top chunks behind the rank: headingPath (string[]), text, chunkScore."
@@ -3896,6 +3906,11 @@
           "field": "author",
           "type": "string",
           "description": "Display name of the last author, when recorded."
+        },
+        {
+          "field": "approval",
+          "type": "object",
+          "description": "Only while wikantik.attestation.enabled is true and the page has an attestation: {state, version, at, by, item, url, changed}. state is draft, approved, changed_since_approval, built or changed_since_built; version and at are those of the approval (absent for a draft); by, item and url are present only for an API key that covers mcp_agent (so a key of scope all; never a caller admitted by address alone); changed lists the requirement ids that differ from the approved text, in the changed states when that text is available. Precedes text in the answer."
         },
         {
           "field": "text",

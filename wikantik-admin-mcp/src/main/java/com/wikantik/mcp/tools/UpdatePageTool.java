@@ -35,6 +35,8 @@ import com.wikantik.api.pages.SavedButPostSaveFailedException;
 import com.wikantik.api.pages.SaveOutcome;
 import com.wikantik.api.pages.VersionConflictException;
 import com.wikantik.api.providers.PageProvider;
+import com.wikantik.attestation.ApprovalViews;
+import com.wikantik.attestation.SaveApproval;
 import io.modelcontextprotocol.spec.McpSchema;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -42,6 +44,7 @@ import org.apache.logging.log4j.Logger;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 /**
  * MCP tool: edit an existing wiki page with optimistic locking via
@@ -61,8 +64,18 @@ public class UpdatePageTool extends DefaultAuthorTool {
     private final PageManager pageManager;
     private final SystemPageRegistry systemPageRegistry;
 
+    private final Supplier< ApprovalViews > approvalViews;
+
     public UpdatePageTool( final PageSaveHelper saveHelper, final PageManager pageManager,
                            final SystemPageRegistry systemPageRegistry ) {
+        this( saveHelper, pageManager, systemPageRegistry, () -> null );
+    }
+
+    /** As above; {@code approvalViews} answers null while the attestation feature is off. */
+    public UpdatePageTool( final PageSaveHelper saveHelper, final PageManager pageManager,
+                           final SystemPageRegistry systemPageRegistry,
+                           final Supplier< ApprovalViews > approvalViews ) {
+        this.approvalViews = approvalViews;
         this.saveHelper = saveHelper;
         this.pageManager = pageManager;
         this.systemPageRegistry = systemPageRegistry;
@@ -150,6 +163,20 @@ public class UpdatePageTool extends DefaultAuthorTool {
                         "newVersion", 8
                 ),
                 Map.of(
+                        "pageName", "CheckoutDesign",
+                        "updated", true,
+                        "newContentHash", "2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c",
+                        "newVersion", 5,
+                        "approval", Map.of(
+                                "state", "changed_since_approval",
+                                "version", 4,
+                                "at", "2026-12-30T10:00:00Z",
+                                "by", "Jane Doe",
+                                "item", "PLAT-3",
+                                "url", "https://work.example.com/PLAT-3",
+                                "changed", List.of( "OLD-01" ) )
+                ),
+                Map.of(
                         "pageName", "HybridRetrieval",
                         "updated", false,
                         "error", "hash mismatch",
@@ -181,6 +208,9 @@ public class UpdatePageTool extends DefaultAuthorTool {
                 "instead: refetch the part you need with read_page section/outline). " +
                 "PREFER edits ({old,new}, {append}, {insertAfterHeading,text}) over resending the whole " +
                 "body: it needs no hash, is re-applied if the page changes under the save, and costs a few tokens. " +
+                "Where the page has a design approval, the success answer carries approval {state, version, at, by, " +
+                "item, url, changed} as it stands after the save: changed_since_approval means the saved text is " +
+                "not the approved one. " +
                 "Unknown argument names are refused. System pages (CSS themes, " +
                 "menu fragments, help pages, anything shipped with the wiki) cannot " +
                 "be edited via MCP unless an operator lists them in wikantik.systemPages.mcpEditable " +
@@ -402,7 +432,9 @@ public class UpdatePageTool extends DefaultAuthorTool {
         // filters can rewrite the stored bytes after saveText returns, so newContentHash must come
         // from the same source read_page reports.
         final String savedText = pageManager.getPureText( pageName, PageProvider.LATEST_VERSION );
-        return UpdatePageIntake.successAnswer( pageName, currentText, savedText, outcome, versionBefore, postSaveFailed );
+        // The caller edits through the admin endpoint, so the approval object names the approver (DPA-51).
+        return UpdatePageIntake.successAnswer( pageName, currentText, savedText, outcome, versionBefore, postSaveFailed,
+            SaveApproval.of( approvalViews.get(), pageName, savedText ) );
     }
 
     private McpSchema.CallToolResult mismatchAnswer( final String pageName ) {

@@ -18,6 +18,7 @@
  */
 package com.wikantik.mcp.tools;
 
+import com.wikantik.attestation.SaveApproval;
 import io.modelcontextprotocol.spec.McpSchema;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -137,13 +138,16 @@ final class UpdatePageIntake {
     /** The {@code updated:true} answer; the version falls back to {@code versionBefore + 1} when the outcome has none. */
     static McpSchema.CallToolResult successAnswer( final String pageName, final String currentText,
             final String savedText, final com.wikantik.api.pages.SaveOutcome outcome, final int versionBefore ) {
-        return successAnswer( pageName, currentText, savedText, outcome, versionBefore, false );
+        return successAnswer( pageName, currentText, savedText, outcome, versionBefore, false, SaveApproval.NONE );
     }
 
-    /** As above; {@code postSaveFailed} adds the {@code post_save_failed} warning (the page is stored all the same). */
+    /**
+     * As above; {@code postSaveFailed} adds the {@code post_save_failed} warning (the page is stored all the same), and
+     * {@code approval} the page's {@code approval} object and its warnings.
+     */
     static McpSchema.CallToolResult successAnswer( final String pageName, final String currentText,
             final String savedText, final com.wikantik.api.pages.SaveOutcome outcome, final int versionBefore,
-            final boolean postSaveFailed ) {
+            final boolean postSaveFailed, final SaveApproval approval ) {
         final Map< String, Object > ok = new LinkedHashMap<>();
         ok.put( "pageName", pageName );
         ok.put( "updated", true );
@@ -152,10 +156,14 @@ final class UpdatePageIntake {
         // Reader surfaces show values; an edit that started from one of them drops the tokens: say so.
         final java.util.List< com.wikantik.api.frontmatter.schema.FieldViolation > extra =
             new java.util.ArrayList<>( com.wikantik.livevalues.LiveValueLoss.warnings( currentText, savedText ) );
+        extra.addAll( approval.warnings() );
         if ( postSaveFailed ) {
             extra.add( SaveWarnings.postSaveFailed() );
         }
         SaveWarnings.attach( ok, pageName, extra );
+        if ( approval.approval() != null ) {
+            ok.put( "approval", approval.approval() );
+        }
         return McpToolUtils.jsonResult( McpToolUtils.SHARED_GSON, ok );
     }
 

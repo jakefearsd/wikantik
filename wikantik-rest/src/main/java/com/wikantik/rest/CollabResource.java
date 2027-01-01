@@ -23,6 +23,9 @@ import com.wikantik.api.core.Context;
 import com.wikantik.api.core.Engine;
 import com.wikantik.api.core.Page;
 import com.wikantik.api.spi.Wiki;
+import com.wikantik.api.providers.PageProvider;
+import com.wikantik.attestation.ApprovalViews;
+import com.wikantik.attestation.SaveApproval;
 import com.wikantik.collab.CollabSession;
 import com.wikantik.collab.CollabSessionRegistry;
 import com.wikantik.collab.adapter.CollabWiring;
@@ -377,9 +380,22 @@ public class CollabResource extends RestServletBase implements DisposableBean {
                 create ? "edit/createPages" : "edit", page );
             return CollabWire.forbidden( page );
         }
-        return CollabPublish.run( t.session(), t.participantId(), caller.authorKey(), version, note == null ? "" : note,
-            RestJson.getJsonString( body, "markupSyntax" ),
-            page, ( status, reason ) -> observe( t.session(), status, reason ) );
+        return CollabPublish.run( t.session(),
+            new CollabPublish.Request( t.participantId(), caller.authorKey(), version, note == null ? "" : note,
+                RestJson.getJsonString( body, "markupSyntax" ) ),
+            page, ( status, reason ) -> observe( t.session(), status, reason ),
+            () -> approvalAfterSave( page, t.session().pageName() ) );
+    }
+
+    /**
+     * As the page save's (DPA-51); the publisher passed the {@code edit} check for {@code page}. Nothing is read with
+     * the feature off. A publish that still names the page as it was before a rename says nothing: the text went to
+     * the page's new name, and the old one may by now be another page's.
+     */
+    private SaveApproval approvalAfterSave( final String page, final String savedAs ) {
+        final ApprovalViews views = RestApprovals.of( this );
+        return views == null || !page.equals( savedAs ) ? SaveApproval.NONE : SaveApproval.of( views, page,
+            getSubsystems().page().pages().getPureText( page, PageProvider.LATEST_VERSION ) );
     }
 
     /** An uncached {@code edit} check first (A5): a discard rewrites the shared draft. */

@@ -20,6 +20,8 @@ package com.wikantik.mcp;
 
 import com.wikantik.api.core.Engine;
 import com.wikantik.attachment.AttachmentWriteService;
+import com.wikantik.attestation.ApprovalViews;
+import com.wikantik.attestation.AttestationStore;
 import com.wikantik.auth.subsystem.AuthSubsystemBridge;
 import com.wikantik.comments.CommentStore;
 import com.wikantik.comments.mentions.MentionService;
@@ -61,6 +63,13 @@ public class McpToolRegistry {
 
     private final List< McpTool > readOnly;
     private final List< McpTool > authorConfigurable;
+
+    /** The approval reads, or null while the feature is off: then the engine holds no attestation store. */
+    private static ApprovalViews approvalViews( final Engine engine, final PageManager pageManager ) {
+        final AttestationStore store = engine instanceof com.wikantik.WikiEngine we
+                ? we.getManager( AttestationStore.class ) : null;
+        return store == null ? null : new ApprovalViews( store, pageManager );
+    }
 
     /**
      * Creates every MCP tool, deriving all required managers from the given engine.
@@ -122,7 +131,8 @@ public class McpToolRegistry {
                         .fromLegacyEngine( engine ).structuralIndexService() );
         final WritePagesTool writePages = new WritePagesTool( pageSaveHelper, pageManager, systemPageRegistry,
                 structuralIndex );
-        final UpdatePageTool updatePage = new UpdatePageTool( pageSaveHelper, pageManager, systemPageRegistry );
+        final UpdatePageTool updatePage = new UpdatePageTool( pageSaveHelper, pageManager, systemPageRegistry,
+                () -> approvalViews( engine, pageManager ) );
         final MarkPageVerifiedTool markPageVerified = new MarkPageVerifiedTool( pageSaveHelper, pageManager, systemPageRegistry );
 
         final List< McpTool > authorConfigurableList = new ArrayList<>( List.of(

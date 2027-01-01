@@ -49,7 +49,8 @@ public final class ApprovalViews {
 
     private static final Logger LOG = LogManager.getLogger( ApprovalViews.class );
 
-    private record Page( String slug, PageApproval approval ) {
+    /** `bodyHash`: the hash the state was worked out from. */
+    private record Page( String slug, PageApproval approval, String bodyHash ) {
     }
 
     private final AttestationStore store;
@@ -89,6 +90,28 @@ public final class ApprovalViews {
     }
 
     /**
+     * For the answer to a save of the page now named `slug`, to a caller who may edit it: with the people and with
+     * what changed. The recorded hash is written after the save, by a step that can fail or be skipped. A state worked
+     * out from the hash of an older text would call a changed text approved, so no state is given then.
+     *
+     * @param storedText the page's text as the save stored it
+     * @return empty for a page without a record; an empty object when the page has records and its state is not
+     *         known for this text
+     */
+    public Optional< Map< String, Object > > afterSave( final String slug, final String storedText ) {
+        final Page page = readBySlug( List.of( slug ) ).get( slug );
+        if ( page == null ) {
+            return Optional.empty();
+        }
+        if ( storedText == null || !BodyHashes.bodyHash( storedText ).equals( page.bodyHash() ) ) {
+            LOG.warn( "The recorded body hash of page {} is not that of the text just saved, so the answer to the "
+                    + "save gives no approval state", slug );
+            return Optional.of( Map.of() );
+        }
+        return Optional.of( full( page, true ) );
+    }
+
+    /**
      * For answers that know their pages by name. One read for all of them; only those in `withText`, whose text goes
      * with the answer, name what changed.
      *
@@ -119,7 +142,7 @@ public final class ApprovalViews {
                 final PageBodyState row = rows.get( name );
                 final List< PageAttestation > own = row == null ? null : records.get( row.canonicalId().strip() );
                 if ( own != null ) {
-                    out.put( name, new Page( row.slug(), PageApproval.from( own, row.bodyHash() ) ) );
+                    out.put( name, new Page( row.slug(), PageApproval.from( own, row.bodyHash() ), row.bodyHash() ) );
                 }
             }
             return out;
@@ -150,7 +173,7 @@ public final class ApprovalViews {
             for ( final PageBodyState row : store.bodies().findByIds( records.keySet() ) ) {
                 final String id = row.canonicalId().strip();
                 if ( !row.deleted() ) {
-                    out.put( id, new Page( row.slug(), PageApproval.from( records.get( id ), row.bodyHash() ) ) );
+                    out.put( id, new Page( row.slug(), PageApproval.from( records.get( id ), row.bodyHash() ), row.bodyHash() ) );
                 }
             }
             return out;

@@ -707,12 +707,17 @@
         {
           "field": "warnings",
           "type": "array",
-          "description": "Non-blocking frontmatter or content findings, each {field, severity, code, message, suggestion}; includes a post_save_failed warning when the page was stored but follow-up processing failed."
+          "description": "Non-blocking frontmatter or content findings, each {field, severity, code, message, suggestion}; includes a post_save_failed warning when the page was stored but follow-up processing failed, and an approval.field warning for each of approved_version, approved_by, approved_at and approved_how in the frontmatter of a page with an attestation (wikantik.attestation.enabled): those fields record no approval."
         },
         {
           "field": "mathWarnings",
           "type": "array",
           "description": "Non-blocking math-formatting findings."
+        },
+        {
+          "field": "approval",
+          "type": "object",
+          "description": "Only while wikantik.attestation.enabled is true and the page has an approval that counts: {state, version, at, by, item, url, changed}, as it stands after the save. state is approved, changed_since_approval, built or changed_since_built; version and at are those of the approval; by, item and url are left out when the record has none; changed lists the requirement ids that differ from the approved text, in the changed states when that text is available. Left out when the state recorded for the page is not that of the text just saved (its follow-up processing failed)."
         }
       ],
       "errors": [
@@ -796,6 +801,11 @@
           "field": "warnings",
           "type": "array",
           "description": "Present only when non-empty: findings in the same shape as PUT warnings."
+        },
+        {
+          "field": "approval",
+          "type": "object",
+          "description": "As on PUT: the page's design approval after the save, only while wikantik.attestation.enabled is true and the page has an approval that counts. A metadata patch changes no text, so the state is the one the page had."
         },
         {
           "field": "author",

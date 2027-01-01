@@ -76,10 +76,10 @@ public class AttestationsApiIT {
         return id.toString();
     }
 
-    private static void save( final Caller admin, final String canonicalId, final String text ) throws Exception {
+    private static JsonObject save( final Caller admin, final String canonicalId, final String text ) throws Exception {
         final HttpResponse< String > saved = admin.send( "PUT", "/api/pages/" + PAGE, Map.of( "content",
                 "---\ncanonical_id: " + canonicalId + "\n---\nIntro " + MARKER + ".\n\n" + text + "\n" ) );
-        assertEquals( 200, saved.statusCode(), saved.body() );
+        return answer( 200, saved );
     }
 
     private static Map< String, Object > request( final String kind, final String canonicalId, final String field,
@@ -90,13 +90,52 @@ public class AttestationsApiIT {
                 "idempotencyKey", randomId() );
     }
 
+    private static String mint( final Caller admin, final String scope ) throws Exception {
+        final HttpResponse< String > minted = admin.send( "POST", "/admin/apikeys",
+                Map.of( "principalLogin", "janne", "label", "attestations-it", "scope", scope ) );
+        assertEquals( 201, minted.statusCode(), minted.body() );
+        return json( minted ).getAsJsonObject().get( "token" ).getAsString();
+    }
+
+    /** The tool server's two calls on the page as the records left it: changed since its approval. */
+    private static void toolServerCarriesTheApproval( final Caller admin ) throws Exception {
+        final String all = mint( admin, "all" );
+        final HttpResponse< String > page = call( all, "GET", "/tools/page/" + PAGE, null );
+        assertEquals( 200, page.statusCode(), page.body() );
+        final JsonObject approval = json( page ).getAsJsonObject().getAsJsonObject( "approval" );
+        assertEquals( "changed_since_approval", approval.get( "state" ).getAsString() );
+        assertEquals( "Dana Okafor", approval.get( "by" ).getAsString() );
+        assertEquals( "PLAT-3", approval.get( "item" ).getAsString() );
+        assertTrue( approval.has( "changed" ), page.body() );
+        assertTrue( page.body().indexOf( "\"approval\"" ) < page.body().indexOf( "\"text\"" ), page.body() );
+
+        final JsonObject narrow = json( call( mint( admin, "tools" ), "GET", "/tools/page/" + PAGE, null ) )
+                .getAsJsonObject().getAsJsonObject( "approval" );
+        assertEquals( "changed_since_approval", narrow.get( "state" ).getAsString() );
+        assertFalse( narrow.has( "by" ) || narrow.has( "item" ) || narrow.has( "url" ), narrow.toString() );
+
+        // The page is indexed after its save, not with it.
+        final long deadline = System.currentTimeMillis() + 60_000;
+        while ( true ) {
+            final HttpResponse< String > found = call( all, "POST", "/tools/search_wiki",
+                    new com.google.gson.Gson().toJson( Map.of( "query", MARKER ) ) );
+            assertEquals( 200, found.statusCode(), found.body() );
+            for ( final com.google.gson.JsonElement result : json( found ).getAsJsonObject().getAsJsonArray( "results" ) ) {
+                if ( PAGE.equals( result.getAsJsonObject().get( "name" ).getAsString() ) ) {
+                    assertEquals( "changed_since_approval",
+                            result.getAsJsonObject().getAsJsonObject( "approval" ).get( "state" ).getAsString() );
+                    return;
+                }
+            }
+            assertTrue( System.currentTimeMillis() < deadline, "search_wiki never found " + PAGE + ": " + found.body() );
+            Thread.sleep( 1_000 );
+        }
+    }
+
     @Test
     void approveEditReApproveBuiltAndWithdraw() throws Exception {
         final Caller admin = ItHttp.admin();
-        final HttpResponse< String > minted = admin.send( "POST", "/admin/apikeys",
-                Map.of( "principalLogin", "janne", "label", "attestations-it", "scope", "attest" ) );
-        assertEquals( 201, minted.statusCode(), minted.body() );
-        final String key = json( minted ).getAsJsonObject().get( "token" ).getAsString();
+        final String key = mint( admin, "attest" );
         final String cid = randomId();
         final com.google.gson.Gson gson = new com.google.gson.Gson();
 
@@ -110,7 +149,10 @@ public class AttestationsApiIT {
         assertEquals( "approved", approved.get( "state" ).getAsString() );
         assertEquals( approved.get( "id" ), answer( 200, call( key, "POST", "/api/attestations", approve ) ).get( "id" ) );
 
-        save( admin, cid, "Two." );
+        // A save that changes approved text says so in its answer (DPA-51).
+        final JsonObject said = save( admin, cid, "Two." ).getAsJsonObject( "approval" );
+        assertEquals( "changed_since_approval", said.get( "state" ).getAsString() );
+        assertEquals( "Dana Okafor", said.get( "by" ).getAsString() );
         final JsonObject changed = answer( 409, call( key, "POST", "/api/attestations",
                 gson.toJson( request( "approved", cid, "bodyHash", first ) ) ) );
         assertEquals( "changed", changed.get( "reason" ).getAsString() );
@@ -142,5 +184,7 @@ public class AttestationsApiIT {
                 .getAsJsonArray( "attestations" );
         assertEquals( 6, rows.size() );
         assertEquals( "withdrawn", rows.get( 0 ).getAsJsonObject().get( "kind" ).getAsString() );
+
+        toolServerCarriesTheApproval( admin );
     }
 }

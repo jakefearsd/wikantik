@@ -1342,8 +1342,9 @@ Creates a page or replaces its text, optionally setting frontmatter and guarding
 | `success` | boolean | true. |
 | `name` | string | Page name. |
 | `version` | integer | Version number the save created. |
-| `warnings` | array | Non-blocking frontmatter or content findings, each \{field, severity, code, message, suggestion}; includes a post_save_failed warning when the page was stored but follow-up processing failed. |
+| `warnings` | array | Non-blocking frontmatter or content findings, each \{field, severity, code, message, suggestion}; includes a post_save_failed warning when the page was stored but follow-up processing failed, and an approval.field warning for each of approved_version, approved_by, approved_at and approved_how in the frontmatter of a page with an attestation (wikantik.attestation.enabled): those fields record no approval. |
 | `mathWarnings` | array | Non-blocking math-formatting findings. |
+| `approval` | object | Only while wikantik.attestation.enabled is true and the page has an approval that counts: \{state, version, at, by, item, url, changed}, as it stands after the save. state is approved, changed_since_approval, built or changed_since_built; version and at are those of the approval; by, item and url are left out when the record has none; changed lists the requirement ids that differ from the approved text, in the changed states when that text is available. Left out when the state recorded for the page is not that of the text just saved (its follow-up processing failed). |
 
 **Errors**
 
@@ -1379,6 +1380,7 @@ Updates only the frontmatter of an existing page, leaving the body untouched.
 | `name` | string | Page name. |
 | `version` | integer | Version number the patch created. |
 | `warnings` | array | Present only when non-empty: findings in the same shape as PUT warnings. |
+| `approval` | object | As on PUT: the page's design approval after the save, only while wikantik.attestation.enabled is true and the page has an approval that counts. A metadata patch changes no text, so the state is the one the page had. |
 | `author` | string | Display name of the saving author. |
 | `metadata` | object | The frontmatter as now stored. |
 
@@ -4209,8 +4211,9 @@ Saves the shared draft as a new version of the page.
 | Field | Type | Description |
 |---|---|---|
 | `pageVersion` | integer | The new published page version. |
-| `warnings[]` | object[] | Save warnings, in the same shape as PUT /api/pages/\{name}. |
+| `warnings[]` | object[] | Save warnings, in the same shape as PUT /api/pages/\{name}, including its approval.field warnings. |
 | `mathWarnings[]` | object[] | Math validation warnings. |
+| `approval` | object | As on PUT /api/pages/\{name}: only while wikantik.attestation.enabled is true and the page has an approval that counts, \{state, version, at, by, item, url, changed} as it stands after the publish. Left out when the state recorded for the page is not that of the text just published, and for a publish that names the page as it was before a rename. |
 
 **Errors**
 
@@ -4340,6 +4343,7 @@ Hybrid (BM25 plus dense) keyword/semantic search over the wiki, shaped for LLM t
 | `results[].summary` | string | Frontmatter summary, when present. |
 | `results[].tags` | string[] | Frontmatter tags, when present. |
 | `results[].cluster` | string | Cluster the page belongs to, when present. |
+| `results[].approval` | object | Only while wikantik.attestation.enabled is true and the page has an attestation: \{state, version, at, by, item, url, changed}. state is draft, approved, changed_since_approval, built or changed_since_built; version and at are those of the approval (absent for a draft); by, item and url are present only for an API key that covers mcp_agent (so a key of scope all; never a caller admitted by address alone); changed lists the requirement ids that differ from the approved text, in the changed states when that text is available, and only on a result that brings contributingChunks. |
 | `results[].contributingChunks` | object[] | Top chunks behind the rank: headingPath (string[]), text, chunkScore. |
 | `results[].snippet` | string | First 320 characters of the top chunk (legacy; prefer contributingChunks). |
 | `results[].relatedPages` | object[] | Similar pages the caller may view: name, reason. |
@@ -4383,6 +4387,7 @@ Fetches one page's Markdown body (frontmatter stripped) with summary, tags, auth
 | `tags` | string[] | Frontmatter tags, when present. |
 | `lastModified` | string | ISO-8601 time of the last edit. |
 | `author` | string | Display name of the last author, when recorded. |
+| `approval` | object | Only while wikantik.attestation.enabled is true and the page has an attestation: \{state, version, at, by, item, url, changed}. state is draft, approved, changed_since_approval, built or changed_since_built; version and at are those of the approval (absent for a draft); by, item and url are present only for an API key that covers mcp_agent (so a key of scope all; never a caller admitted by address alone); changed lists the requirement ids that differ from the approved text, in the changed states when that text is available. Precedes text in the answer. |
 | `text` | string | Markdown body, frontmatter stripped; ends with … when truncated. |
 | `truncated` | boolean | True when the body was cut to maxChars. |
 | `totalChars` | integer | Original body length; only present when truncated. |

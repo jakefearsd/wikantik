@@ -122,7 +122,15 @@ export default function ConnectorDetailPage() {
             <DeleteConnectorModal
               id={id}
               onClose={() => setDeleteOpen(false)}
-              onDeleted={() => navigate('/admin/connectors')}
+              onDeleted={(result) => {
+                // The connector is gone, so pages it could not delete are reported on the list screen.
+                if (result?.keptPages?.length) {
+                  const { pagesDeleted, keptPages } = result;
+                  navigate('/admin/connectors', { state: { removal: { connectorId: id, pagesDeleted, keptPages } } });
+                } else {
+                  navigate('/admin/connectors');
+                }
+              }}
             />
           )}
         </>
@@ -532,8 +540,7 @@ function DeleteConnectorModal({ id, onClose, onDeleted }) {
     setBusy(true);
     setError(null);
     try {
-      await api.connectors.remove(id, deletePages);
-      onDeleted();
+      onDeleted(await api.connectors.remove(id, deletePages));
     } catch (err) {
       setError(errorMessage(err, 'Delete failed'));
       setBusy(false);

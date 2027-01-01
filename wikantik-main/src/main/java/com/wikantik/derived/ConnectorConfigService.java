@@ -24,6 +24,7 @@ import com.wikantik.api.connectors.CredentialStore;
 import com.wikantik.api.connectors.DriveAuthCoordinator;
 import com.wikantik.api.connectors.SourceConnector;
 import com.wikantik.api.connectors.SyncStateStore;
+import com.wikantik.attestation.AttestedPageException;
 import com.wikantik.connectors.config.ConnectorConfigCodec;
 import com.wikantik.connectors.config.ConnectorConfigRow;
 import com.wikantik.connectors.config.JdbcConnectorConfigStore;
@@ -40,6 +41,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
@@ -82,7 +84,7 @@ public final class ConnectorConfigService {
     private final Map< String, SourceConnector > propertiesConnectors;
     private final Map< String, String > propertiesTypes;
     private final Map< String, DriveConfig > propertiesDriveConfigs;
-    private final Consumer< String > pageDeleter;
+    private final DerivedPageIngestionService.PageDeleter pageDeleter;
     private final Consumer< String > orphanStamper;
     private final Properties props;
     private final Consumer< DriveAuthCoordinator > coordinatorInstaller;
@@ -106,7 +108,7 @@ public final class ConnectorConfigService {
     /** The four callback seams {@link #delete} and {@link #rebuild} invoke against the wider engine
      *  (page deletion/orphan-stamping, installing a rebuilt {@link DriveAuthCoordinator}, purging
      *  run history) — grouped so the constructor doesn't carry them as four separate parameters. */
-    public record Seams( Consumer< String > pageDeleter, Consumer< String > orphanStamper,
+    public record Seams( DerivedPageIngestionService.PageDeleter pageDeleter, Consumer< String > orphanStamper,
             Consumer< DriveAuthCoordinator > coordinatorInstaller, Consumer< String > runHistoryPurger ) {}
 
     /** Per-connector content defaults for pages the connector creates (design D10): applied only
@@ -125,8 +127,17 @@ public final class ConnectorConfigService {
             int syncIntervalHours, JsonObject config, String cluster, String defaultTags,
             String pagePrefix, List< String > secretsSet ) {}
 
-    /** Outcome of {@link #delete}. */
-    public record DeleteResult( int pagesKept, int pagesDeleted, int credentialsDeleted ) {}
+    /** Outcome of {@link #delete}. {@code pagesKept} counts every page that stayed; {@code keptPages}
+     *  names only those a removal <em>with</em> pages could not delete (empty otherwise). */
+    public record DeleteResult( int pagesKept, int pagesDeleted, int credentialsDeleted, List< KeptPage > keptPages ) {
+        public DeleteResult {
+            keptPages = List.copyOf( keptPages );
+        }
+    }
+
+    /** A page whose delete was refused or failed: {@code reason} is {@code approved} for an attested
+     *  page, otherwise the failure's message. */
+    public record KeptPage( String pageName, String reason ) {}
 
     /** Thrown for mutations (update/delete) against a properties-origin connector id that has
      *  never been imported into the DB. The REST layer maps this to HTTP 409. */
@@ -238,7 +249,9 @@ public final class ConnectorConfigService {
 
     /** DB-origin only — a properties-origin id throws {@link PropertiesOriginException} (design D3).
      *  Every page this connector synced is either stamped {@code derived_orphaned: true} (kept, the
-     *  default) or hard-deleted, per {@code deletePages}; sync state, run history, and stored
+     *  default) or hard-deleted, per {@code deletePages}. A page whose delete is refused or fails stays,
+     *  stamped the same way, and is reported in {@link DeleteResult#keptPages()}; it does not stop the
+     *  removal. Sync state, run history, and stored
      *  credentials are always removed (so a later same-id recreation starts clean). Ends with a
      *  registry rebuild. */
     public DeleteResult delete( final String id, final boolean deletePages ) {
@@ -248,13 +261,21 @@ public final class ConnectorConfigService {
             throw new IllegalArgumentException( "unknown connector: " + id );
         }
 
+        final List< SyncStateStore.SyncedItem > items = syncState.items( id );
+        final List< KeptPage > keptPages = new ArrayList<>();
         int pagesKept = 0;
         int pagesDeleted = 0;
-        for ( final SyncStateStore.SyncedItem item : syncState.items( id ) ) {
-            if ( deletePages ) {
-                pageDeleter.accept( item.pageName() );
-                pagesDeleted++;
-            } else {
+        if ( deletePages ) {
+            for ( final SyncStateStore.SyncedItem item : items ) {
+                deletePage( id, item.pageName() ).ifPresent( keptPages::add );
+            }
+            // Kept means the same as for a removal without pages: the page says its source is gone. The
+            // stamp changes frontmatter only, so an approval of the page's text still stands.
+            keptPages.forEach( kept -> orphanStamper.accept( kept.pageName() ) );
+            pagesKept = keptPages.size();
+            pagesDeleted = items.size() - pagesKept;
+        } else {
+            for ( final SyncStateStore.SyncedItem item : items ) {
                 orphanStamper.accept( item.pageName() );
                 pagesKept++;
             }
@@ -277,7 +298,21 @@ public final class ConnectorConfigService {
 
         configStore.delete( id );
         rebuild();
-        return new DeleteResult( pagesKept, pagesDeleted, credentialsDeleted );
+        return new DeleteResult( pagesKept, pagesDeleted, credentialsDeleted, keptPages );
+    }
+
+    /** Deletes one of the connector's pages; empty when it went, otherwise why it stayed. */
+    private Optional< KeptPage > deletePage( final String connectorId, final String pageName ) {
+        try {
+            pageDeleter.delete( pageName );
+            return Optional.empty();
+        } catch ( final Exception e ) {
+            LOG.warn( "connector '{}': page '{}' kept, its delete was refused or failed: {}",
+                connectorId, pageName, e.getMessage() );
+            final String reason = e instanceof AttestedPageException ? "approved"
+                : Objects.toString( e.getMessage(), e.getClass().getSimpleName() );
+            return Optional.of( new KeptPage( pageName, reason ) );
+        }
     }
 
     /** Copies a properties-defined connector into the DB, after which the DB row shadows the

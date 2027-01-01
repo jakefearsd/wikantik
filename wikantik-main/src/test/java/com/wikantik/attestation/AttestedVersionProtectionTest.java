@@ -19,6 +19,11 @@
 package com.wikantik.attestation;
 
 import com.wikantik.TestEngine;
+import com.wikantik.api.connectors.CredentialStore;
+import com.wikantik.connectors.config.ConnectorConfigRow;
+import com.wikantik.connectors.config.JdbcConnectorConfigStore;
+import com.wikantik.connectors.runtime.ConnectorRuntime;
+import com.wikantik.derived.ConnectorConfigService;
 import com.wikantik.api.core.Context;
 import com.wikantik.api.core.Page;
 import com.wikantik.api.exceptions.ProviderException;
@@ -54,7 +59,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Properties;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -243,7 +250,9 @@ class AttestedVersionProtectionTest {
         final String derived = store.pageNameFor( "c1", "file:gone.md" ).orElseThrow();
         try {
             // the id the save filter gives every page in a running wiki; this test engine does not wire it
-            engine.saveText( derived, pages.getPureText( derived, -1 ).replaceFirst( "---\n", "---\ncanonical_id: " + cid + "\n" ) );
+            engine.saveText( derived, pages.getPureText( derived, -1 )
+                    .replaceFirst( "^---\\R", "---\ncanonical_id: " + cid + "\n" ) );
+            assertTrue( pages.getPureText( derived, -1 ).contains( "canonical_id: " + cid ), "test set-up" );
             final long approval = approve( cid, derived, pages.getPage( derived ).getVersion() );
             Files.delete( source.resolve( "gone.md" ) );
 
@@ -264,6 +273,56 @@ class AttestedVersionProtectionTest {
         } finally {
             truncate();
             engine.deleteQuietly( derived, DerivedPage.pageNameFor( "kept.md" ) );
+        }
+    }
+
+    @Test
+    void removingAConnectorWithItsPagesKeepsTheAttestedPageAndSaysSo( @TempDir final Path source ) throws Exception {
+        engine = start( true );
+        pages = engine.getManager( PageManager.class );
+        PostgresTestDb.truncate( "connector_synced_item", "connector_sync_state", "connector_configs" );
+        final DataSource ds = PostgresTestDb.createDataSource();
+        final DerivedPageSinkAdapter sink = new DerivedPageSinkAdapter( DerivedIngestionServiceFactory.build(
+                engine, pages, engine.getManager( AttachmentManager.class ) ), pages::deletePage, "connector-sync" );
+        final SyncStateStore store = new JdbcSyncStateStore( ds );
+        Files.writeString( source.resolve( "plain.md" ), "Plain." );
+        Files.writeString( source.resolve( "approved.md" ), "Approved." );
+        assertEquals( 2, new SyncOrchestrator( store, sink ).sync( new FilesystemSourceConnector( "c1", source ) ).created() );
+        final String attested = store.pageNameFor( "c1", "file:approved.md" ).orElseThrow();
+        final String plain = store.pageNameFor( "c1", "file:plain.md" ).orElseThrow();
+        final JdbcConnectorConfigStore configs = new JdbcConnectorConfigStore( ds );
+        configs.upsert( new ConnectorConfigRow( "c1", "github", false, 0, "{}", null, null, null ) );
+        final ConnectorConfigService service = new ConnectorConfigService( configs, store,
+                Mockito.mock( CredentialStore.class ), Mockito.mock( ConnectorRuntime.class ),
+                new ConnectorConfigService.PropertiesOrigin( Map.of(), Map.of(), Map.of() ),
+                new ConnectorConfigService.Seams( pages::deletePage,
+                        DerivedIngestionServiceFactory.orphanStamper( engine, pages ), c -> { }, id -> { } ),
+                new Properties() );
+        try {
+            // the id the save filter gives every page in a running wiki; this test engine does not wire it
+            engine.saveText( attested, pages.getPureText( attested, -1 )
+                    .replaceFirst( "^---\\R", "---\ncanonical_id: " + cid + "\n" ) );
+            assertTrue( pages.getPureText( attested, -1 ).contains( "canonical_id: " + cid ), "test set-up" );
+            approveText( engine, cid, attested, pages.getPage( attested ).getVersion() );
+
+            final ConnectorConfigService.DeleteResult result = service.delete( "c1", true );
+
+            assertTrue( pages.pageExists( attested ), "removal destroyed an attested page" );
+            assertFalse( pages.pageExists( plain ) );
+            assertEquals( 1, result.pagesDeleted(), "a refused delete is not a delete" );
+            assertEquals( 1, result.pagesKept() );
+            assertEquals( List.of( new ConnectorConfigService.KeptPage( attested, "approved" ) ), result.keptPages() );
+            assertTrue( configs.get( "c1" ).isEmpty() );
+            assertTrue( store.items( "c1" ).isEmpty() );
+            // Kept means what it means for a removal without pages: the page says its source is gone. Only
+            // the frontmatter changed, so the approval still stands.
+            assertTrue( pages.getPureText( attested, -1 ).contains( "derived_orphaned: true" ),
+                    "a kept page still claims to be synced by the removed connector" );
+            assertEquals( "approved", new ApprovalViews( engine.getManager( AttestationStore.class ), pages )
+                    .summaries( List.of( cid ), false ).get( cid ).get( "state" ) );
+        } finally {
+            truncate();
+            engine.deleteQuietly( attested, plain );
         }
     }
 

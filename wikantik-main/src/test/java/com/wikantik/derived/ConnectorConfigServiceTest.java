@@ -26,6 +26,7 @@ import com.wikantik.api.connectors.SourceConnector;
 import com.wikantik.api.connectors.SyncBatch;
 import com.wikantik.api.connectors.SyncCursor;
 import com.wikantik.api.connectors.SyncStateStore;
+import com.wikantik.api.exceptions.ProviderException;
 import com.wikantik.connectors.SyncOrchestrator;
 import com.wikantik.connectors.config.ConnectorConfigCodec;
 import com.wikantik.connectors.config.ConnectorConfigRow;
@@ -84,7 +85,7 @@ class ConnectorConfigServiceTest {
 
     private ConnectorConfigService service( final Map< String, SourceConnector > propertiesConnectors,
             final Map< String, String > propertiesTypes, final Map< String, DriveConfig > propertiesDriveConfigs ) {
-        final Consumer< String > pageDeleter = pageDeletes::add;
+        final DerivedPageIngestionService.PageDeleter pageDeleter = pageDeletes::add;
         final Consumer< String > orphanStamper = orphanStamps::add;
         final Consumer< DriveAuthCoordinator > coordinatorInstaller = installedCoordinators::add;
         final Consumer< String > runHistoryPurger = runHistoryPurges::add;
@@ -297,7 +298,7 @@ class ConnectorConfigServiceTest {
 
         final ConnectorConfigService.DeleteResult result = svc.delete( "gh3", false );
 
-        assertEquals( new ConnectorConfigService.DeleteResult( 2, 0, 1 ), result );
+        assertEquals( new ConnectorConfigService.DeleteResult( 2, 0, 1, List.of() ), result );
         assertEquals( List.of(), pageDeletes );
         assertEquals( List.of( "Page1", "Page2" ), orphanStamps );
         assertTrue( configStore.get( "gh3" ).isEmpty() );
@@ -314,10 +315,34 @@ class ConnectorConfigServiceTest {
 
         final ConnectorConfigService.DeleteResult result = svc.delete( "gh4", true );
 
-        assertEquals( new ConnectorConfigService.DeleteResult( 0, 2, 0 ), result );
+        assertEquals( new ConnectorConfigService.DeleteResult( 0, 2, 0, List.of() ), result );
         assertEquals( List.of( "Page1", "Page2" ), pageDeletes );
         assertEquals( List.of(), orphanStamps );
         assertTrue( configStore.get( "gh4" ).isEmpty() );
+    }
+
+    @Test void deleteCascadeReportsAPageWhoseDeleteFailedAsKeptAndCarriesOn() {
+        final ConnectorConfigService svc = new ConnectorConfigService( configStore, syncState, credStore, runtime,
+            new ConnectorConfigService.PropertiesOrigin( Map.of(), Map.of(), Map.of() ),
+            new ConnectorConfigService.Seams( name -> {
+                if ( name.equals( "Page1" ) ) throw new ProviderException( "disk full" );
+                if ( name.equals( "Page2" ) ) throw new IllegalStateException();
+                pageDeletes.add( name );
+            }, orphanStamps::add, installedCoordinators::add, runHistoryPurges::add ),
+            props );
+        svc.create( "gh10", "github", json( "{\"repo\":\"jake/notes\"}" ), true, 0, null, null, null );
+        syncState.seed( "gh10", "Page1", "Page2", "Page3" );
+
+        final ConnectorConfigService.DeleteResult result = svc.delete( "gh10", true );
+
+        assertEquals( 1, result.pagesDeleted() );
+        assertEquals( 2, result.pagesKept() );
+        assertEquals( List.of( new ConnectorConfigService.KeptPage( "Page1", "disk full" ),
+            new ConnectorConfigService.KeptPage( "Page2", "IllegalStateException" ) ), result.keptPages() );
+        assertEquals( List.of( "Page3" ), pageDeletes );
+        assertEquals( List.of( "Page1", "Page2" ), orphanStamps, "a kept page is stamped as for a removal without pages" );
+        assertTrue( configStore.get( "gh10" ).isEmpty() );
+        assertTrue( syncState.items( "gh10" ).isEmpty() );
     }
 
     @Test void deleteAlsoPurgesRunHistory() {

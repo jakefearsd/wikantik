@@ -231,4 +231,34 @@ describe('AdminConnectorsPage', () => {
     fireEvent.click(screen.getByTestId('add-connector-button'));
     expect(mockNavigate).toHaveBeenCalledWith('/admin/connectors/new');
   });
+
+  it('lists the pages a connector removal kept until the message is dismissed', async () => {
+    api.connectors.list.mockResolvedValue({ syncingEnabled: true, credentialStoreEnabled: true, connectors: [] });
+    const removal = {
+      connectorId: 'gh-wikantik',
+      pagesDeleted: 2,
+      keptPages: [
+        { pageName: 'GH-Design', reason: 'approved' },
+        { pageName: 'GH-Notes', reason: '<img src=x onerror=alert(1)>' },
+      ],
+    };
+
+    const { container } = renderWithQueryClient(
+      <MemoryRouter initialEntries={[{ pathname: '/admin/connectors', state: { removal } }]}>
+        <AdminConnectorsPage />
+      </MemoryRouter>
+    );
+
+    const notice = await screen.findByTestId('connector-removal-notice');
+    expect(notice).toHaveTextContent('Connector gh-wikantik was removed. Pages deleted: 2. Pages kept: 2.');
+    expect(within(notice).getByRole('link', { name: 'GH-Design' })).toHaveAttribute('href', '/wiki/GH-Design');
+    expect(notice).toHaveTextContent('GH-Design: approved');
+    expect(notice).toHaveTextContent('GH-Notes: <img src=x onerror=alert(1)>');
+    expect(container.querySelector('img')).toBeNull();
+    // The history entry gives the state up, so coming back to the screen does not repeat the message.
+    expect(mockNavigate).toHaveBeenCalledWith('/admin/connectors', { replace: true, state: null });
+
+    fireEvent.click(within(notice).getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByTestId('connector-removal-notice')).not.toBeInTheDocument();
+  });
 });

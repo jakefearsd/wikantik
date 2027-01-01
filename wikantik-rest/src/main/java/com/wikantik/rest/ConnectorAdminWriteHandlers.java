@@ -248,7 +248,8 @@ final class ConnectorAdminWriteHandlers {
         resource.sendJson( response, Map.of(
             "pagesKept", result.pagesKept(),
             "pagesDeleted", result.pagesDeleted(),
-            "credentialsDeleted", result.credentialsDeleted() ) );
+            "credentialsDeleted", result.credentialsDeleted(),
+            "keptPages", result.keptPages() ) );
     }
 
     /** {@code POST /admin/connectors/{id}/import} — copies a properties-defined connector into the

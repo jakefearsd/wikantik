@@ -74,7 +74,8 @@ import java.util.Set;
  *       {@code 409} for a properties-origin id that has never been imported.</li>
  *   <li>{@code DELETE /admin/connectors/{id}?deletePages=true|false} (default {@code false}) —
  *       deletes a DB-origin connector via {@link ConnectorConfigService#delete}, returning
- *       {@code { pagesKept, pagesDeleted, credentialsDeleted } }. {@code 404}/{@code 409} as above.</li>
+ *       {@code { pagesKept, pagesDeleted, credentialsDeleted, keptPages } }; {@code keptPages} names, with a
+ *       {@code reason}, each page whose delete was refused or failed. {@code 404}/{@code 409} as above.</li>
  *   <li>{@code POST /admin/connectors/{id}/import} — copies a properties-defined connector into the
  *       DB via {@link ConnectorConfigService#importFromProperties}, reconstructing its config JSON
  *       from the startup properties. {@code 200} + detail payload; {@code 404} when {@code id} is not

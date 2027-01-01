@@ -701,14 +701,18 @@ class ConnectorAdminResourceTest {
         when( req.getPathInfo() ).thenReturn( "/gh1" );
         when( req.getParameter( "deletePages" ) ).thenReturn( "true" );
         when( configService.delete( "gh1", true ) )
-            .thenReturn( new ConnectorConfigService.DeleteResult( 2, 0, 1 ) );
+            .thenReturn( new ConnectorConfigService.DeleteResult( 1, 3, 1,
+                List.of( new ConnectorConfigService.KeptPage( "GH-Design", "approved" ) ) ) );
 
         servlet.doDelete( req, resp );
 
         verify( resp ).setStatus( HttpServletResponse.SC_OK );
         final JsonObject json = JsonParser.parseString( body.toString() ).getAsJsonObject();
-        assertEquals( 2, json.get( "pagesKept" ).getAsInt() );
-        assertEquals( 0, json.get( "pagesDeleted" ).getAsInt() );
+        assertEquals( 1, json.get( "pagesKept" ).getAsInt() );
+        assertEquals( 3, json.get( "pagesDeleted" ).getAsInt() );
+        final JsonObject kept = json.getAsJsonArray( "keptPages" ).get( 0 ).getAsJsonObject();
+        assertEquals( "GH-Design", kept.get( "pageName" ).getAsString() );
+        assertEquals( "approved", kept.get( "reason" ).getAsString() );
         assertEquals( 1, json.get( "credentialsDeleted" ).getAsInt() );
 
         final ArgumentCaptor< AuditEntry > captor = ArgumentCaptor.forClass( AuditEntry.class );
@@ -722,7 +726,7 @@ class ConnectorAdminResourceTest {
         when( req.getPathInfo() ).thenReturn( "/gh1" );
         when( req.getParameter( "deletePages" ) ).thenReturn( null );
         when( configService.delete( "gh1", false ) )
-            .thenReturn( new ConnectorConfigService.DeleteResult( 3, 0, 0 ) );
+            .thenReturn( new ConnectorConfigService.DeleteResult( 3, 0, 0, List.of() ) );
 
         servlet.doDelete( req, resp );
 

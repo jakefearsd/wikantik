@@ -113,22 +113,12 @@ public final class ConnectorWiringHelper {
         engine.setManager( JdbcSyncRunStore.class, runStore );
         engine.setManager( SyncStateStore.class, syncStateStore );
 
-        // pm.deletePage throws a checked ProviderException; ConnectorConfigService.delete() must
-        // not abort its per-page delete loop on one bad delete — wrap and log instead (mirrors
-        // DerivedPageSinkAdapter.delete's fail-soft shape).
-        final Consumer< String > pageDeleter = pageName -> {
-            try {
-                pm.deletePage( pageName );
-            } catch ( final Exception e ) {
-                LOG.warn( "connector config: delete of page '{}' failed: {}", pageName, e.getMessage() );
-            }
-        };
         final Consumer< String > orphanStamper = DerivedIngestionServiceFactory.orphanStamper( engine, pm );
 
         final ConnectorConfigService service = new ConnectorConfigService(
             new JdbcConnectorConfigStore( ds ), syncStateStore, credStore, runtime,
             new ConnectorConfigService.PropertiesOrigin( initial.byId(), initial.typeById(), initial.drives() ),
-            new ConnectorConfigService.Seams( pageDeleter, orphanStamper,
+            new ConnectorConfigService.Seams( pm::deletePage, orphanStamper,
                 c -> engine.setManager( DriveAuthCoordinator.class, c ), runStore::purgeRuns ),
             props );
         defaultsRef.set( service::defaultsFor );   // break the cycle: sink now resolves live content defaults

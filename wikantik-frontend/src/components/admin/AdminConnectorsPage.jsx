@@ -4,9 +4,9 @@
 // credentialStoreEnabled, connectors[] } — and renders a table with per-row Sync Now (and, for rows defined in
 // the properties file, Import) actions. The detail (connectors/:id) and create (connectors/new) views are
 // separate routes; this page only links to them.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAdminResource } from '../../queries/admin';
-import { useNavigate, Link } from 'react-router-dom';
+import { useLocation, useNavigate, Link } from 'react-router-dom';
 import { api } from '../../api/client';
 import AdminPage from './AdminPage';
 import PageHeader from './PageHeader';
@@ -25,8 +25,36 @@ const TYPE_ICONS = {
   filesystem: '💾',
 };
 
+// What a removal from the detail screen could not delete. Stays until dismissed or the screen is left.
+function RemovalNotice({ removal, onDismiss }) {
+  return (
+    <div className="warning-banner" data-testid="connector-removal-notice" role="status">
+      <p>
+        Connector {removal.connectorId} was removed. Pages deleted: {removal.pagesDeleted}. Pages kept:{' '}
+        {removal.keptPages.length}. The kept pages are now ordinary wiki pages:
+      </p>
+      <ul>
+        {removal.keptPages.map((p) => (
+          <li key={p.pageName}>
+            <Link to={`/wiki/${p.pageName}`}>{p.pageName}</Link>: {p.reason}
+          </li>
+        ))}
+      </ul>
+      <button type="button" className="btn btn-ghost btn-sm" onClick={onDismiss}>Dismiss</button>
+    </div>
+  );
+}
+
 export default function AdminConnectorsPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+
+  // Taken from the navigation state once; the history entry then gives it up, so Back or a reload does not
+  // repeat it.
+  const [removal, setRemoval] = useState(() => location.state?.removal || null);
+  useEffect(() => {
+    if (location.state?.removal) navigate(location.pathname, { replace: true, state: null });
+  }, [location.pathname, location.state, navigate]);
 
   const { data: listing, loading, error, reload: load } = useAdminResource(['admin', 'connectors'], () => api.connectors.list());
   const connectors = listing?.connectors || [];
@@ -190,6 +218,8 @@ export default function AdminConnectorsPage() {
           </button>
         }
       />
+
+      {removal && <RemovalNotice removal={removal} onDismiss={() => setRemoval(null)} />}
 
       {!syncingEnabled && (
         <div className="warning-banner" data-testid="connectors-disabled-banner">

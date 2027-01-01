@@ -148,7 +148,14 @@ behind typed-name confirmation. Either way, `DELETE
 /admin/connectors/{id}?deletePages=true|false` always removes the connector's
 sync state, **purges its `connector_sync_run` history**, and deletes any stored
 credentials — so a later same-id recreation starts clean. The response is
-`{ pagesKept, pagesDeleted, credentialsDeleted }`.
+`{ pagesKept, pagesDeleted, credentialsDeleted, keptPages }`.
+
+A page that cannot be deleted (it has a live design approval, or the delete
+failed) does not stop the removal: it stays as a wiki page, stamped
+`derived_orphaned: true` like a page kept on purpose, is not counted in
+`pagesDeleted`, and is named in `keptPages` as `{ pageName, reason }`
+(`approved`, or the failure's message). The admin screen lists these pages until
+you dismiss the message or leave the screen.
 
 Delete is DB-origin only; a properties-origin connector that was never
 imported returns `409`.

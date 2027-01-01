@@ -251,4 +251,29 @@ describe('ConnectorDetailPage', () => {
     await waitFor(() => expect(api.connectors.remove).toHaveBeenCalledWith('gh-wikantik', true));
     await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/admin/connectors'));
   });
+
+  async function deleteWithPages(result) {
+    api.connectors.get.mockResolvedValue(DETAIL_GITHUB);
+    api.connectors.pages.mockResolvedValue({ pages: [] });
+    api.connectors.remove.mockResolvedValue(result);
+    renderPage();
+    fireEvent.click(await screen.findByTestId('delete-connector-button'));
+    fireEvent.click(await screen.findByTestId('delete-pages-checkbox'));
+    fireEvent.change(screen.getByTestId('delete-confirm-input'), { target: { value: 'gh-wikantik' } });
+    fireEvent.click(screen.getByTestId('delete-confirm-button'));
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalled());
+  }
+
+  it('hands the list screen what was deleted and kept when a removal kept pages', async () => {
+    const keptPages = [{ pageName: 'GH-Design', reason: 'approved' }];
+    await deleteWithPages({ pagesDeleted: 2, pagesKept: 1, keptPages });
+    expect(mockNavigate).toHaveBeenCalledWith('/admin/connectors', {
+      state: { removal: { connectorId: 'gh-wikantik', pagesDeleted: 2, keptPages } },
+    });
+  });
+
+  it('navigates as before when the removal kept nothing', async () => {
+    await deleteWithPages({ pagesDeleted: 2, pagesKept: 0, keptPages: [] });
+    expect(mockNavigate.mock.calls[0]).toEqual(['/admin/connectors']);
+  });
 });

@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.12.0] - 2027-01-01
+
 - Added: changing an approved design page is a supported flow (needs `wikantik.attestation.enabled`; decided on WIKIENG-33). The page editor says above the text that a page is approved at version N and that saving a change to the text marks it as changed, or that the text already differs, with a link to the changes. The answer to a save carries the page's `approval` object as it stands after the save, on `PUT` and `PATCH /api/pages/{name}`, the collaborative editor's publish and `update_page`, so an agent that changed approved text learns it at once; the editor says so after saving.
 - Added: a save warns (`approval.field`) when the frontmatter of a page that has an attestation carries `approved_version`, `approved_by`, `approved_at` or `approved_how`. Those fields record no approval. The save succeeds; a page without an attestation gets no warning.
 - Added: the tool server's `/tools/page/{name}` and `/tools/search_wiki` carry the `approval` object too (decided on WIKIENG-31). The approver, the work item and its link go only to a key that covers `mcp_agent`, which on the tool server is a key of scope `all`.

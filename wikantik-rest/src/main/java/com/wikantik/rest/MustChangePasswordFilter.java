@@ -120,11 +120,9 @@ public class MustChangePasswordFilter implements Filter {
      * JSON endpoint."
      */
     static boolean isSpaNavigation( final HttpServletRequest req ) {
-        if ( !"GET".equalsIgnoreCase( req.getMethod() ) ) {
-            return false;
-        }
-        final String accept = req.getHeader( "Accept" );
-        return accept != null && accept.contains( "text/html" );
+        // The admin filter's rule, which is the page shell's own: only an address the shell answers, judged as
+        // written. "Any GET that asks for HTML" let a flagged user read every data call by wording the header.
+        return AdminAuthFilter.isSpaNavigation( req );
     }
 
     @Override

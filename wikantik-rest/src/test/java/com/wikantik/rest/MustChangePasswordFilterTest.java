@@ -216,11 +216,12 @@ class MustChangePasswordFilterTest {
     }
 
     /**
-     * 5. Flagged user, GET with Accept: text/html (SPA navigation) → chain called.
+     * 5. Flagged user, a browser opening a page of the app (GET, Accept: text/html, an address the page shell
+     *    answers) → chain called, so the shell can load and send the user to the change-password screen.
      */
     @Test
     void spaNavigationPassesThrough() throws Exception {
-        final HttpServletRequest req = buildRequest( "/api/pages", "text/html,application/xhtml+xml", Boolean.TRUE );
+        final HttpServletRequest req = buildRequest( "/admin/users", "text/html,application/xhtml+xml", Boolean.TRUE );
         final HttpServletResponse resp = HttpMockFactory.createHttpResponse();
         final FilterChain chain = Mockito.mock( FilterChain.class );
 
@@ -229,6 +230,28 @@ class MustChangePasswordFilterTest {
 
         verify( chain ).doFilter( req, resp );
         verify( resp, never() ).setStatus( HttpServletResponse.SC_FORBIDDEN );
+    }
+
+    /**
+     * 5b. Flagged user, GET with Accept: text/html on an address the page shell does NOT answer: a data call
+     *     (or an admin address that only decodes to one) is gated however the caller words its Accept header.
+     */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource( strings = {
+            "/api/pages", "/api/pages/Main", "/admin/apikeys/a.b", "/%61dmin/apikeys", "//admin/apikeys",
+            "/admin;x=1/apikeys" } )
+    void anHtmlAcceptHeaderDoesNotOpenADataCallToAFlaggedUser( final String path ) throws Exception {
+        final HttpServletRequest req = buildRequest( path, "text/html,application/xhtml+xml", Boolean.TRUE );
+        final HttpServletResponse resp = HttpMockFactory.createHttpResponse();
+        Mockito.doReturn( new PrintWriter( new StringWriter() ) ).when( resp ).getWriter();
+        final FilterChain chain = Mockito.mock( FilterChain.class );
+
+        try ( MockedStatic<Wiki> w = stubWikiSession( authedSession( "flaggeduser" ) ) ) {
+            filter.doFilter( req, resp, chain );
+        }
+
+        verify( chain, never() ).doFilter( req, resp );
+        verify( resp ).setStatus( HttpServletResponse.SC_FORBIDDEN );
     }
 
     /**

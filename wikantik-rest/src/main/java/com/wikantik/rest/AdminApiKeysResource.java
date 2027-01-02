@@ -25,6 +25,7 @@ import com.wikantik.auth.NoSuchPrincipalException;
 import com.wikantik.auth.UserManager;
 import com.wikantik.auth.apikeys.ApiKeyService;
 import com.wikantik.auth.apikeys.LegacyScopeUseLog;
+import com.wikantik.auth.apikeys.ServiceRules;
 import com.wikantik.auth.apikeys.ServiceTokens;
 import com.wikantik.auth.apikeys.ApiKeyServiceHolder;
 import com.wikantik.auth.user.UserDatabase;
@@ -58,7 +59,8 @@ import java.util.Map;
  *   <li>{@code GET  /admin/apikeys} — list keys (hash masked)</li>
  *   <li>{@code POST /admin/apikeys} — generate a new key; response contains
  *       the plaintext once and never again. With a {@code subject} it makes no key but the record of a
- *       program that brings an access token of the identity provider (SA-125)</li>
+ *       program that brings an access token of the identity provider (SA-125), which {@code pageType} may limit to pages
+ *       of one type</li>
  *   <li>{@code DELETE /admin/apikeys/{id}} — revoke a key</li>
  * </ul>
  */
@@ -153,9 +155,14 @@ public class AdminApiKeysResource extends RestServletBase {
             return;
         }
 
+        if ( refusesPageType( response, body ) ) {
+            return;
+        }
+
         final String createdBy = RestAuditSupport.currentLogin( getEngine(), request );
         if ( body.has( "subject" ) ) {
-            registerService( response, svc, getJsonString( body, "subject" ), label, principal, scope, createdBy );
+            final ApiKeyService.ServiceIdentity caller = identity( getJsonString( body, "subject" ) );
+            registerService( response, svc, caller, getJsonString( body, "pageType" ), label, principal, scope, createdBy );
             return;
         }
         try {
@@ -182,23 +189,41 @@ public class AdminApiKeysResource extends RestServletBase {
         }
     }
 
+    /** Refused, never dropped: what was asked for as limited must not be made without the limit. True when it answered. */
+    private boolean refusesPageType( final HttpServletResponse response, final JsonObject body ) throws IOException {
+        if ( !body.has( "pageType" ) || body.has( "subject" ) && ServiceRules.isPageType( getJsonString( body, "pageType" ) ) ) {
+            return false;
+        }
+        sendError( response, HttpServletResponse.SC_BAD_REQUEST,
+                "pageType limits a calling program (give its subject) to one of " + ServiceRules.pageTypeNames() );
+        return true;
+    }
+
+    /** Who the program with this subject is here; null while the wiki takes no access tokens. */
+    private ApiKeyService.ServiceIdentity identity( final String subject ) {
+        return ServiceTokens.from( getSubsystems().core().properties().asProperties() )
+                .map( tokens -> new ApiKeyService.ServiceIdentity( tokens.issuer(), StringUtils.trim( subject ) ) ).orElse( null );
+    }
+
     /** The record of a program that brings an access token: no secret is made, so none is answered. */
-    private void registerService( final HttpServletResponse response, final ApiKeyService svc, final String subject, final String name,
+    @SuppressWarnings( "PMD.ExcessiveParameterList" )
+    private void registerService( final HttpServletResponse response, final ApiKeyService svc,
+                                  final ApiKeyService.ServiceIdentity caller, final String pageType, final String name,
                                   final String owner, final ApiKeyService.Scope scope, final String createdBy ) throws IOException {
-        final String issuer = ServiceTokens.from( getSubsystems().core().properties().asProperties() ).map( ServiceTokens::issuer ).orElse( null );
-        if ( issuer == null ) {
+        if ( caller == null ) {
             sendError( response, HttpServletResponse.SC_BAD_REQUEST, "Programs cannot bring an access token: "
                     + ServiceTokens.PROP_ISSUER + " and " + ServiceTokens.PROP_KEYS_URI + " are not set" );
             return;
         }
         try {
-            final ApiKeyService.Record made = svc.registerService( new ApiKeyService.ServiceIdentity( issuer, StringUtils.trim( subject ) ),
-                    StringUtils.trim( name ), owner, scope, createdBy ).orElse( null );
+            final ApiKeyService.Record made = svc.registerService( caller, StringUtils.trim( name ), owner, scope, pageType, createdBy )
+                    .orElse( null );
             if ( made == null ) {
                 sendError( response, HttpServletResponse.SC_CONFLICT, "This program has an active record already; revoke that one first" );
                 return;
             }
-            LOG.info( "Calling program registered: id={}, name={}, owner={}, scope={}, by={}", made.id(), made.label(), owner, scope.wire(), createdBy );
+            LOG.info( "Calling program registered: id={}, name={}, owner={}, scope={}, pageType={}, by={}",
+                    made.id(), made.label(), owner, scope.wire(), pageType, createdBy );
             RestAuditSupport.recordApiKeyAudit( getEngine(), "apikey.issue", createdBy, made.id(), made.label() );
             response.setStatus( HttpServletResponse.SC_CREATED );
             sendJson( response, ApiKeyRows.toJson( made ) );

@@ -22,7 +22,6 @@ import java.util.function.BooleanSupplier;
 import com.github.benmanes.caffeine.cache.stats.CacheStats;
 import com.wikantik.jdbc.Jdbc;
 import com.wikantik.jdbc.SqlBinder;
-import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -69,7 +68,7 @@ public class ApiKeyService {
 
     private static final String TABLE = "api_keys";
     private static final String SELECT = "SELECT id, key_hash, principal_login, label, scope, created_at, created_by,"
-            + " last_used_at, revoked_at, revoked_by, token_issuer, token_subject FROM " + TABLE;
+            + " last_used_at, revoked_at, revoked_by, token_issuer, token_subject, token_page_type FROM " + TABLE;
     private static final int TOKEN_BYTES = 32;
     private static final String UNIQUE_VIOLATION = "23505";
 
@@ -203,8 +202,14 @@ public class ApiKeyService {
     public record ServiceIdentity( String issuer, String subject ) { }
 
     /**
+     * What a calling program's record says of the program: who it is, and the one page type it may read
+     * ({@code pageType}, as written in frontmatter; null for no such limit).
+     */
+    public record Service( ServiceIdentity identity, String pageType ) { }
+
+    /**
      * A key record as stored (no plaintext), or the record of a program that brings an access token instead of a key: then
-     * {@code service} says who it is, {@code label} is its client's name and {@code keyHash} is null.
+     * {@code service} says who it is and what it is limited to, {@code label} is its client's name and {@code keyHash} is null.
      */
     public record Record(
             int id,
@@ -220,7 +225,7 @@ public class ApiKeyService {
             /** True when the row stores the scope under its pre-2.4.54 name {@code "mcp"}. */
             boolean legacyScope,
             /** Set for a program that brings an access token; null for a key. */
-            ServiceIdentity service
+            Service service
     ) {
         public boolean isActive() { return revokedAt == null; }
 
@@ -243,7 +248,8 @@ public class ApiKeyService {
                     rs.getString( "revoked_by" ),
                     Scope.isLegacyWire( scope ),
                     rs.getString( "token_subject" ) == null ? null
-                            : new ServiceIdentity( rs.getString( "token_issuer" ), rs.getString( "token_subject" ) )
+                            : new Service( new ServiceIdentity( rs.getString( "token_issuer" ), rs.getString( "token_subject" ) ),
+                                    rs.getString( "token_page_type" ) )
             );
         }
 
@@ -361,25 +367,19 @@ public class ApiKeyService {
      *
      * @param name  the client's name at the identity provider, shown as the record's label
      * @param owner the login of the account that answers for the program
+     * @param pageType the one page type it may read, one of {@link ServiceRules#pageTypeNames()}; null for no such limit
      * @return the record; empty when this caller has an active one
-     * @throws IllegalArgumentException for a blank value or another scope
+     * @throws IllegalArgumentException for a blank value, another scope or an unknown page type
      * @throws IllegalStateException if it cannot be stored
      */
     public Optional< Record > registerService( final ServiceIdentity caller, final String name, final String owner,
-                                               final Scope scope, final String createdBy ) {
-        if ( StringUtils.isAnyBlank( caller.issuer(), caller.subject(), name, owner ) ) {
-            throw new IllegalArgumentException( "A calling program needs an issuer, a subject, a name and an owner" );
-        }
-        if ( scope != Scope.MCP_READ && scope != Scope.MCP_AGENT ) {
-            throw new IllegalArgumentException( "A calling program may hold mcp_read or mcp_agent" );
-        }
-        if ( caller.issuer().length() > 300 || caller.subject().length() > 255 || name.length() > 200 ) {
-            throw new IllegalArgumentException( "The issuer, the subject or the name of the program is too long" );
-        }
+                                               final Scope scope, final String pageType, final String createdBy ) {
+        ServiceRules.check( caller, name, owner, scope, pageType );
         final Instant createdAt = Instant.now();
         try {
             final int id = jdbc.insertReturningKey( "INSERT INTO " + TABLE
-                    + " (token_issuer, token_subject, principal_login, label, scope, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)", ps -> {
+                    + " (token_issuer, token_subject, principal_login, label, scope, created_at, created_by, token_page_type)"
+                    + " VALUES (?, ?, ?, ?, ?, ?, ?, ?)", ps -> {
                         ps.setString( 1, caller.issuer() );
                         ps.setString( 2, caller.subject() );
                         ps.setString( 3, owner );
@@ -387,9 +387,10 @@ public class ApiKeyService {
                         ps.setString( 5, scope.wire() );
                         ps.setTimestamp( 6, Timestamp.from( createdAt ) );
                         ps.setString( 7, createdBy );
+                        ps.setString( 8, pageType );
                     }, rs -> rs.getInt( 1 ) ).orElseThrow( () -> new SQLException( "INSERT yielded no generated key" ) );
             verified.forget( cacheKey( caller ) ); // it may hold the answer from before there was a record
-            return Optional.of( new Record( id, null, owner, name, scope, createdAt, createdBy, null, null, null, false, caller ) );
+            return Optional.of( new Record( id, null, owner, name, scope, createdAt, createdBy, null, null, null, false, new Service( caller, pageType ) ) );
         } catch ( final SQLException e ) {
             if ( UNIQUE_VIOLATION.equals( e.getSQLState() ) ) {
                 LOG.info( "The calling program {} has an active record already", name );

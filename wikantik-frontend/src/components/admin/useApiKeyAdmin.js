@@ -4,7 +4,7 @@ import useAsyncAction from '../../hooks/useAsyncAction';
 import { api } from '../../api/client';
 
 const UNSET = Symbol('unset');
-const EMPTY_KEY_FORM = { principalLogin: '', label: '', scope: 'tools', subject: '' };
+const EMPTY_KEY_FORM = { principalLogin: '', label: '', scope: 'tools', subject: '', pageType: '' };
 
 export const SCOPE_OPTIONS = [
   { value: 'tools', label: 'Tools (OpenAPI)' },
@@ -22,6 +22,14 @@ export const SCOPE_OPTIONS = [
 
 export const SUBJECT_HINT = 'Leave empty for a key. For a program that brings an access token of the identity provider: its subject (sub) '
   + 'there. Give its client name as the label; its scope is MCP read or MCP agent.';
+
+/** What a calling program's record may be limited to: the page types, as frontmatter writes them. */
+export const PAGE_TYPE_OPTIONS = [
+  { value: '', label: 'All pages its scope allows' },
+  ...['hub', 'article', 'reference', 'runbook', 'design'].map((type) => ({ value: type, label: `Only ${type} pages` })),
+];
+
+export const PAGE_TYPE_HINT = 'For a program with a subject only: a page of another type is not there for it.';
 
 const NO_KEYS = [];
 
@@ -46,8 +54,9 @@ export function useApiKeyAdmin() {
     return showRevoked ? keys : keys.filter(k => k.active);
   }, [keys, showRevoked]);
 
-  const handleGenerate = async ({ subject, ...form }) => {
-    const result = await api.admin.createApiKey(subject.trim() ? { ...form, subject: subject.trim() } : form);
+  const handleGenerate = async ({ subject, pageType, ...form }) => {
+    const program = subject.trim() ? { subject: subject.trim(), ...(pageType && { pageType }) } : {};
+    const result = await api.admin.createApiKey({ ...form, ...program });
     if (result.token) setRevealed({ token: result.token, record: result }); // a program's record has no secret to show
     await loadKeys();
   };

@@ -129,7 +129,7 @@ class PageReadHandlerAuditTest {
     @Test
     void aProgramsReadNamesTheProgram() throws Exception {
         read( "AuditedRead", null, new ApiKeyService.Record( 7, null, "alice", "svc-x", ApiKeyService.Scope.MCP_READ, java.time.Instant.EPOCH,
-                "admin", null, null, null, false, new ApiKeyService.ServiceIdentity( "https://auth.example.com", "sub-1" ) ) );
+                "admin", null, null, null, false, new ApiKeyService.Service( new ApiKeyService.ServiceIdentity( "https://auth.example.com", "sub-1" ), null ) ) );
 
         final ArgumentCaptor< AuditEntry > entry = ArgumentCaptor.forClass( AuditEntry.class );
         verify( audit, times( 1 ) ).record( entry.capture() );

@@ -78,7 +78,7 @@ class ServiceTokenFilterTest {
     }
 
     private static ApiKeyService.Record record( final Scope scope ) {
-        return new ApiKeyService.Record( 7, null, "alice", "svc-wikantikoncall", scope, Instant.EPOCH, "admin", null, null, null, false, ONCALL );
+        return new ApiKeyService.Record( 7, null, "alice", "svc-wikantikoncall", scope, Instant.EPOCH, "admin", null, null, null, false, new ApiKeyService.Service( ONCALL, null ) );
     }
 
     private static HttpServletRequest request( final String method, final String uri, final String authorization ) {

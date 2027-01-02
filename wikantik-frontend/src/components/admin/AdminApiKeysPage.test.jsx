@@ -72,7 +72,7 @@ describe('AdminApiKeysPage', () => {
     it('offers every current scope in the generate form', async () => {
         renderWithQueryClient(<MemoryRouter><AdminApiKeysPage /></MemoryRouter>);
         fireEvent.click(await screen.findByRole('button', { name: /\+ Generate Key/i }));
-        const values = Array.from(screen.getByRole('combobox').querySelectorAll('option')).map((o) => o.value);
+        const values = Array.from(screen.getByRole('combobox', { name: 'Scope' }).querySelectorAll('option')).map((o) => o.value);
         expect(values).toEqual(['tools', 'mcp_read', 'mcp_agent', 'mcp_admin', 'all', 'attest']);
     });
 
@@ -81,7 +81,7 @@ describe('AdminApiKeysPage', () => {
         fireEvent.click(await screen.findByRole('button', { name: /\+ Generate Key/i }));
         expect(screen.queryByText(/records design approvals/i)).not.toBeInTheDocument();
         expect(screen.getByRole('option', { name: 'Attest (record design approvals)' })).toHaveValue('attest');
-        fireEvent.change(screen.getByRole('combobox'), { target: { value: 'attest' } });
+        fireEvent.change(screen.getByRole('combobox', { name: 'Scope' }), { target: { value: 'attest' } });
         expect(screen.getByText(/records design approvals/i)).toHaveTextContent('not even All');
     });
 
@@ -145,7 +145,7 @@ describe('AdminApiKeysPage', () => {
 
         fireEvent.change(screen.getByPlaceholderText(/testbot/i), { target: { value: 'alice' } });
         fireEvent.change(screen.getByPlaceholderText(/OpenWebUI/i), { target: { value: 'new' } });
-        fireEvent.change(screen.getByRole('combobox'), { target: { value: 'tools' } });
+        fireEvent.change(screen.getByRole('combobox', { name: 'Scope' }), { target: { value: 'tools' } });
 
         fireEvent.click(screen.getByRole('button', { name: /^Generate$/i }));
 
@@ -338,3 +338,23 @@ describe('AdminApiKeysPage — bulk-revoke', () => {
     });
 });
 
+
+describe('AdminApiKeysPage — a program limited to one page type', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it('sends the type with the subject and shows it on the row', async () => {
+        const program = { ...activeKey, id: 9, label: 'svc-oncall', kind: 'service', subject: 'sub-1', fingerprint: null, pageType: 'runbook' };
+        vi.spyOn(api.admin, 'listApiKeys').mockResolvedValue({ keys: [program] });
+        const make = vi.spyOn(api.admin, 'createApiKey').mockResolvedValue(program);
+        renderWithQueryClient(<MemoryRouter><AdminApiKeysPage /></MemoryRouter>);
+        const row = (await screen.findByText('svc-oncall')).closest('tr');
+        expect(within(row).getByText('runbook pages only')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: '+ Generate Key' }));
+        fireEvent.change(screen.getByLabelText('Principal (login)'), { target: { value: 'dora' } });
+        fireEvent.change(screen.getByLabelText('Subject at the identity provider'), { target: { value: 'sub-1' } });
+        fireEvent.change(screen.getByLabelText('May read'), { target: { value: 'runbook' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
+        await waitFor(() => expect(make).toHaveBeenCalledWith(
+            { principalLogin: 'dora', label: '', scope: 'tools', subject: 'sub-1', pageType: 'runbook' }));
+    });
+});

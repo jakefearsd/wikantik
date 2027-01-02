@@ -47,8 +47,9 @@ final class ApiKeyRows {
         m.put( "active", r.isActive() );
         m.put( "kind", r.isService() ? "service" : "key" );
         if ( r.isService() ) {
-            m.put( "issuer", r.service().issuer() );
-            m.put( "subject", r.service().subject() );
+            m.put( "issuer", r.service().identity().issuer() );
+            m.put( "subject", r.service().identity().subject() );
+            m.put( "pageType", r.service().pageType() );
         }
         return m;
     }

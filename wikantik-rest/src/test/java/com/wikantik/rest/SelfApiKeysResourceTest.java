@@ -246,7 +246,7 @@ class SelfApiKeysResourceTest {
     void aCallingProgramsRecordIsNotOneOfItsOwnersKeys() throws Exception {
         stubAdmin = true;
         final ApiKeyService.Record program = new ApiKeyService.Record( 7, null, "alice", "svc-x", ApiKeyService.Scope.MCP_AGENT,
-                java.time.Instant.EPOCH, "admin", null, null, null, false, new ApiKeyService.ServiceIdentity( "https://auth.example.com", "sub-1" ) );
+                java.time.Instant.EPOCH, "admin", null, null, null, false, new ApiKeyService.Service( new ApiKeyService.ServiceIdentity( "https://auth.example.com", "sub-1" ), null ) );
         when( mockService.findById( 7 ) ).thenReturn( Optional.of( program ) );
         when( mockService.listByPrincipal( "alice" ) ).thenReturn( List.of( program, rec( 8, "alice", "my-key", ApiKeyService.Scope.TOOLS ) ) );
         final HttpServletRequest get = mock( HttpServletRequest.class );

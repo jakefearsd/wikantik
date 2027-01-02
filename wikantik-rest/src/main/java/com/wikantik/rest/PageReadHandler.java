@@ -197,16 +197,7 @@ final class PageReadHandler {
         final PageManager pm = servlet.getSubsystems().page().pages();
         final String versionParam = request.getParameter( "version" );
         if ( versionParam == null || versionParam.isEmpty() ) {
-            final Page page = hidden ? null : render ? pm.getPage( pageName )
-                                     : pm.getPageWithoutMetadata( pageName, PageProvider.LATEST_VERSION );
-            if ( page == null ) {
-                if ( !hidden ) {   // a refused read is audited as one; it is not a broken link to report
-                    ReaderEvents.pageNotFound( pageName, request.getRequestURI(), request.getHeader( "Referer" ) );
-                }
-                servlet.sendNotFound( response, "Page not found: " + pageName );
-                return null;
-            }
-            return new Loaded( page, pm.getPureText( pageName, PageProvider.LATEST_VERSION ) );
+            return loadLatest( request, response, pageName, render, hidden );
         }
         final int version;
         try {
@@ -225,6 +216,24 @@ final class PageReadHandler {
             return null;
         }
         return new Loaded( page, rawText );
+    }
+
+    /** {@link #load} for a request that names no version. */
+    private Loaded loadLatest( final HttpServletRequest request, final HttpServletResponse response, final String pageName,
+                               final boolean render, final boolean hidden ) throws IOException {
+        final PageManager pm = servlet.getSubsystems().page().pages();
+        final Page page = hidden ? null : render ? pm.getPage( pageName )
+                                 : pm.getPageWithoutMetadata( pageName, PageProvider.LATEST_VERSION );
+        final String text = page == null ? null : pm.getPureText( pageName, PageProvider.LATEST_VERSION );
+        // The text that is answered is judged again: a save may have come since the question of loadForCaller.
+        if ( page == null || ProgramPageLimit.excludesText( request, text ) ) {
+            if ( !hidden ) {   // a refused read is audited as one; it is not a broken link to report
+                ReaderEvents.pageNotFound( pageName, request.getRequestURI(), request.getHeader( "Referer" ) );
+            }
+            servlet.sendNotFound( response, "Page not found: " + pageName );
+            return null;
+        }
+        return new Loaded( page, text );
     }
 
     /**

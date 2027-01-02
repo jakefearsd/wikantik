@@ -1,6 +1,6 @@
 import { isDesignOn } from '../../tools/designOn';
 import ApiKeysScreen from '../../tools/admin/ApiKeysScreen';
-import { SCOPE_OPTIONS, SUBJECT_HINT, useApiKeyAdmin, useApiKeyForm } from './useApiKeyAdmin';
+import { PAGE_TYPE_HINT, PAGE_TYPE_OPTIONS, SCOPE_OPTIONS, SUBJECT_HINT, useApiKeyAdmin, useApiKeyForm } from './useApiKeyAdmin';
 import AdminPage from './AdminPage';
 import PageHeader from './PageHeader';
 import { AdminTable } from './table';
@@ -42,6 +42,7 @@ const COLUMNS = [
       <>
         <code>{k.scope}</code>
         {k.legacyScope && <span className="form-hint" title="Stored under the old name 'mcp'. Mint a replacement and revoke this key."> legacy 'mcp'</span>}
+        {k.pageType && <span className="form-hint"> {k.pageType} pages only</span>}
       </>
     ),
   },
@@ -226,6 +227,16 @@ function ApiKeyFormModal({ isOpen, onClose, onSave }) {
             <label htmlFor="apikey-subject">Subject at the identity provider</label>
             <input id="apikey-subject" type="text" value={form.subject} onChange={set('subject')} />
             <p className="form-hint">{SUBJECT_HINT}</p>
+          </div>
+
+          <div className="form-field">
+            <label htmlFor="apikey-pagetype">May read</label>
+            <select id="apikey-pagetype" value={form.pageType} onChange={set('pageType')}>
+              {PAGE_TYPE_OPTIONS.map(opt => (
+                <option key={opt.value} value={opt.value}>{opt.label}</option>
+              ))}
+            </select>
+            <p className="form-hint">{PAGE_TYPE_HINT}</p>
           </div>
 
           <div className="modal-actions" style={{ marginTop: 'var(--space-lg)' }}>

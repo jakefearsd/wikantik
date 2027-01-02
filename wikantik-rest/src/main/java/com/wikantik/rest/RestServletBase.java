@@ -26,9 +26,7 @@ import java.util.Locale;
 
 import com.wikantik.api.core.Engine;
 import com.wikantik.api.core.Page;
-import com.wikantik.api.core.Session;
 import com.wikantik.api.managers.SystemPageRegistry;
-import com.wikantik.auth.permissions.PermissionFilter;
 import com.wikantik.http.mvc.HttpController;
 
 import jakarta.servlet.ServletException;
@@ -335,24 +333,18 @@ public abstract class RestServletBase extends HttpController {
     protected boolean hasPagePermission( final HttpServletRequest request,
                                           final String pageName,
                                           final String action ) {
-        final Engine eng = getEngine();
-        final Session session = ApiKeyRequests.readerSession( eng, request );
-        return new PermissionFilter( eng ).canAccessQuietly( session, pageName, action );
+        return ReaderAccess.has( this, request, pageName, action );
     }
 
     /**
      * True when a private cluster hides {@code pageName} from the caller. Nothing is sent: the caller must give the very
      * answer (status, body and headers) it gives for a page that does not exist, because a 403 would confirm the name to
      * anyone who guesses it. The refused read is audited as {@link #checkPagePermission} audits one. A page closed only by
-     * its own {@code [{ALLOW ...}]} rule is not hidden: {@link #checkPagePermission} answers 403 for it.
+     * its own {@code [{ALLOW ...}]} rule is not hidden: {@link #checkPagePermission} answers 403 for it. A program whose
+     * record names one page type ({@link ProgramPageLimit}) has every other page hidden, whatever the page's rules.
      */
     protected boolean isHiddenAsMissing( final HttpServletRequest request, final String pageName ) {
-        final Engine eng = getEngine();
-        final Session session = ApiKeyRequests.readerSession( eng, request );
-        if ( !getSubsystems().auth().authorization().isHiddenByPrivateCluster( session, pageName ) ) {
-            return false;
-        }
-        return !new PermissionFilter( eng ).canAccess( session, pageName, "view" );   // the call that audits the refusal
+        return ReaderAccess.isHiddenAsMissing( this, request, pageName );
     }
 
     /**
@@ -363,13 +355,7 @@ public abstract class RestServletBase extends HttpController {
                                             final HttpServletResponse response,
                                             final String pageName,
                                             final String action ) throws IOException {
-        final Engine eng = getEngine();
-        final Session session = ApiKeyRequests.readerSession( eng, request );
-        if ( new PermissionFilter( eng ).canAccess( session, pageName, action ) ) {
-            return true;
-        }
-        sendError( response, HttpServletResponse.SC_FORBIDDEN, "Forbidden" );
-        return false;
+        return ReaderAccess.check( this, request, response, pageName, action );
     }
 
     /**
@@ -384,9 +370,7 @@ public abstract class RestServletBase extends HttpController {
      */
     protected java.util.Set< String > filterViewable( final HttpServletRequest request,
                                                        final java.util.Collection< String > pageNames ) {
-        final Engine eng = getEngine();
-        final Session session = ApiKeyRequests.readerSession( eng, request );
-        return new PermissionFilter( eng ).filterViewableQuietly( session, pageNames );
+        return ReaderAccess.viewable( this, request, pageNames );
     }
 
     /**

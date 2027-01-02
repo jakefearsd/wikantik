@@ -55,7 +55,7 @@ class ServiceRecordTest {
     }
 
     private ApiKeyService.Record register() {
-        return keys.registerService( ONCALL, "svc-wikantikoncall", "alice", Scope.MCP_AGENT, "admin" ).orElseThrow();
+        return keys.registerService( ONCALL, "svc-wikantikoncall", "alice", Scope.MCP_AGENT, null, "admin" ).orElseThrow();
     }
 
     @Test
@@ -63,7 +63,7 @@ class ServiceRecordTest {
         final ApiKeyService.Record made = register();
         final ApiKeyService.Record found = keys.findService( ONCALL ).orElseThrow();
         assertEquals( made.id(), found.id() );
-        assertEquals( ONCALL, found.service() );
+        assertEquals( new ApiKeyService.Service( ONCALL, null ), found.service() );
         assertEquals( "svc-wikantikoncall", found.label() );
         assertEquals( "alice", found.principalLogin() );
         assertEquals( Scope.MCP_AGENT, found.scope() );
@@ -86,11 +86,11 @@ class ServiceRecordTest {
         assertTrue( keys.findService( ONCALL ).isEmpty(), "asked before it is made" );
         final ApiKeyService.Record first = register();
         assertTrue( keys.findService( ONCALL ).isPresent(), "the earlier no is not remembered" );
-        assertTrue( keys.registerService( ONCALL, "again", "bob", Scope.MCP_READ, "admin" ).isEmpty() );
+        assertTrue( keys.registerService( ONCALL, "again", "bob", Scope.MCP_READ, null, "admin" ).isEmpty() );
 
         assertTrue( keys.revoke( first.id(), "admin" ) );
         assertTrue( keys.findService( ONCALL ).isEmpty(), "at once, not after the cache ends" );
-        assertEquals( "again", keys.registerService( ONCALL, "again", "bob", Scope.MCP_READ, "admin" ).orElseThrow().label() );
+        assertEquals( "again", keys.registerService( ONCALL, "again", "bob", Scope.MCP_READ, null, "admin" ).orElseThrow().label() );
         assertEquals( "again", keys.findService( ONCALL ).orElseThrow().label() );
     }
 
@@ -104,21 +104,33 @@ class ServiceRecordTest {
 
     @Test
     void needsANameAnOwnerAndAScopeForReadingPages() {
-        assertThrows( IllegalArgumentException.class, () -> keys.registerService( ONCALL, " ", "alice", Scope.MCP_READ, "admin" ) );
-        assertThrows( IllegalArgumentException.class, () -> keys.registerService( ONCALL, "svc", " ", Scope.MCP_READ, "admin" ) );
+        assertThrows( IllegalArgumentException.class, () -> keys.registerService( ONCALL, " ", "alice", Scope.MCP_READ, null, "admin" ) );
+        assertThrows( IllegalArgumentException.class, () -> keys.registerService( ONCALL, "svc", " ", Scope.MCP_READ, null, "admin" ) );
         assertThrows( IllegalArgumentException.class,
-                () -> keys.registerService( new ServiceIdentity( ONCALL.issuer(), " " ), "svc", "alice", Scope.MCP_READ, "admin" ) );
+                () -> keys.registerService( new ServiceIdentity( ONCALL.issuer(), " " ), "svc", "alice", Scope.MCP_READ, null, "admin" ) );
         for ( final Scope scope : new Scope[] { Scope.MCP_ADMIN, Scope.ALL, Scope.TOOLS, Scope.ATTEST, Scope.UNKNOWN } ) {
-            assertThrows( IllegalArgumentException.class, () -> keys.registerService( ONCALL, "svc", "alice", scope, "admin" ), scope.wire() );
+            assertThrows( IllegalArgumentException.class, () -> keys.registerService( ONCALL, "svc", "alice", scope, null, "admin" ), scope.wire() );
         }
     }
 
     @Test
     void anIdentityTooLongToStoreIsTheCallersMistake() {
         assertThrows( IllegalArgumentException.class, () -> keys.registerService( new ServiceIdentity( "https://auth.example.com", "s".repeat( 256 ) ),
-                "svc-x", "alice", Scope.MCP_READ, "admin" ) );
+                "svc-x", "alice", Scope.MCP_READ, null, "admin" ) );
         assertThrows( IllegalArgumentException.class, () -> keys.registerService( new ServiceIdentity( "https://auth.example.com", "sub" ),
-                "n".repeat( 201 ), "alice", Scope.MCP_READ, "admin" ) );
+                "n".repeat( 201 ), "alice", Scope.MCP_READ, null, "admin" ) );
+    }
+
+    /** The limit belongs to the record: it is stored, read back, and only a page type is taken. */
+    @Test
+    void mayBeLimitedToOnePageType() {
+        keys.registerService( ONCALL, "svc", "alice", Scope.MCP_READ, "runbook", "admin" ).orElseThrow();
+        assertEquals( "runbook", keys.findService( ONCALL ).orElseThrow().service().pageType() );
+        assertEquals( "runbook", keys.list().get( 0 ).service().pageType() );
+        for ( final String bad : new String[] { "", "Runbook", "unknown", "report" } ) {
+            assertThrows( IllegalArgumentException.class, () -> keys.registerService(
+                    new ServiceIdentity( ONCALL.issuer(), "sub-9" ), "svc", "alice", Scope.MCP_READ, bad, "admin" ), bad );
+        }
     }
 
     @Test
@@ -150,6 +162,9 @@ class ServiceRecordTest {
             assertThrows( SQLException.class, () -> s.execute(
                     "INSERT INTO api_keys (key_hash, principal_login, scope, token_issuer, token_subject) VALUES ('h2', 'a', 'tools', 'i', 's')" ),
                     "both at once" );
+            assertThrows( SQLException.class, () -> s.execute(
+                    "INSERT INTO api_keys (key_hash, principal_login, scope, token_page_type) VALUES ('h3', 'a', 'tools', 'runbook')" ),
+                    "only a program's record is limited to a page type" );
         }
     }
 }

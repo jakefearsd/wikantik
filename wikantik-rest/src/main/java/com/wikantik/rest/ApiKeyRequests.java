@@ -110,9 +110,15 @@ final class ApiKeyRequests {
                 ? WikiSession.agentReaderSession( engine ) : Wiki.session().find( engine, request );
     }
 
-    /** What draws {@code page} for the one who asks, with the rights of {@link #readerSession}. */
+    /**
+     * What draws {@code page} for the one who asks, with the rights of {@link #readerSession}. A program limited to one page
+     * type draws as a guest: a plugin in a page it may read must not bring it another page of a private cluster.
+     */
     static Context readerContext( final Engine engine, final HttpServletRequest request, final Page page ) {
         final Context own = Wiki.context().create( engine, request, page );
+        if ( ProgramPageLimit.of( request ) != null ) {
+            return own;
+        }
         final Session reader = readerSession( engine, request );
         return reader == own.getWikiSession() ? own : WikiContext.forSession( engine, page, reader );
     }

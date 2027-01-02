@@ -9,7 +9,7 @@ import Tag from '../../design-system/Tag';
 import TextField from '../../design-system/TextField';
 import AdminPage from '../../components/admin/AdminPage';
 import PageHeader from '../../components/admin/PageHeader';
-import { SCOPE_OPTIONS, SUBJECT_HINT, useApiKeyAdmin, useApiKeyForm } from '../../components/admin/useApiKeyAdmin';
+import { PAGE_TYPE_HINT, PAGE_TYPE_OPTIONS, SCOPE_OPTIONS, SUBJECT_HINT, useApiKeyAdmin, useApiKeyForm } from '../../components/admin/useApiKeyAdmin';
 import RevealedTokenModal from '../../components/apikeys/RevealedTokenModal';
 import useAsyncAction from '../../hooks/useAsyncAction';
 import ToolConfirm from '../ToolConfirm';
@@ -29,6 +29,7 @@ const COLUMNS = [
       <span className="tool-scope">
         <code>{k.scope}</code>
         {k.legacyScope && <span title="Stored under the old name 'mcp'. Make a new key and revoke this one."><Tag>Old name</Tag></span>}
+        {k.pageType && <Tag>{k.pageType} pages only</Tag>}
       </span>
     ),
   },
@@ -107,6 +108,9 @@ function ApiKeyDialog({ onClose, onSave }) {
           {({ id }) => <Select id={id} options={SCOPE_OPTIONS} {...field('scope')} />}
         </Field>
         <TextField label="Subject at the identity provider" {...field('subject')} hint={SUBJECT_HINT} />
+        <Field label="May read" hint={PAGE_TYPE_HINT}>
+          {({ id }) => <Select id={id} options={PAGE_TYPE_OPTIONS} {...field('pageType')} />}
+        </Field>
         <div className="modal-actions">
           <Button variant="subtle" onClick={onClose} disabled={saving}>Cancel</Button>
           <Button variant="primary" type="submit" loading={saving}>Create key</Button>

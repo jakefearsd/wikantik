@@ -242,6 +242,15 @@ its subject (the `sub` of its tokens). No secret is made. `mcp_read` reads what 
 pages in private clusters too. A page's own access rule keeps both out. No other scope can be given. Revoking the
 record shuts the program out at once on the container that revokes it, and within 60 seconds on any other.
 
+**One page type only.** "May read" on that form (`pageType` in the request) can limit the program to pages of one type:
+`hub`, `article`, `reference`, `runbook` or `design`, as the page's frontmatter `type` says. For such a program a page of
+another type, or with none, is not there: `/api/pages/{name}` answers 404 as for a missing page, whatever the page's own
+access rule, and `/api/structure/pages` does not list it. The scope, access rules and private clusters apply on top. The
+page's current type counts, for an old version (`?version=N`) too. In a page's `cluster_status` the program sees only
+what it may read, and a drawn page (`?render=true`) is drawn as for a guest, so its plugins bring no page of a private
+cluster. Text that is written into a page it may read, names of other pages and what a plugin shows a guest included, is
+not filtered. The limit is part of the record: to change it, revoke the record and make a new one.
+
 | Answer | Why |
 |--------|-----|
 | 401 | the token is expired, badly signed, from another issuer, for another audience or for more than one, or no access token |
@@ -303,8 +312,10 @@ Generate a new key. Request body:
 
 With a `subject` the request makes the record of a
 [program that brings an access token](#programs-that-bring-an-access-token-instead-of-a-key) instead: the answer then has
-no `token`, and `kind` is `service` with `issuer` and `subject` beside it. `400` when no issuer is set or the scope is
-not `mcp_read` or `mcp_agent`; `409` when the program has an active record.
+no `token`, and `kind` is `service` with `issuer` and `subject` beside it. An optional `pageType` (`hub`, `article`,
+`reference`, `runbook` or `design`) limits the program to pages of that type, and the row then shows it. `400` when no
+issuer is set, the scope is not `mcp_read` or `mcp_agent`, `pageType` is none of these or comes without `subject`; `409`
+when the program has an active record.
 
 Response (HTTP 201) includes the transient `token` field — this is the only
 time it appears:

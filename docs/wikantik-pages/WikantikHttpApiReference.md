@@ -1020,7 +1020,7 @@ Example response:
 
 Reads one page: its body, parsed frontmatter, version, content hash and the caller's permissions, optionally with rendered HTML.
 
-**Auth:** `anonymous` (Requires view permission on the page. A program's access token is taken in place of a sign-in when wikantik.serviceTokens.issuer is set: with a record of scope mcp_agent the program also reads private clusters.). **Rate tier:** `standard`. **Served by:** `PageResource`, mapped at `/api/pages/*`.
+**Auth:** `anonymous` (Requires view permission on the page. A program's access token is taken in place of a sign-in when wikantik.serviceTokens.issuer is set: with a record of scope mcp_agent the program also reads private clusters. A record limited to one page type (pageType) finds any other page missing (404) and not listed.). **Rate tier:** `standard`. **Served by:** `PageResource`, mapped at `/api/pages/*`.
 
 **Parameters**
 
@@ -2260,7 +2260,7 @@ Example response:
 
 Lists page descriptors filtered by type, cluster, tags and update time, in canonical_id order with cursor paging.
 
-**Auth:** `anonymous` (Requires no login; every listing is limited to pages the caller may view. Responses use the envelope {"data": \{...}}. A program's access token is taken in place of a sign-in when wikantik.serviceTokens.issuer is set: with a record of scope mcp_agent the program also reads private clusters.). **Rate tier:** `standard`. **Served by:** `StructureResource`, mapped at `/api/structure/pages`.
+**Auth:** `anonymous` (Requires no login; every listing is limited to pages the caller may view. Responses use the envelope {"data": \{...}}. A program's access token is taken in place of a sign-in when wikantik.serviceTokens.issuer is set: with a record of scope mcp_agent the program also reads private clusters. A record limited to one page type (pageType) finds any other page missing (404) and not listed.). **Rate tier:** `standard`. **Served by:** `StructureResource`, mapped at `/api/structure/pages`.
 
 **Parameters**
 

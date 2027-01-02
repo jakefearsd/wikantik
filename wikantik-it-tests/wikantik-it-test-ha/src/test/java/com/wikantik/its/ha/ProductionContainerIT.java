@@ -239,6 +239,44 @@ class ProductionContainerIT {
         assertEquals( 401, get( page, "Authorization", "Bearer " + issuer.token( "sub-it", -300 ) ).statusCode(), "an expired token" );
     }
 
+    /** SA-125: a record limited to runbooks reads runbooks; any other page is not there, on its own or in the list. */
+    @Test
+    void aProgramLimitedToRunbooksSeesNothingElse() throws Exception {
+        save( "RunbookIT", "---\\ntype: runbook\\nrunbook:\\n  when_to_use:\\n    - The disk is full.\\n  steps:\\n    - Look.\\n"
+                + "    - Delete.\\n  pitfalls:\\n    - Deleting the wrong thing.\\n---\\nFree the disk." );
+        save( "NoRunbookIT", "---\\ntype: article\\n---\\nNot for on call." );
+        final HttpResponse< String > made = ha.send( BLUE, "POST", "/admin/apikeys", "{\"principalLogin\":\""
+                + System.getProperty( "it-wikantik.login.janne.username" ) + "\",\"label\":\"svc-oncall-it\",\"scope\":\"mcp_read\","
+                + "\"subject\":\"sub-oncall\",\"pageType\":\"runbook\"}" );
+        assertEquals( 201, made.statusCode(), made.body() );
+        assertTrue( made.body().contains( "\"pageType\"" ), made.body() );
+        final String token = "Bearer " + issuer.token( "sub-oncall", 300 );
+
+        final HttpResponse< String > read = get( "/api/pages/RunbookIT", "Authorization", token );
+        assertEquals( 200, read.statusCode(), read.body() );
+        assertTrue( read.body().contains( "Free the disk." ), read.body() );
+        assertEquals( 200, get( "/api/pages/NoRunbookIT" ).statusCode(), "control: a guest reads it" );
+        assertEquals( 404, get( "/api/pages/NoRunbookIT", "Authorization", token ).statusCode() );
+
+        final long listedBy = System.nanoTime() + BOOT.toNanos();
+        String list = "";
+        while ( !list.contains( "\"RunbookIT\"" ) ) {   // the structural index follows a save
+            assertTrue( System.nanoTime() < listedBy, "the runbook is not listed: " + list );
+            final HttpResponse< String > answer = get( "/api/structure/pages?limit=1000", "Authorization", token );
+            assertEquals( 200, answer.statusCode(), answer.body() );
+            list = answer.body();
+            Thread.sleep( 200 );
+        }
+        assertFalse( list.contains( "\"NoRunbookIT\"" ), list );
+        assertTrue( java.util.regex.Pattern.compile( "\"type\"\\s*:\\s*\"([a-z]+)\"" ).matcher( list ).results()
+                .allMatch( type -> "runbook".equals( type.group( 1 ) ) ), list );
+    }
+
+    private static void save( final String name, final String content ) throws Exception {
+        final HttpResponse< String > saved = ha.send( BLUE, "PUT", "/api/pages/" + name, "{\"content\":\"" + content + "\"}" );
+        assertTrue( saved.statusCode() / 100 == 2, saved.statusCode() + " " + saved.body() );
+    }
+
     /** A malformed URL never reaches the application, so the container writes this answer itself. */
     @Test
     void theContainersOwnErrorPageNamesNoServerVersion() throws Exception {

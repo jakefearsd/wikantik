@@ -40,6 +40,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 
 import java.io.BufferedReader;
@@ -56,6 +58,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -284,9 +287,9 @@ class AdminApiKeysResourceTest {
     @Test
     void aSubjectMakesTheRecordOfACallingProgram() throws Exception {
         final ApiKeyService.ServiceIdentity caller = new ApiKeyService.ServiceIdentity( ISSUER, "sub-1" );
-        when( mockService.registerService( eq( caller ), eq( "svc-wikantikoncall" ), eq( "janne" ), eq( ApiKeyService.Scope.MCP_AGENT ), any() ) )
+        when( mockService.registerService( eq( caller ), eq( "svc-wikantikoncall" ), eq( "janne" ), eq( ApiKeyService.Scope.MCP_AGENT ), isNull(), any() ) )
                 .thenReturn( Optional.of( new ApiKeyService.Record( 9, null, "janne", "svc-wikantikoncall", ApiKeyService.Scope.MCP_AGENT,
-                        Instant.parse( "2026-04-19T09:00:00Z" ), "admin", null, null, null, false, caller ) ) );
+                        Instant.parse( "2026-04-19T09:00:00Z" ), "admin", null, null, null, false, new ApiKeyService.Service( caller, null ) ) ) );
         final JsonObject made = register( PROGRAM.replace( "{\"p", "{\"issuer\":\"https://evil.example.com\",\"p" ) );
         assertEquals( 9, made.get( "id" ).getAsInt() );
         assertEquals( "service", made.get( "kind" ).getAsString() );
@@ -298,17 +301,47 @@ class AdminApiKeysResourceTest {
 
     @Test
     void aProgramThatCannotBeRegisteredIsToldWhy() throws Exception {
-        when( mockService.registerService( any(), any(), any(), any(), any() ) ).thenReturn( Optional.empty() );
+        when( mockService.registerService( any(), any(), any(), any(), any(), any() ) ).thenReturn( Optional.empty() );
         assertEquals( 409, register( PROGRAM ).get( "status" ).getAsInt() );
         final JsonObject off = gson.fromJson( doPost( PROGRAM ), JsonObject.class );
         assertEquals( 400, off.get( "status" ).getAsInt() );
         assertTrue( off.get( "message" ).getAsString().contains( "wikantik.serviceTokens.issuer" ) );
-        Mockito.doThrow( new IllegalArgumentException( "may hold mcp_read or mcp_agent" ) ).when( mockService ).registerService( any(), any(), any(), any(), any() );
+        Mockito.doThrow( new IllegalArgumentException( "may hold mcp_read or mcp_agent" ) ).when( mockService ).registerService( any(), any(), any(), any(), any(), any() );
         assertEquals( 400, register( PROGRAM ).get( "status" ).getAsInt() );
         // null or a number is no subject, and must not become a key
-        Mockito.doThrow( new IllegalArgumentException( "needs a subject" ) ).when( mockService ).registerService( any(), any(), any(), any(), any() );
+        Mockito.doThrow( new IllegalArgumentException( "needs a subject" ) ).when( mockService ).registerService( any(), any(), any(), any(), any(), any() );
         assertEquals( 400, register( PROGRAM.replace( "\" sub-1 \"", "null" ) ).get( "status" ).getAsInt() );
         verify( mockService, Mockito.never() ).generate( anyString(), any(), any( ApiKeyService.Scope.class ), any() );
+    }
+
+    /** A program's record may be limited to one page type; the row says so. */
+    @Test
+    void aProgramsRecordMayBeLimitedToOnePageType() throws Exception {
+        final ApiKeyService.ServiceIdentity caller = new ApiKeyService.ServiceIdentity( ISSUER, "sub-1" );
+        when( mockService.registerService( eq( caller ), any(), any(), any(), eq( "runbook" ), any() ) )
+                .thenReturn( Optional.of( new ApiKeyService.Record( 9, null, "janne", "svc-wikantikoncall", ApiKeyService.Scope.MCP_AGENT,
+                        Instant.parse( "2026-04-19T09:00:00Z" ), "admin", null, null, null, false,
+                        new ApiKeyService.Service( caller, "runbook" ) ) ) );
+        final JsonObject made = register( PROGRAM.replace( "{\"p", "{\"pageType\":\"runbook\",\"p" ) );
+        assertEquals( "runbook", made.get( "pageType" ).getAsString(), made.toString() );
+    }
+
+    @ParameterizedTest
+    @ValueSource( strings = { "\"report\"", "\"Runbook\"", "\"unknown\"", "\"\"", "null", "7", "[\"runbook\"]" } )
+    void aPageTypeThatIsNoneIs400AndMakesNothing( final String pageType ) throws Exception {
+        final JsonObject answer = register( PROGRAM.replace( "{\"p", "{\"pageType\":" + pageType + ",\"p" ) );
+        assertEquals( 400, answer.get( "status" ).getAsInt(), answer.toString() );
+        assertTrue( answer.get( "message" ).getAsString().contains( "runbook" ), answer.toString() );
+        Mockito.verifyNoInteractions( mockService );
+    }
+
+    /** A key has no such limit: asking for one must not make an unlimited key. */
+    @Test
+    void aPageTypeWithoutASubjectIs400() throws Exception {
+        final JsonObject answer = gson.fromJson( doPost( "{\"principalLogin\":\"janne\",\"scope\":\"mcp_read\",\"pageType\":\"runbook\"}" ),
+                JsonObject.class );
+        assertEquals( 400, answer.get( "status" ).getAsInt(), answer.toString() );
+        Mockito.verifyNoInteractions( mockService );
     }
 
     @Test

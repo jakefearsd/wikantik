@@ -74,6 +74,33 @@ describe('API keys in the design system', () => {
     expect(make).toHaveBeenCalledWith({ principalLogin: 'dora', label: '', scope: 'mcp_agent', subject: 'sub-1' });
   });
 
+  it('may limit a program to one page type, and says so on its row', async () => {
+    const program = key(9, 'dora', 'svc-oncall', { scope: 'mcp_read', kind: 'service', subject: 'sub-1', pageType: 'runbook', fingerprint: null });
+    const make = vi.spyOn(api.admin, 'createApiKey').mockResolvedValue(program);
+    await open();
+    press('New API key');
+    expect(dialog().getByLabelText('May read')).toHaveDisplayValue('All pages its scope allows');
+    fireEvent.change(dialog().getByLabelText(/Runs as/), { target: { value: 'dora' } });
+    fireEvent.change(dialog().getByLabelText(/Subject/), { target: { value: 'sub-1' } });
+    fireEvent.change(dialog().getByLabelText('May read'), { target: { value: 'runbook' } });
+    api.admin.listApiKeys.mockResolvedValue({ keys: [...KEYS, program] });
+    press('Create key', dialog());
+    const row = (await screen.findByText('svc-oncall')).closest('tr');
+    expect(within(row).getByText('runbook pages only')).toBeInTheDocument();
+    expect(make).toHaveBeenCalledWith({ principalLogin: 'dora', label: '', scope: 'tools', subject: 'sub-1', pageType: 'runbook' });
+  });
+
+  it('sends no page type for a key', async () => {
+    const make = vi.spyOn(api.admin, 'createApiKey').mockResolvedValue({ ...key(9, 'dora', 'new'), token: 'wkk_secret' });
+    await open();
+    press('New API key');
+    fireEvent.change(dialog().getByLabelText(/Runs as/), { target: { value: 'dora' } });
+    fireEvent.change(dialog().getByLabelText('May read'), { target: { value: 'runbook' } });
+    press('Create key', dialog());
+    expect(await screen.findByText('wkk_secret')).toBeInTheDocument();
+    expect(make).toHaveBeenCalledWith({ principalLogin: 'dora', label: '', scope: 'tools' });
+  });
+
   it('copies the key, and says so when it cannot', async () => {
     const writeText = vi.fn().mockResolvedValueOnce().mockRejectedValueOnce(new Error('denied'));
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });

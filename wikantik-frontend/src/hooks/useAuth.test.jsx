@@ -265,3 +265,35 @@ describe('useAuth.login when the post-login probe fails (bughunt S8)', () => {
     await expect(act(async () => { await result.current.login('janne', 'pw'); })).rejects.toThrow();
   });
 });
+
+describe('useAuth when the question who is signed in does not reach the server', () => {
+  const lost = () => new TypeError('Failed to fetch'); // what fetch rejects with: the network went away or changed
+  beforeEach(() => { api.getUser.mockReset(); vi.useFakeTimers(); vi.spyOn(console, 'warn').mockImplementation(() => {}); });
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+
+  it('asks again and calls nobody signed out meanwhile', async () => {
+    api.getUser.mockRejectedValueOnce(lost()).mockRejectedValueOnce(lost()).mockResolvedValueOnce({ authenticated: true, username: 'janne' });
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(result.current.user).toBeNull();
+    expect(result.current.loading).toBe(true);
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    expect(result.current.user?.username).toBe('janne');
+  });
+
+  it('goes on as a guest when it stays away', async () => {
+    api.getUser.mockImplementation(() => Promise.reject(lost()));
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    expect(result.current.user).toEqual({ authenticated: false, username: 'anonymous' });
+    expect(api.getUser).toHaveBeenCalledTimes(3);
+  });
+
+  it('takes an answer of the server as it is, a refusal too', async () => {
+    api.getUser.mockRejectedValueOnce(Object.assign(new Error('down'), { status: 503 }));
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    expect(result.current.user?.username).toBe('anonymous');
+    expect(api.getUser).toHaveBeenCalledTimes(1);
+  });
+});

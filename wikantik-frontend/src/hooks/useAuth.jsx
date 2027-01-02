@@ -34,6 +34,27 @@ function writeCachedSso(sso) {
   }
 }
 
+/** How long to wait before asking again who is signed in, when the question did not reach the server. */
+const ASK_AGAIN_MS = [300, 1500];
+
+/**
+ * Who is signed in. The browser drops what is under way when the network changes (another Wi-Fi, a VPN), and this is the
+ * first request of a page: taken as an answer, that would show a signed-in person as a guest until the next load. Only
+ * such a loss (fetch rejects with a TypeError) is asked again; an answer of the server, an error too, is one.
+ */
+async function whoIsSignedIn() {
+  for (const ms of ASK_AGAIN_MS) {
+    try {
+      return await api.getUser();
+    } catch (err) {
+      if (!(err instanceof TypeError)) throw err;
+      console.warn('[auth] could not ask who is signed in; asking again:', err.message);
+      await new Promise((resolve) => { setTimeout(resolve, ms); });
+    }
+  }
+  return api.getUser();
+}
+
 export function AuthProvider({ children }) {
   const queryClient = useQueryClient();
   const [user, setUser] = useState(null);
@@ -43,7 +64,7 @@ export function AuthProvider({ children }) {
   // A promise chain (not async/await) so every setState call lives inside a
   // .then/.catch/.finally closure — safe to invoke directly from an effect.
   const refresh = () =>
-    api.getUser()
+    whoIsSignedIn()
       .then((data) => {
         setUser(data);
         // Update the sticky SSO config from the probe when present; never clear it

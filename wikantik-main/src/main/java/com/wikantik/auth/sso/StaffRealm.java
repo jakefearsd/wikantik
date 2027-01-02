@@ -123,6 +123,24 @@ final class StaffRealm {
         return path != null && path.startsWith( PATH );
     }
 
+    /** What the login page needs to know besides the error: which provider "another account" is chosen at. */
+    static String errorSuffix( final HttpServletRequest request ) {
+        return isAsked( request ) ? "&from=staff" : "";
+    }
+
+    /**
+     * The parameter for a sign-in on the way to the administration: the provider asks again when it last did longer ago than
+     * the administration lasts. Otherwise an older sign-in would come back without the rights it was for. Empty for
+     * any other page, for which the provider's own rule is enough.
+     */
+    String maxAge( final HttpServletRequest request ) {
+        final String administrationPath = request.getContextPath() + "/admin";
+        return administration.isPositive() && SsoReturnPath.sanitize( request.getParameter( "return" ), request.getContextPath() )
+                .filter( path -> path.equals( administrationPath ) || path.startsWith( administrationPath + "/" )
+                        || path.startsWith( administrationPath + "?" ) ).isPresent()
+                ? "&max_age=" + administration.toSeconds() : "";
+    }
+
     Optional< SsoClient > client() {
         return Optional.ofNullable( parts ).map( Parts::client );
     }

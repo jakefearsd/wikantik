@@ -1,10 +1,11 @@
 import { useState, useEffect, useMemo } from 'react';
 import ClusterTree from './ClusterTree';
 import { BLOG_URL } from '../utils/siteLinks';
-import { Link, useLocation, useParams } from 'react-router-dom';
+import { Link, useHref, useLocation, useParams } from 'react-router-dom';
 import { HOME_PAGE, HOME_PATH } from '../utils/homePage';
 import { useRecentChanges, usePageTitles } from '../queries/pages';
 import { useAuth } from '../hooks/useAuth';
+import { staffSignInHref } from '../utils/staffSignIn';
 import { useDarkMode } from '../hooks/useDarkMode';
 import PersonalZone from './PersonalZone';
 import UserBadge from './UserBadge';
@@ -34,7 +35,8 @@ export default function Sidebar({ collapsed, mobileOpen = false, onMobileClose =
   const [importOpen, setImportOpen] = useState(false);
   const [showAllRecent, setShowAllRecent] = useState(false);
   const [dark, toggleDark] = useDarkMode();
-  const { user } = useAuth();
+  const { user, sso } = useAuth();
+  const adminHref = useHref('/admin');
   const importCommands = useMemo(() => (user?.canCreatePages
     ? [{ id: 'import-vault', title: 'Import Obsidian vault…', section: 'Page', run: () => setImportOpen(true) }]
     : []), [user?.canCreatePages]);
@@ -162,6 +164,14 @@ export default function Sidebar({ collapsed, mobileOpen = false, onMobileClose =
                 Show all {recentChanges.length}
               </button>
             )}
+          </div>
+        )}
+
+        {/* An administrator who came through the readers' sign-in */}
+        {user?.administrationWithheld && sso?.staffLoginUrl && (
+          <div className="sidebar-section">
+            <div className="sidebar-section-title">Admin</div>
+            <a className="sidebar-link" href={staffSignInHref(sso, adminHref)}>Sign in as staff</a>
           </div>
         )}
 

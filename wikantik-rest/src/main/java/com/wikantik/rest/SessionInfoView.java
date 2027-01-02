@@ -23,6 +23,7 @@ import com.wikantik.api.core.Session;
 import com.wikantik.api.spi.Wiki;
 import com.wikantik.auth.permissions.WikiPermission;
 import com.wikantik.auth.sso.SSOConfig;
+import com.wikantik.auth.sso.SSOConfigHolder;
 import com.wikantik.auth.subsystem.AuthSubsystemBridge;
 import com.wikantik.util.TextUtil;
 import jakarta.servlet.http.HttpServletRequest;
@@ -151,6 +152,10 @@ final class SessionInfoView {
         if ( enabled ) {
             sso.put( "loginUrl", request.getContextPath() + "/sso/login" );
             sso.put( "providerLabel", ssoProviderLabel( props ) );
+            final SSOConfig config = SSOConfigHolder.getConfig( engine );
+            if ( config != null && config.hasStaffSignIn() ) {
+                sso.put( "staffLoginUrl", request.getContextPath() + "/sso/staff/login" );
+            }
         }
         return sso;
     }

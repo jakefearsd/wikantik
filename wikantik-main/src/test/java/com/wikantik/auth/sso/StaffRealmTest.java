@@ -103,10 +103,10 @@ class StaffRealmTest {
     void anAnswerIsGoodAtItsOwnAddressOnly() {
         browser( settings() );
         final String staff = browser.staffLogin( Map.of() ).getRedirectedUrl();
-        assertRefused( browser.callback( "GET", internal.approve( staff ) ) );
+        assertRefused( browser.callback( "GET", internal.approve( staff ) ), "" );
 
         final String reader = browser.login( Map.of() ).getRedirectedUrl();
-        assertRefused( browser.staffCallback( accounts.approve( reader ) ) );
+        assertRefused( browser.staffCallback( accounts.approve( reader ) ), "&from=staff" );
     }
 
     @Test
@@ -134,7 +134,7 @@ class StaffRealmTest {
         final Properties settings = settings();
         settings.setProperty( missing, " " );
         browser( settings );
-        assertEquals( SsoTestBrowser.CONTEXT + "/login?error=no_sso_client", browser.staffLogin( Map.of() ).getRedirectedUrl() );
+        assertEquals( SsoTestBrowser.CONTEXT + "/login?error=no_sso_client&from=staff", browser.staffLogin( Map.of() ).getRedirectedUrl() );
         assertTrue( browser.login( Map.of() ).getRedirectedUrl().startsWith( accounts.issuer ) );
     }
 
@@ -144,7 +144,7 @@ class StaffRealmTest {
         final Properties settings = settings();
         settings.setProperty( StaffRealm.PROP_DISCOVERY_URI, accounts.discoveryUri() );
         browser( settings );
-        assertEquals( SsoTestBrowser.CONTEXT + "/login?error=no_sso_client", browser.staffLogin( Map.of() ).getRedirectedUrl() );
+        assertEquals( SsoTestBrowser.CONTEXT + "/login?error=no_sso_client&from=staff", browser.staffLogin( Map.of() ).getRedirectedUrl() );
         browser.callback( "GET", accounts.approve( browser.login( Map.of() ).getRedirectedUrl() ) );
         assertEquals( "alice", browser.signedInAs );
     }
@@ -153,7 +153,7 @@ class StaffRealmTest {
     void aProviderThatCallsItselfByTheOthersNameIsNotBelieved() {
         internal.metadata.put( "issuer", accounts.issuer );
         browser( settings() );
-        assertEquals( SsoTestBrowser.CONTEXT + "/login?error=sso_redirect_failed", browser.staffLogin( Map.of() ).getRedirectedUrl() );
+        assertEquals( SsoTestBrowser.CONTEXT + "/login?error=sso_redirect_failed&from=staff", browser.staffLogin( Map.of() ).getRedirectedUrl() );
         browser.close();
 
         internal.metadata.clear();
@@ -175,12 +175,28 @@ class StaffRealmTest {
     void aStaffProviderThatIsDownLeavesReadersAlone() {
         browser( settings() );
         internal.close();
-        assertEquals( SsoTestBrowser.CONTEXT + "/login?error=sso_unavailable", browser.staffLogin( Map.of() ).getRedirectedUrl() );
+        assertEquals( SsoTestBrowser.CONTEXT + "/login?error=sso_unavailable&from=staff", browser.staffLogin( Map.of() ).getRedirectedUrl() );
         assertTrue( browser.login( Map.of() ).getRedirectedUrl().startsWith( accounts.issuer ) );
     }
 
-    private void assertRefused( final MockHttpServletResponse response ) {
-        assertEquals( SsoTestBrowser.CONTEXT + "/login?error=sso_callback_failed", response.getRedirectedUrl() );
+    /** The provider may have known the person since this morning; for the administration it asks again after ten hours. */
+    @Test
+    void onTheWayToTheAdministrationAnOldSignInIsNotEnough() {
+        final Properties settings = settings();
+        settings.setProperty( StaffRealm.PROP_ADMINISTRATION_HOURS, "3" );
+        browser( settings );
+        final String admin = SsoTestBrowser.CONTEXT + "/admin";
+        for( final String to : new String[] { admin, admin + "/users?q=1", admin + "?x=1" } ) {
+            assertEquals( "10800", SsoTestBrowser.query( browser.staffLogin( Map.of( "return", to ) ).getRedirectedUrl() ).get( "max_age" ), to );
+        }
+        for( final String to : new String[] { SsoTestBrowser.CONTEXT + "/wiki/Main", admin + "istration", "https://evil.example/admin", "" } ) {
+            assertNull( SsoTestBrowser.query( browser.staffLogin( Map.of( "return", to ) ).getRedirectedUrl() ).get( "max_age" ), to );
+        }
+        assertNull( SsoTestBrowser.query( browser.login( Map.of( "return", admin ) ).getRedirectedUrl() ).get( "max_age" ), "readers are not asked" );
+    }
+
+    private void assertRefused( final MockHttpServletResponse response, final String from ) {
+        assertEquals( SsoTestBrowser.CONTEXT + "/login?error=sso_callback_failed" + from, response.getRedirectedUrl() );
         assertNull( browser.signedInAs );
     }
 }

@@ -16,9 +16,9 @@ beforeEach(() => {
 
 // Renders AdminLayout under a router with a child route and a separate
 // destination route so a <Navigate> redirect is observable by content.
-function renderWithRoutes() {
+function renderWithRoutes(address = '/admin/users') {
   return render(
-    <MemoryRouter initialEntries={['/admin/users']}>
+    <MemoryRouter initialEntries={[address]}>
       <Routes>
         <Route path="/admin" element={<AdminLayout />}>
           <Route path="users" element={<div>USERS CONTENT</div>} />
@@ -49,6 +49,29 @@ describe('AdminLayout', () => {
     renderWithRoutes();
     expect(screen.queryByText('USERS CONTENT')).toBeNull();
     expect(screen.getByText('WIKI MAIN PAGE')).toBeInTheDocument();
+  });
+
+  describe('when staff have a sign-in of their own', () => {
+    const sso = { enabled: true, loginUrl: '/sso/login', staffLoginUrl: '/sso/staff/login' };
+
+    it.each([
+      ['an administrator signed in as a reader', { authenticated: true, roles: ['Authenticated'], administrationWithheld: true }],
+      ['somebody who is not signed in', { authenticated: false, roles: [] }],
+      ['somebody unknown', null],
+    ])('offers it to %s, and comes back to the same page', (_who, user) => {
+      authValue = { user, sso, loading: false };
+      renderWithRoutes('/admin/users?q=a b');
+      expect(screen.queryByText('USERS CONTENT')).toBeNull();
+      expect(screen.queryByText('WIKI MAIN PAGE')).toBeNull();
+      expect(screen.getByRole('link', { name: 'Sign in as staff' }))
+        .toHaveAttribute('href', `/sso/staff/login?return=${encodeURIComponent('/admin/users?q=a b')}`);
+    });
+
+    it('sends a reader who administers nothing away, as ever', () => {
+      authValue = { user: { authenticated: true, roles: ['Authenticated'], administrationWithheld: false }, sso, loading: false };
+      renderWithRoutes();
+      expect(screen.getByText('WIKI MAIN PAGE')).toBeInTheDocument();
+    });
   });
 
   it('renders nothing (no child, no redirect) while auth is loading', () => {

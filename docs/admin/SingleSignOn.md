@@ -124,7 +124,9 @@ wikantik.sso.staff.clientId = wikantik
 wikantik.sso.staff.clientSecret = <the secret of that client>
 ```
 
-- Staff start at `/sso/staff/login`. The return address to register is `wikantik.baseURL + /sso/staff/callback`. An answer of
+- Staff start at **Staff sign-in** on the login page (`/sso/staff/login`). An administrator who is signed in as a reader finds
+  **Sign in as staff** in the sidebar and on every page of the administration, and comes back to the same page. On the way
+  to the administration the provider is asked with `max_age`, so a sign-in there that is too old is made again. The return address to register is `wikantik.baseURL + /sso/staff/callback`. An answer of
   one provider is refused at the other's address.
 - The staff provider must be another one than the readers'. The wiki refuses to use one realm for both, and a provider
   whose metadata names another issuer than its discovery address says.

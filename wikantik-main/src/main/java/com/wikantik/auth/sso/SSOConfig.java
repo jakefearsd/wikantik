@@ -322,6 +322,11 @@ public class SSOConfig {
                 : staff.administrationLimit( SsoSignOut.idToken( request ).orElse( null ) ) );
     }
 
+    /** True when staff can sign in through a provider of their own. */
+    public boolean hasStaffSignIn() {
+        return staff().flatMap( StaffRealm::client ).isPresent();
+    }
+
     /** Where the staff provider describes itself; empty when staff cannot sign in through one. */
     public Optional< String > staffDiscoveryUri() {
         return staff().flatMap( StaffRealm::discoveryUri );

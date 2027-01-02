@@ -3,6 +3,7 @@ import { useSearchParams, useNavigate, useHref } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import SsoLoginButton from './SsoLoginButton';
 import { HOME_PATH } from '../utils/homePage';
+import { staffSignInHref } from '../utils/staffSignIn';
 
 const SSO_ERROR_MESSAGES = {
   sso_callback_failed: 'Single sign-on could not be completed. Please try signing in again.',
@@ -59,7 +60,7 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
 
   const handleOtherAccount = async () => {
-    if (!await chooseOtherAccount()) navigate('/login', { replace: true });
+    if (!await chooseOtherAccount({ staff: searchParams.get('from') === 'staff' })) navigate('/login', { replace: true });
   };
 
   const handleSubmit = async (e) => {
@@ -192,6 +193,11 @@ export default function LoginPage() {
             {loading ? 'Signing in...' : 'Sign in'}
           </button>
         </form>
+        {sso?.staffLoginUrl && (
+          <p style={{ textAlign: 'center', fontSize: '0.8rem', marginTop: 'var(--space-md)' }}>
+            <a href={staffSignInHref(sso, returnPath ? returnHref : null)}>Staff sign-in</a>
+          </p>
+        )}
       </div>
     </div>
   );

@@ -15,7 +15,7 @@ const SSO_CACHE_KEY = 'wikantik.sso';
 // Read by the first script in index.html.
 const GO_ON_TO_KEY = 'wikantik.sso.goOnTo';
 
-const accountChooser = (sso) => `${sso.loginUrl}?prompt=select_account`;
+const accountChooser = (loginUrl) => `${loginUrl}?prompt=select_account`;
 
 function readCachedSso() {
   try {
@@ -123,16 +123,18 @@ export function AuthProvider({ children }) {
   };
 
   // The way out of a refused single sign-on: ends the provider's session, which would only answer with the same person,
-  // and leads to its account chooser. Resolves to false when single sign-on is off.
-  const chooseOtherAccount = async () => {
+  // and leads to its account chooser: the staff provider's for a refused staff sign-in. Resolves to false when single
+  // sign-on is off.
+  const chooseOtherAccount = async ({ staff = false } = {}) => {
     if (!sso?.enabled) return false;
+    const chooser = accountChooser((staff && sso.staffLoginUrl) || sso.loginUrl);
     const signOutUrl = await endSession().catch((err) => {
       console.warn('[auth] signing out of the refused sign-in failed:', err?.message || err);
       return null;
     });
     // Only now: the answer to signing out carries Clear-Site-Data, which wipes the storage of this site.
-    if (signOutUrl) sessionStorage.setItem(GO_ON_TO_KEY, accountChooser(sso));
-    window.location.assign(signOutUrl || accountChooser(sso));
+    if (signOutUrl) sessionStorage.setItem(GO_ON_TO_KEY, chooser);
+    window.location.assign(signOutUrl || chooser);
     return true;
   };
 

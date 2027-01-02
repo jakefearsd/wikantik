@@ -109,6 +109,38 @@ describe('LoginPage', () => {
     });
   });
 
+  describe('staff sign-in', () => {
+    const sso = { enabled: true, loginUrl: '/sso/login', providerLabel: 'Google', staffLoginUrl: '/sso/staff/login' };
+    let assign;
+    beforeEach(() => {
+      assign = vi.fn();
+      vi.stubGlobal('location', { ...window.location, assign });
+    });
+    afterEach(() => { vi.unstubAllGlobals(); sessionStorage.clear(); localStorage.clear(); });
+
+    it('is a quiet link that keeps the page to return to', async () => {
+      api.getUser.mockResolvedValue({ authenticated: false, username: 'anonymous', roles: [], sso });
+      renderLoginPage('/login?return=/wiki/Foo');
+      expect(await screen.findByRole('link', { name: 'Staff sign-in' })).toHaveAttribute('href', '/sso/staff/login?return=%2Fwiki%2FFoo');
+    });
+
+    it('is not there without a staff provider', async () => {
+      api.getUser.mockResolvedValue({ authenticated: false, username: 'anonymous', roles: [], sso: { ...sso, staffLoginUrl: undefined } });
+      renderLoginPage('/login');
+      await screen.findByTestId('sso-login-button');
+      expect(screen.queryByRole('link', { name: 'Staff sign-in' })).toBeNull();
+    });
+
+    it('after a refused staff sign-in another account is chosen at the staff provider', async () => {
+      api.getUser.mockResolvedValue({ authenticated: false, username: 'anonymous', roles: [], sso });
+      api.logout.mockResolvedValue({ success: true });
+      renderLoginPage('/login?error=sso_account_exists&from=staff');
+      await screen.findByRole('link', { name: 'Staff sign-in' });
+      fireEvent.click(screen.getByTestId('sso-other-account'));
+      await waitFor(() => expect(assign).toHaveBeenCalledWith('/sso/staff/login?prompt=select_account'));
+    });
+  });
+
   it('says Google sign-in is unavailable while the provider is down, and keeps the password form', async () => {
     api.getUser.mockResolvedValue({
       authenticated: false, username: 'anonymous', roles: [],

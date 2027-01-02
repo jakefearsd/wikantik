@@ -138,7 +138,7 @@ public class SSOCallbackServlet extends HttpServlet {
             // than a server fault — log at WARN so genuine misconfigurations
             // still stand out when an operator turns ERROR-level alerts on.
             LOG.warn( "SSO callback processing failed", e );
-            response.sendRedirect( request.getContextPath() + "/login?error=sso_callback_failed" );
+            response.sendRedirect( request.getContextPath() + "/login?error=sso_callback_failed" + StaffRealm.errorSuffix( request ) );
         }
     }
 
@@ -149,7 +149,7 @@ public class SSOCallbackServlet extends HttpServlet {
     private static void sendRefusal( final HttpServletRequest request, final HttpServletResponse response,
                                      final SsoRefusal refusal ) throws IOException {
         SsoAssertion.forget( request.getSession( false ) );
-        response.sendRedirect( request.getContextPath() + "/login?error=" + refusal.code() );
+        response.sendRedirect( request.getContextPath() + "/login?error=" + refusal.code() + StaffRealm.errorSuffix( request ) );
     }
 
     /** Seam for tests: translates the assertion in the HTTP session into WikiSession principals. */

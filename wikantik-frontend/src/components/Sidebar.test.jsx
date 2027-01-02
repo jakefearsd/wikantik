@@ -111,6 +111,19 @@ describe('Sidebar', () => {
     expect(screen.queryByText('Undefined pages')).not.toBeInTheDocument();
   });
 
+  it('leads an administrator signed in as a reader to the staff sign-in, and to nothing else of the administration', () => {
+    const user = { authenticated: true, roles: ['Authenticated'], administrationWithheld: true };
+    useAuth.mockReturnValue({ user, sso: { enabled: true, staffLoginUrl: '/sso/staff/login' } });
+    const { unmount } = renderSidebar();
+    expect(screen.getByRole('link', { name: 'Sign in as staff' })).toHaveAttribute('href', '/sso/staff/login?return=%2Fadmin');
+    expect(screen.queryByRole('link', { name: 'Content Management' })).toBeNull();
+    unmount();
+
+    useAuth.mockReturnValue({ user: { ...user, administrationWithheld: false }, sso: { enabled: true, staffLoginUrl: '/sso/staff/login' } });
+    renderSidebar();
+    expect(screen.queryByRole('link', { name: 'Sign in as staff' })).toBeNull();
+  });
+
   it('shows Unused/Undefined pages in the admin-only section for admins', () => {
     useAuth.mockReturnValue({ user: { authenticated: true, roles: ['Admin'] } });
     renderSidebar();

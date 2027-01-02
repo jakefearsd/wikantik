@@ -134,6 +134,25 @@ class WithheldAdministratorAccountTest {
     }
 
     @Test
+    void thePageLearnsWhereStaffSignIn() throws Exception {
+        assertFalse( send( "GET", "user", null ).getAsJsonObject( "sso" ).has( "staffLoginUrl" ) );
+        engine.stop();
+        final java.util.Properties props = TestEngine.getTestProperties();
+        props.setProperty( "wikantik.sso.enabled", "true" );
+        props.setProperty( "wikantik.baseURL", "https://wiki.example" );
+        props.setProperty( "wikantik.sso.staff.enabled", "true" );
+        engine = new TestEngine( props );
+        servlet = new AuthResource( engine );
+        assertFalse( send( "GET", "user", null ).getAsJsonObject( "sso" ).has( "staffLoginUrl" ), "it is not set up yet" );
+        engine.stop();
+        props.setProperty( "wikantik.sso.staff.discoveryUri", "https://auth.example/realms/internal/.well-known/openid-configuration" );
+        props.setProperty( "wikantik.sso.staff.clientSecret", "x" );
+        engine = new TestEngine( props );
+        servlet = new AuthResource( engine );
+        assertTrue( send( "GET", "user", null ).getAsJsonObject( "sso" ).get( "staffLoginUrl" ).getAsString().endsWith( "/sso/staff/login" ) );
+    }
+
+    @Test
     void thePageLearnsThatAdministrationIsWithheld() throws Exception {
         assertTrue( send( "GET", "user", null ).get( "administrationWithheld" ).getAsBoolean() );
         session.limitAdministration( null );

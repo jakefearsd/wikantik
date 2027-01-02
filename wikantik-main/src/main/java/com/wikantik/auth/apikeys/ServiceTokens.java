@@ -39,6 +39,7 @@ import org.apache.logging.log4j.Logger;
 
 import java.net.MalformedURLException;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.URL;
 import java.text.ParseException;
 import java.util.HashSet;
@@ -63,6 +64,7 @@ public final class ServiceTokens {
     public static final String PROP_KEYS_URI = "wikantik.serviceTokens.keysUri";
     public static final String PROP_AUDIENCE = "wikantik.serviceTokens.audience";
     static final String DEFAULT_AUDIENCE = "api-wikantik";
+    private static final List< String > SIGN_IN_CLIENTS = List.of( "wikantik.sso.oidc.clientId", "wikantik.sso.staff.clientId" );
 
     private static final int CONNECT_MILLIS = 500;
     private static final int READ_MILLIS = 5_000;
@@ -98,23 +100,35 @@ public final class ServiceTokens {
         processor.setJWTClaimsSetVerifier( claims );
     }
 
-    /** Empty unless the issuer and the address of its keys are set. */
+    /** Empty unless the issuer is set and the other settings can be used; what is wrong with those is logged. */
     public static Optional< ServiceTokens > from( final Properties props ) {
         final String issuer = props.getProperty( PROP_ISSUER, "" ).trim();
-        final String keysUri = props.getProperty( PROP_KEYS_URI, "" ).trim();
         if ( issuer.isEmpty() ) {
             return Optional.empty();
         }
+        final String audience = StringUtils.defaultIfBlank( props.getProperty( PROP_AUDIENCE ), DEFAULT_AUDIENCE ).trim();
         try {
-            final URL keys = URI.create( keysUri ).toURL();
-            return Optional.of( new ServiceTokens( issuer, keys,
-                    StringUtils.defaultIfBlank( props.getProperty( PROP_AUDIENCE ), DEFAULT_AUDIENCE ).trim() ) );
-        } catch ( final IllegalArgumentException | MalformedURLException e ) {
-            // LOG.error justified: every program is shut out until an administrator corrects the setting.
-            LOG.error( "No program can bring an access token: {} is set, but {} is not the address of its keys: {}",
-                    PROP_ISSUER, PROP_KEYS_URI, e.getMessage() );
+            final URI keys = new URI( props.getProperty( PROP_KEYS_URI, "" ).trim() );
+            if ( !KeysAddress.isAllowed( keys ) ) {
+                logUnusable( PROP_KEYS_URI + " must be an https address, or an http one at a private address or a name of a private network" );
+                return Optional.empty();
+            }
+            for ( final String clientId : SIGN_IN_CLIENTS ) {
+                if ( audience.equals( props.getProperty( clientId, "" ).trim() ) ) {
+                    logUnusable( PROP_AUDIENCE + " is also " + clientId + ", which people's ID tokens name" );
+                    return Optional.empty();
+                }
+            }
+            return Optional.of( new ServiceTokens( issuer, keys.toURL(), audience ) );
+        } catch ( final URISyntaxException | IllegalArgumentException | MalformedURLException e ) {
+            logUnusable( PROP_KEYS_URI + " is not an address: " + e.getMessage() );
             return Optional.empty();
         }
+    }
+
+    private static void logUnusable( final String why ) {
+        // LOG.error justified: every program is shut out until an administrator corrects the setting.
+        LOG.error( "No program can bring an access token, though {} is set: {}", PROP_ISSUER, why );
     }
 
     /** The issuer whose tokens count. */
@@ -122,9 +136,9 @@ public final class ServiceTokens {
         return issuer;
     }
 
-    /** True for a bearer credential in the form of such a token, good or not; false for a key of the wiki's own. */
+    /** True for a bearer credential that begins as such a token does, good, bad or cut short; false for a key of the wiki's own. */
     public static boolean looksLikeToken( final String bearer ) {
-        return bearer.startsWith( "eyJ" ) && StringUtils.countMatches( bearer, '.' ) == 2;
+        return bearer.startsWith( "eyJ" );
     }
 
     /**

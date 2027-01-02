@@ -33,6 +33,8 @@ import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -196,6 +198,45 @@ class ServiceTokensTest {
         assertTrue( ServiceTokens.from( p ).isEmpty() );
     }
 
+    private static boolean takesKeysFrom( final String address ) {
+        final Properties p = new Properties();
+        p.setProperty( ServiceTokens.PROP_ISSUER, ISSUER );
+        p.setProperty( ServiceTokens.PROP_KEYS_URI, address );
+        return ServiceTokens.from( p ).isPresent();
+    }
+
+    /** Whoever can change the keys on their way can make tokens; over plain HTTP that is anybody on the way. */
+    @ParameterizedTest
+    @ValueSource( strings = { "https://auth.example.com/certs", "HTTPS://auth.example.com/certs", "http://localhost:8089/certs", "http://127.0.0.1/certs",
+            "http://[::1]:8089/certs", "http://192.168.5.52:8089/certs", "http://10.0.0.1/certs", "http://172.16.0.1/certs", "http://[fd00::1]/certs",
+            "http://docker2.lan:8089/certs", "http://DOCKER2.LAN/certs", "http://keycloak:8080/certs", "http://keys.internal/certs",
+            "http://keys.home.arpa/certs", "http://keys.local/certs" } )
+    void theKeysComeOverHttpsOrFromAPrivateNetwork( final String address ) {
+        assertTrue( takesKeysFrom( address ) );
+    }
+
+    @ParameterizedTest
+    @ValueSource( strings = { "http://auth.example.com/certs", "http://8.8.8.8/certs", "http://169.254.169.254/certs", "http://0.0.0.0/certs", "http://172.32.0.1/certs",
+            "http://[2001:db8::1]/certs", "http://[fe80::1]/certs", "http://docker2.lan.example.com/certs", "http://docker2.lan./certs",
+            "http://134744072/certs", "http://0x08080808/certs", "http://localhost@evil.com/certs", "https://user:pw@auth.example.com/certs", "http:///certs", "https:///certs",
+            "file:///etc/keys", "ftp://localhost/certs", "jar:file:/x.jar!/certs", "docker2.lan:8089/certs", "/certs" } )
+    void keysFromAnywhereElseAreNotTaken( final String address ) {
+        assertFalse( takesKeysFrom( address ) );
+    }
+
+    /** A person's ID token names the sign-in client as its audience and is signed with the same keys (ICL-11). */
+    @ParameterizedTest
+    @ValueSource( strings = { "wikantik.sso.oidc.clientId", "wikantik.sso.staff.clientId" } )
+    void theAudienceIsNeverASignInClient( final String clientId ) {
+        final Properties p = settings();
+        p.setProperty( clientId, " api-wikantik " );
+        assertTrue( ServiceTokens.from( p ).isEmpty() );
+        p.setProperty( clientId, "wikantik" );
+        assertTrue( ServiceTokens.from( p ).isPresent() );
+        p.setProperty( ServiceTokens.PROP_AUDIENCE, "wikantik" );
+        assertTrue( ServiceTokens.from( p ).isEmpty() );
+    }
+
     @Test
     void theAudienceIsASetting() throws Exception {
         final Properties p = settings();
@@ -208,6 +249,7 @@ class ServiceTokensTest {
     @Test
     void aKeyOfTheWikiIsNotTakenForAToken() {
         assertTrue( ServiceTokens.looksLikeToken( "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2ln" ) );
+        assertTrue( ServiceTokens.looksLikeToken( "eyJhbGciOiJSUzI1NiJ9" ), "one cut short is a bad token, not a guest's" );
         assertFalse( ServiceTokens.looksLikeToken( "wkk_abc" ) );
         assertFalse( ServiceTokens.looksLikeToken( "wkk_a.b.c" ) );
         assertFalse( ServiceTokens.looksLikeToken( "" ) );

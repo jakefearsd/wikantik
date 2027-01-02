@@ -6,6 +6,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Changed: an access token of an identity provider (a bearer credential that begins with `eyJ`) on `GET /api/pages/{name}` and `GET /api/structure/pages` is answered 401 when this wiki takes none, because `wikantik.serviceTokens.*` is blank or cannot be used. It was ignored, so a program read as a guest and could not tell. An API key and every other credential there are treated as before. An install behind a proxy that passes its users' tokens on to the wiki must stop passing them.
+- Security: `wikantik.serviceTokens.keysUri` must be `https`, or `http` inside a private network; `wikantik.serviceTokens.audience` must not be the client ID of a sign-in. Otherwise no access token is taken and the log says why at the start.
+
 ## [2.14.1] - 2027-01-02
 
 - Fixed: a search result no longer shows the search engine's own score as a percentage ("2458% match"); the order of the results already says it. The staff sign-in button on `/admin` has room above it.

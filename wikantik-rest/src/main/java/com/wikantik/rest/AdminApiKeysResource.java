@@ -212,7 +212,7 @@ public class AdminApiKeysResource extends RestServletBase {
                                   final String owner, final ApiKeyService.Scope scope, final String createdBy ) throws IOException {
         if ( caller == null ) {
             sendError( response, HttpServletResponse.SC_BAD_REQUEST, "Programs cannot bring an access token: "
-                    + ServiceTokens.PROP_ISSUER + " and " + ServiceTokens.PROP_KEYS_URI + " are not set" );
+                    + ServiceTokens.PROP_ISSUER + " and " + ServiceTokens.PROP_KEYS_URI + " are not set, or the log says why they cannot be used" );
             return;
         }
         try {

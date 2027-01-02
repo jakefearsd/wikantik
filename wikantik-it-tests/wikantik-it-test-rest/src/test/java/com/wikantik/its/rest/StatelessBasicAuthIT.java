@@ -76,6 +76,17 @@ public class StatelessBasicAuthIT {
         assertEquals( 1, awaitAudit( "login.ok", corr ).size(), "one login.ok per request" );
     }
 
+    /** This install takes no access tokens. Whoever brings one must hear that, not read as a guest (SA-125). */
+    @Test
+    void anAccessTokenIsRefusedWhereNoneIsTakenAndOtherCredentialsReadAsBefore() throws Exception {
+        for ( final String path : new String[] { "/api/pages/Main", "/api/structure/pages" } ) {
+            assertEquals( 200, send( "GET", path, null, "Bearer wkk_not-a-key", corr() ).statusCode(), path );
+            final HttpResponse< String > r = send( "GET", path, null, "Bearer eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2ln", corr() );
+            assertEquals( 401, r.statusCode(), path + ": " + r.body() );
+            assertEquals( "{\"error\":\"This wiki takes no access tokens\"}", r.body() );
+        }
+    }
+
     @Test
     void aCookielessRestWriteSavesAsTheCallerAndHoldsNoSession() throws Exception {
         final String page = "StatelessBasicIT" + UUID.randomUUID().toString().replace( "-", "" ).substring( 0, 8 );

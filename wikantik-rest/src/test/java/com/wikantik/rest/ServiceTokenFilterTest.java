@@ -140,11 +140,34 @@ class ServiceTokenFilterTest {
         verifyNoInteractions( tokens, keys );
     }
 
+    /** A program that is read as a guest copies the public pages and believes that it worked. */
+    @ParameterizedTest
+    @CsvSource( { "GET, /api/pages/Runbook", "HEAD, /api/pages/Runbook", "GET, /api/structure/pages" } )
+    void aWikiThatTakesNoTokensSaysSo( final String method, final String uri ) throws Exception {
+        for ( final String sent : new String[] { TOKEN, "eyJhbGciOiJSUzI1NiJ9.cut-short", "eyJhbGciOiJkaXIifQ.a.b.c.d" } ) {
+            final HttpServletResponse answer = mock( HttpServletResponse.class );
+            final StringWriter body = new StringWriter();
+            when( answer.getWriter() ).thenReturn( new PrintWriter( body ) );
+            new ServiceTokenFilter( null, () -> keys ).doFilter( request( method, uri, "Bearer " + sent ), answer, chain );
+            verify( answer ).setStatus( 401 );
+            assertEquals( ServiceTokenFilter.NO_TOKENS_BODY, body.toString() );
+        }
+        verifyNoInteractions( chain, keys );
+    }
+
     @Test
-    void offMeansThatATokenIsNothing() throws Exception {
-        final HttpServletRequest request = request( "GET", "/api/pages/Runbook", "Bearer " + TOKEN );
-        new ServiceTokenFilter( null, () -> keys ).doFilter( request, response, chain );
-        verify( chain ).doFilter( request, response );
+    void aWikiThatTakesNoTokensLeavesEverythingElseAsItWas() throws Exception {
+        final ServiceTokenFilter off = new ServiceTokenFilter( null, () -> keys );
+        for ( final String authorization : new String[] { null, "Basic YTpi", "Bearer wkk_abc", "Bearer wkk_eyJ.b.c", "Bearer other", "Bearer" } ) {
+            final HttpServletRequest request = request( "GET", "/api/pages/Runbook", authorization );
+            final FilterChain next = mock( FilterChain.class );
+            off.doFilter( request, response, next );
+            verify( next ).doFilter( request, response );
+        }
+        final HttpServletRequest elsewhere = request( "GET", "/api/search", "Bearer " + TOKEN );
+        off.doFilter( elsewhere, response, chain );
+        verify( chain ).doFilter( elsewhere, response );
+        verifyNoInteractions( keys );
     }
 
     @Test

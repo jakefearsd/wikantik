@@ -230,11 +230,12 @@ read pages with an access token from there, and needs no key of this wiki. It is
 | Property | Container variable | Value |
 |----------|--------------------|-------|
 | `wikantik.serviceTokens.issuer` | `WIKANTIK_SERVICE_TOKENS_ISSUER` | the issuer as the tokens name it, e.g. `https://auth.example.com/realms/internal` |
-| `wikantik.serviceTokens.keysUri` | `WIKANTIK_SERVICE_TOKENS_KEYS_URI` | where its public keys are (for Keycloak `<realm>/protocol/openid-connect/certs`); may be an inside address |
-| `wikantik.serviceTokens.audience` | `WIKANTIK_SERVICE_TOKENS_AUDIENCE` | the audience meant for this wiki, default `api-wikantik` |
+| `wikantik.serviceTokens.keysUri` | `WIKANTIK_SERVICE_TOKENS_KEYS_URI` | where its public keys are (for Keycloak `<realm>/protocol/openid-connect/certs`): `https`, or `http` at a loopback or private IP address, a name without a dot, or one ending in `.lan`, `.internal`, `.local` or `.home.arpa` |
+| `wikantik.serviceTokens.audience` | `WIKANTIK_SERVICE_TOKENS_AUDIENCE` | the audience meant for this wiki, default `api-wikantik`; never the client ID of a sign-in |
 
-**Where it works.** `GET` and `HEAD` on `/api/pages/{name}` and `/api/structure/pages`. Everywhere else a token is
-ignored, as before, and an API key (`wkk_…`) is still ignored on these two paths.
+**Where it works.** `GET` and `HEAD` on `/api/pages/{name}` and `/api/structure/pages`. On these two paths a
+token is never ignored: while the settings are blank or cannot be used (the log says why at the start) it is answered 401,
+so a program does not take the public pages for all there is. Everywhere else a token is ignored, and an API key (`wkk_…`) is still ignored on these two paths.
 
 **What a program may read** stands in its record, never in the token. An administrator makes the record under
 Administration > API keys: the login of the person who answers for it, its client name as the label, the scope, and
@@ -253,7 +254,7 @@ not filtered. The limit is part of the record: to change it, revoke the record a
 
 | Answer | Why |
 |--------|-----|
-| 401 | the token is expired, badly signed, from another issuer, for another audience or for more than one, or no access token |
+| 401 | this wiki takes no access tokens, or the token is expired, badly signed, from another issuer, for another audience or for more than one, or no access token |
 | 403 | the token is good, but its subject has no active record |
 | 503 | the provider's keys have never been read and cannot be read now, or the key store is down; try again |
 

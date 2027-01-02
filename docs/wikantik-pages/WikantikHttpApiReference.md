@@ -1055,7 +1055,7 @@ Reads one page: its body, parsed frontmatter, version, content hash and the call
 
 | Status | When |
 |---|---|
-| 401 | a program's access token is not good |
+| 401 | a program's access token is not good, or this wiki takes none |
 | 403 | a program's access token is good, but the program has no record here that lets it read |
 | 503 | a program's access token cannot be checked now |
 | 403 | the page's own access rules keep the caller out (anonymous callers get 403 too, not 401) |
@@ -2295,7 +2295,7 @@ Lists page descriptors filtered by type, cluster, tags and update time, in canon
 
 | Status | When |
 |---|---|
-| 401 | a program's access token is not good |
+| 401 | a program's access token is not good, or this wiki takes none |
 | 403 | a program's access token is good, but the program has no record here that lets it read |
 | 503 | a program's access token cannot be checked now |
 | 400 | updated_since is not an ISO-8601 instant |

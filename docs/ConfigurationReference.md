@@ -576,9 +576,9 @@ Wikantik supports enterprise Single Sign-On via OIDC (OpenID Connect) and SAML 2
 | `wikantik.sso.staff.accountLinkClaim` | `string` | `google_sub` | `wikantik_sso_staff_accountLinkClaim` | The claim that joins a person from the staff provider to the account they read with: the id the account was made with, in the staff provider's copy. … |
 | `wikantik.sso.staff.administrationHours` | `int` | `10` | `wikantik_sso_staff_administrationHours` | How many hours after the staff provider last asked who a person is they may administer the wiki. … |
 | `wikantik.sso.staff.scope` | `string` | `openid profile email` | `wikantik_sso_staff_scope` | The OIDC scopes to request from the staff provider. |
-| `wikantik.serviceTokens.issuer` | `url` | *(blank: an access token is ignored, as any other unknown credential.)* | `wikantik_serviceTokens_issuer` | The identity provider whose access tokens count as the identity of a program, as the tokens name it in iss (e.g. … |
-| `wikantik.serviceTokens.keysUri` | `url` | *(blank: no access token is taken, and an error is logged if an issuer is set.)* | `wikantik_serviceTokens_keysUri` | Where the provider publishes the public keys its tokens are signed with (JWKS). … |
-| `wikantik.serviceTokens.audience` | `string` | `api-wikantik` | `wikantik_serviceTokens_audience` | The audience a token must name, and no other beside it, to be meant for this wiki. |
+| `wikantik.serviceTokens.issuer` | `url` | *(blank: an access token on these two reads is answered 401, never as a guest. Everywhere else it is ignored, as any other unknown credential.)* | `wikantik_serviceTokens_issuer` | The identity provider whose access tokens count as the identity of a program, as the tokens name it in iss (e.g. … |
+| `wikantik.serviceTokens.keysUri` | `url` | *(blank: no access token is taken, and an error is logged if an issuer is set.)* | `wikantik_serviceTokens_keysUri` | Where the provider publishes the public keys its tokens are signed with (JWKS): an https address, or an http one inside a private network, which is a … |
+| `wikantik.serviceTokens.audience` | `string` | `api-wikantik` | `wikantik_serviceTokens_audience` | The audience a token must name, and no other beside it, to be meant for this wiki. … |
 
 Full descriptions (truncated above to keep the table scannable):
 
@@ -594,7 +594,8 @@ Full descriptions (truncated above to keep the table scannable):
 - **`wikantik.sso.staff.accountLinkClaim`** — The claim that joins a person from the staff provider to the account they read with: the id the account was made with, in the staff provider's copy. People must not be able to edit it there. Nobody is joined by name or email address: without the claim they get an account of their own, or are refused when its name is taken.
 - **`wikantik.sso.staff.administrationHours`** — How many hours after the staff provider last asked who a person is they may administer the wiki. While wikantik.sso.staff.enabled is true, a sign-in through any other provider gives no administrator rights at all, whoever it is; a password still does. With 0 the staff provider gives none either.
 - **`wikantik.serviceTokens.issuer`** — The identity provider whose access tokens count as the identity of a program, as the tokens name it in iss (e.g. https://auth.example.com/realms/internal). Such a token works on two reads only: GET /api/pages/\{name} and GET /api/structure/pages. What a program may read stands in its record under Administration > API keys; a program without a record is refused. See docs/admin/ApiKeys.md.
-- **`wikantik.serviceTokens.keysUri`** — Where the provider publishes the public keys its tokens are signed with (JWKS). It may be an address inside the network. The keys are read when first needed and stay in use while the provider is down. Needed when wikantik.serviceTokens.issuer is set.
+- **`wikantik.serviceTokens.keysUri`** — Where the provider publishes the public keys its tokens are signed with (JWKS): an https address, or an http one inside a private network, which is a loopback or private IP address, a name without a dot, or one ending in .lan, .internal, .local or .home.arpa. The keys are read when first needed and stay in use while the provider is down. Needed when wikantik.serviceTokens.issuer is set.
+- **`wikantik.serviceTokens.audience`** — The audience a token must name, and no other beside it, to be meant for this wiki. It must not be wikantik.sso.oidc.clientId or wikantik.sso.staff.clientId: with either, no token is taken and an error is logged.
 
 ## Authorization
 

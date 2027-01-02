@@ -265,7 +265,7 @@
       "errors": [
         {
           "status": 401,
-          "when": "a program's access token is not good"
+          "when": "a program's access token is not good, or this wiki takes none"
         },
         {
           "status": 403,
@@ -2483,7 +2483,7 @@
       "errors": [
         {
           "status": 401,
-          "when": "a program's access token is not good"
+          "when": "a program's access token is not good, or this wiki takes none"
         },
         {
           "status": 403,

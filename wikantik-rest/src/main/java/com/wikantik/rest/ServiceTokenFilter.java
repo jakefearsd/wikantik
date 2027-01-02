@@ -46,7 +46,8 @@ import java.util.function.Supplier;
  *
  * <ul>
  *   <li>Any other path, method or credential, a key of the wiki's own included: untouched, as before.</li>
- *   <li>A token that is not good: 401. It is never ignored: its bearer must not be answered as a guest.</li>
+ *   <li>A token that is not good, or any token while the settings name no issuer: 401. It is never ignored: its bearer
+ *       must not be answered as a guest, and take the public pages for all there is.</li>
  *   <li>A good token whose caller has no record, or one that may not read: 403.</li>
  *   <li>The provider's keys or the key store out of reach: 503, to be tried again.</li>
  * </ul>
@@ -57,6 +58,7 @@ public class ServiceTokenFilter implements Filter {
     private static final Logger SECURITY = LogManager.getLogger( "SecurityLog" );
 
     static final String INVALID_TOKEN_BODY = "{\"error\":\"Invalid access token\"}";
+    static final String NO_TOKENS_BODY = "{\"error\":\"This wiki takes no access tokens\"}";
     static final String UNKNOWN_CALLER_BODY = "{\"error\":\"This program may not read pages here\"}";
 
     private static final int BEARER_LENGTH = "Bearer ".length();
@@ -71,7 +73,7 @@ public class ServiceTokenFilter implements Filter {
         this( null, null );
     }
 
-    /** @param tokens null while no issuer is set: then no token counts */
+    /** @param tokens null while the settings name no issuer, or cannot be used: then every token is refused */
     ServiceTokenFilter( final ServiceTokens tokens, final Supplier< ApiKeyService > records ) {
         this.tokens = tokens;
         this.records = records;
@@ -90,10 +92,14 @@ public class ServiceTokenFilter implements Filter {
             throws IOException, ServletException {
         final HttpServletRequest req = ( HttpServletRequest ) request;
         final HttpServletResponse resp = ( HttpServletResponse ) response;
-        final String token = tokens != null && isCovered( req ) && ApiKeyRequests.hasBearer( req )
+        final String token = isCovered( req ) && ApiKeyRequests.hasBearer( req )
                 ? StringUtils.substring( req.getHeader( "Authorization" ), BEARER_LENGTH ).trim() : "";
         if ( !ServiceTokens.looksLikeToken( token ) ) {
             chain.doFilter( request, response );
+            return;
+        }
+        if ( tokens == null ) {
+            refuse( req, resp, HttpServletResponse.SC_UNAUTHORIZED, NO_TOKENS_BODY, "this wiki takes no access tokens" );
             return;
         }
         try {

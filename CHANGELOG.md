@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.13.0] - 2027-01-01
+
 - Changed: `api_called` is written only for a request with an API key that changes something (any method but `GET`, `HEAD` and `OPTIONS`), no longer for reads. `mcp_tool_called` is unchanged (SA-127).
 - Added: `wikantik.ui.designSystem` (`WIKANTIK_UI_DESIGN_SYSTEM` in the container), off by default. On, the whole wiki is drawn with the Simple Agility design system; the server writes the switch into every page, so the first paint is right. The running text of an article is in Source Serif 4, everything around it in DM Sans; links are underlined clearly and visited ones are slate blue. Every page then has one top bar (main places, Create, search, mentions, the person's menu), the tree of clusters beside the text and, on a phone, in a drawer. A screen not yet built from the system's controls takes its colours and type (SA-120, SA-122, WikantikOperations §1.19).
 - Security: with a staff provider switched on, administrator rights come only from a sign-in through it, for `wikantik.sso.staff.administrationHours` (10) from the moment it asked who the person is, or from a password. The same account signed in as a reader has a reader's rights, and cannot change its email address or delete itself. "Forgot password" mails an administrator no password then, only the address where staff sign in (SA-119).

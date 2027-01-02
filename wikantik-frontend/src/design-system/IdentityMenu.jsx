@@ -142,11 +142,12 @@ export default function IdentityMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
-        aria-label={`Signed in as ${name}`}
         onClick={() => (open ? setOpen(false) : show('first'))}
         onKeyDown={onButtonKey}
       >
         <Avatar name={name} size="sm" decorative />
+        {/* The name is the button's own text: what is seen is always in it, with "Signed in as" for a screen reader. */}
+        <span className="sr-only">{compact ? `Signed in as ${name}` : 'Signed in as '}</span>
         {!compact && <span className="ui-identity-name">{name}</span>}
         <Icon name="chevron-down" />
       </button>

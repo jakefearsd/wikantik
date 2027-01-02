@@ -29,6 +29,10 @@ describe('IdentityMenu, closed', () => {
   it('shows the name without being opened, and the accessible name says who is signed in', () => {
     const { button } = setup();
     expect(button).toHaveAccessibleName('Signed in as Jane Doe');
+    // The name comes from the button's own text, so it always holds what is seen (axe: label-content-name-mismatch,
+    // which a two-word name showed: an aria-label beside the avatar's initials and the name).
+    expect(button).not.toHaveAttribute('aria-label');
+    expect(button.querySelector('.sr-only')).toHaveTextContent('Signed in as');
     expect(button).toHaveTextContent('Jane Doe');
     expect(button).toHaveAttribute('aria-haspopup', 'menu');
     expect(button).toHaveAttribute('aria-expanded', 'false');
@@ -37,7 +41,8 @@ describe('IdentityMenu, closed', () => {
 
   it('compact shows the avatar only, and the accessible name still says who', () => {
     const { button } = setup({ compact: true });
-    expect(button).not.toHaveTextContent('Jane Doe');
+    expect(button.querySelector('.ui-identity-name')).toBeNull();
+    expect(button).not.toHaveAttribute('aria-label');
     expect(button).toHaveAccessibleName('Signed in as Jane Doe');
   });
 });

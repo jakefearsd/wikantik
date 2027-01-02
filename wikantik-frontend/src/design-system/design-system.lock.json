@@ -1,7 +1,7 @@
 {
   "system": "simple-agility-design",
-  "version": "0.2.0",
-  "commit": "6663c2bf916a0b7312a050a84a659d8c7cdf2381",
+  "version": "0.2.1",
+  "commit": "d01f34c733a62954522a25cafe8cbd1a78be9a48",
   "files": {
     "Avatar.jsx": "379ed95e6e8a3b766cb8ac4282dd7c6a3a86d5d3b052964fe5b687287dd1526c",
     "Avatar.test.jsx": "af2cc197f62c994e385e86c0b04e0a59d2222577f1f9660ba801b43c52894216",
@@ -23,8 +23,8 @@
     "FormDialog.test.jsx": "106134ef9d19983ddd4e8422f9b103f0ffcacada5e048c1c8c6bff95b9090459",
     "Icon.jsx": "b9d10616153d6ba7d2257addfe0f0064c7897493a9b6fb763e16640b72884fc3",
     "Icon.test.jsx": "6ba4d47de30e9996d06fa8355800f4d751a93710a7e50b065466ec678f4b30bd",
-    "IdentityMenu.jsx": "f6809d525dc7c339e576da4c8dfad659f3b6adc8d12f9e0d815b30c7ee356c3b",
-    "IdentityMenu.test.jsx": "16e875874e8d89b3767c2714ef55b8bf5e69004b93cfa784e45ed5b03da02184",
+    "IdentityMenu.jsx": "09cbfa98df6c518be01b4586068aefe856355a8004b495859bbdd6538ecfa49b",
+    "IdentityMenu.test.jsx": "bc4fdef8c953437f6fe9ab3a8249022721ad61776964d9a0eb56dae5ae4786e1",
     "InlineEdit.jsx": "aad4fa2c627e5b9b6d5a4fe1b9c4f24d869ddc4a96cfea58f108532c6c80e6b4",
     "InlineEdit.test.jsx": "b6ea1e630e65630862d21e4004675af50ee8809710d427f852f2fa8e22af4263",
     "Lozenge.jsx": "198ea5f9854b4019a07bcfc6bda25dd1213b7f7fa1e446e5eff9754c2229af92",

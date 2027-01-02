@@ -44,10 +44,10 @@ describe('the top bar', () => {
   it('has its parts in the order every tool has them, the person last', () => {
     as(MARTA);
     bar();
-    const names = [...screen.getByRole('banner').querySelectorAll('a, button')].map((e) => e.getAttribute('aria-label') || e.textContent);
-    expect(names.filter((n) => n !== 'Menu')).toEqual([
-      'Wikantik', 'Recent changes', 'Page index', 'Page graph', 'Create', expect.stringContaining('Search'), 'Mentions', 'Signed in as Marta Bianchi',
-    ]);
+    const parts = [...screen.getByRole('banner').querySelectorAll('a, button')];
+    const names = ['Menu', 'Wikantik', 'Recent changes', 'Page index', 'Page graph', 'Create', /Search/, 'Mentions', 'Signed in as Marta Bianchi'];
+    expect(parts).toHaveLength(names.length);
+    names.forEach((name, i) => expect(parts[i]).toHaveAccessibleName(name instanceof RegExp ? expect.stringMatching(name) : name));
   });
 
   it('shows who is signed in and passes only what the session knows', () => {
@@ -67,6 +67,21 @@ describe('the top bar', () => {
     expect(screen.getByText('Administrator')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('menuitem', { name: 'Administration' }));
     expect(go).toHaveBeenCalledWith('/admin');
+  });
+
+  it('leads an administrator signed in as a reader to the staff sign-in, a page of the server', () => {
+    const sso = { enabled: true, staffLoginUrl: '/sso/staff/login' };
+    useAuth.mockReturnValue({ user: { ...MARTA, administrationWithheld: true }, sso, logout });
+    const { unmount } = bar();
+    fireEvent.click(identity());
+    expect(screen.getByRole('menuitem', { name: 'Sign in as staff' })).toHaveAttribute('href', '/sso/staff/login?return=%2Fadmin');
+    expect(screen.queryByRole('menuitem', { name: 'Administration' })).toBeNull();
+    unmount();
+
+    useAuth.mockReturnValue({ user: MARTA, sso, logout });
+    bar();
+    fireEvent.click(identity());
+    expect(screen.queryByRole('menuitem', { name: 'Sign in as staff' })).toBeNull();
   });
 
   it('signs out with the wiki\'s own sign-out', () => {

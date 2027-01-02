@@ -1,7 +1,7 @@
 // The frame of every page with the design system on (SDS-20): the top bar, the side navigation below it and the
 // footer. A chunk of its own, loaded before the first render (tools/siteFrameSlot.js), so that nobody else carries it.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, NavLink, useLocation, useParams } from 'react-router-dom';
+import { Link, NavLink, useHref, useLocation, useParams } from 'react-router-dom';
 import { getReaderPageContext, track } from '../analytics/umami';
 import { useRegisterCommands, useRunCommand } from '../commands/useCommands';
 import ClusterTree from '../components/ClusterTree';
@@ -27,6 +27,7 @@ import { useNewPage } from '../newpage/NewPageProvider';
 import { HOME_PAGE, HOME_PATH } from '../utils/homePage';
 import { formatKeys } from '../utils/keyHints';
 import { BLOG_URL } from '../utils/siteLinks';
+import { staffSignInHref } from '../utils/staffSignIn';
 
 const PHONE = '(max-width: 768px)';
 /** From here down the main places stand in the navigation: the bar has no room for them on one line. */
@@ -100,7 +101,8 @@ function SignIn() {
 /** The person: what waits for them, and the identity every tool shows at this place (SA-121, contract SA-123). */
 function Person({ user, onExport }) {
   const go = useGuardedNavigate();
-  const { logout } = useAuth();
+  const { logout, sso } = useAuth();
+  const adminHref = useHref('/admin');
   const [dark, toggleDark] = useDarkMode();
   const { count } = useUnreadMentions();
   const narrow = useMedia(PHONE);
@@ -110,6 +112,9 @@ function Person({ user, onExport }) {
     { id: 'export', label: 'Export to Obsidian…', onSelect: onExport },
     { id: 'theme', label: dark ? 'Light theme' : 'Dark theme', icon: dark ? 'sun' : 'moon', divided: true, onSelect: toggleDark },
     ...(admin ? [{ id: 'administration', label: 'Administration', onSelect: () => go('/admin') }] : []),
+    // An administrator who came through the readers' sign-in
+    ...(user.administrationWithheld && sso?.staffLoginUrl
+      ? [{ id: 'staff', label: 'Sign in as staff', href: staffSignInHref(sso, adminHref) }] : []),
   ];
   return (
     <>

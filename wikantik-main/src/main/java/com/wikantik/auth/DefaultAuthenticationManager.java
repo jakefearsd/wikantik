@@ -632,6 +632,7 @@ public class DefaultAuthenticationManager implements AuthenticationManager {
                 final String discoveryUri = props.getProperty( SSOConfig.PROP_OIDC_DISCOVERY_URI );
                 new com.wikantik.auth.sso.OidcDiscoverySelfCheck().checkAsync( discoveryUri );
             }
+            ssoConfig.staffDiscoveryUri().ifPresent( new com.wikantik.auth.sso.OidcDiscoverySelfCheck()::checkAsync );
         }
     }
 

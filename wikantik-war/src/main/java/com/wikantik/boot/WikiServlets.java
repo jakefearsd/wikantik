@@ -48,8 +48,8 @@ final class WikiServlets {
     }
 
     private static void singleSignOn( final ServletContext context ) {
-        add( context, "SSORedirectServlet", SSORedirectServlet.class, "/sso/login" );
-        add( context, "SSOCallbackServlet", SSOCallbackServlet.class, "/sso/callback" );
+        add( context, "SSORedirectServlet", SSORedirectServlet.class, "/sso/login", "/sso/staff/login" );
+        add( context, "SSOCallbackServlet", SSOCallbackServlet.class, "/sso/callback", "/sso/staff/callback" );
         add( context, "SsoBackChannelLogoutServlet", SsoBackChannelLogoutServlet.class, "/sso/backchannel" );
     }
 

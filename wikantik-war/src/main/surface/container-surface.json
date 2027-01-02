@@ -1130,7 +1130,8 @@
       "async": false,
       "initParams": {},
       "patterns": [
-        "/sso/login"
+        "/sso/login",
+        "/sso/staff/login"
       ]
     },
     {
@@ -1139,7 +1140,8 @@
       "async": false,
       "initParams": {},
       "patterns": [
-        "/sso/callback"
+        "/sso/callback",
+        "/sso/staff/callback"
       ]
     },
     {

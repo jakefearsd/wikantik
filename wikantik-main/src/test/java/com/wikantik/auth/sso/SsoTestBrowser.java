@@ -127,6 +127,15 @@ final class SsoTestBrowser {
         return send( login, request( "GET", "/sso/login", parameters ) );
     }
 
+    MockHttpServletResponse staffLogin( final Map< String, String > parameters ) {
+        return send( login, request( "GET", "/sso/staff/login", parameters ) );
+    }
+
+    MockHttpServletResponse staffCallback( final Map< String, String > parameters ) {
+        signedInAs = null;
+        return send( callback, request( "GET", "/sso/staff/callback", parameters ) );
+    }
+
     MockHttpServletResponse login( final MockHttpServletRequest request ) {
         return send( login, request );
     }

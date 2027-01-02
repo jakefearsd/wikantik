@@ -112,6 +112,25 @@ that no two accounts have the same `sso.subject`.
 Keycloak included, and with `sub` as the link claim they are found under any email
 address. With it blank, only an account whose login name still equals the address is.
 
+## Staff through a provider of their own
+
+Staff can sign in through a second OpenID Connect provider, for example another realm of the same Keycloak, while readers
+go on through the first. Off by default.
+
+```properties
+wikantik.sso.staff.enabled = true
+wikantik.sso.staff.discoveryUri = https://auth.example.com/realms/internal/.well-known/openid-configuration
+wikantik.sso.staff.clientId = wikantik
+wikantik.sso.staff.clientSecret = <the secret of that client>
+```
+
+- Staff start at `/sso/staff/login`. The return address to register is `wikantik.baseURL + /sso/staff/callback`. An answer of
+  one provider is refused at the other's address.
+- The staff provider must be another one than the readers'. The wiki refuses to use one realm for both, and a provider
+  whose metadata names another issuer than its discovery address says.
+- With the switch on and a setting missing, nobody can sign in as staff and the log says why. Readers are not affected.
+- The claim mappings, `identityClaim` and `autoProvision` apply to both.
+
 ## Property reference
 
 All properties live in `wikantik-custom.properties` (or
@@ -335,6 +354,7 @@ In Docker deployments, the entrypoint injects SSO properties from
 | `WIKANTIK_SSO_IDENTITY_CLAIM` | `wikantik.sso.identityClaim` |
 | `WIKANTIK_SSO_OIDC_IDP_HINT` | `wikantik.sso.oidc.idpHint` |
 | `WIKANTIK_SSO_ACCOUNT_LINK_CLAIM` | `wikantik.sso.accountLinkClaim` |
+| `WIKANTIK_SSO_STAFF_ENABLED`, `_DISCOVERY_URI`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_SCOPE` | `wikantik.sso.staff.enabled`, `.discoveryUri`, `.clientId`, `.clientSecret`, `.scope` |
 | `WIKANTIK_SSO_AUTO_PROVISION` | `wikantik.sso.autoProvision` |
 | `WIKANTIK_SSO_CLAIM_LOGIN_NAME` | `wikantik.sso.claimMapping.loginName` |
 | `WIKANTIK_SSO_CLAIM_FULL_NAME` | `wikantik.sso.claimMapping.fullName` |

@@ -102,9 +102,13 @@ final class OidcTestProvider implements AutoCloseable {
     private String redirectUri;
 
     OidcTestProvider() throws IOException {
+        this( "accounts" );
+    }
+
+    OidcTestProvider( final String realm ) throws IOException {
         server = HttpServer.create( new InetSocketAddress( InetAddress.getLoopbackAddress(), 0 ), 0 );
         server.setExecutor( Executors.newVirtualThreadPerTaskExecutor() );
-        issuer = "http://localhost:" + server.getAddress().getPort() + "/realms/accounts";
+        issuer = "http://localhost:" + server.getAddress().getPort() + "/realms/" + realm;
         server.createContext( "/", this::answer );
         server.start();
     }

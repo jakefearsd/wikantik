@@ -73,9 +73,16 @@ public class SSORedirectServlet extends HttpServlet {
             return;
         }
 
-        final String clientName = request.getParameter( SSOConfig.PARAM_CLIENT_NAME );
+        final boolean forStaff = StaffRealm.isAsked( request );
+        if( forStaff && ssoConfig.staff().isEmpty() ) {
+            response.sendError( HttpServletResponse.SC_NOT_FOUND, "There is no sign-in of its own for staff." );
+            return;
+        }
+
+        final String clientName = forStaff ? "(staff)" : request.getParameter( SSOConfig.PARAM_CLIENT_NAME );
         try {
-            final Optional< SsoClient > clientOpt = ssoConfig.clientFor( clientName );
+            final Optional< SsoClient > clientOpt = forStaff
+                    ? ssoConfig.staff().flatMap( StaffRealm::client ) : ssoConfig.clientFor( clientName );
             if( clientOpt.isEmpty() ) {
                 LOG.error( "No SSO client found for name: {}", clientName );
                 response.sendRedirect( request.getContextPath() + "/login?error=no_sso_client" );
@@ -83,7 +90,8 @@ public class SSORedirectServlet extends HttpServlet {
             }
 
             final SsoClient client = clientOpt.get();
-            if( client instanceof OidcSsoClient && !ssoConfig.isOidcProviderReachable() ) {
+            final boolean reachable = forStaff ? ssoConfig.staff().orElseThrow().isReachable() : ssoConfig.isOidcProviderReachable();
+            if( client instanceof OidcSsoClient && !reachable ) {
                 LOG.warn( "Single sign-on is unavailable: the identity provider does not answer" );
                 response.sendRedirect( request.getContextPath() + "/login?error=sso_unavailable" );
                 return;

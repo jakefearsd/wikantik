@@ -67,11 +67,12 @@ final class OidcSsoClient implements SsoClient {
 
     static final String NAME = "OidcClient";
 
-    /** The session attribute with the request the provider's answer must fit. A new sign-in replaces it. */
-    private static final String REQUEST = "sso.oidc.request";
+    /** The session attribute with the request the provider's answer must fit. A new sign-in replaces it. Each client has its own. */
+    private final String requestAttribute;
     /** The session attribute that says the last sign-in ended at the provider without a person. */
-    private static final String CANCELLED = "sso.oidc.cancelled";
+    private final String cancelledAttribute;
 
+    private final String name;
     private final OidcProvider provider;
     private final String idpHint;
     private final LogoutTokenSource signOutTokens;
@@ -79,10 +80,15 @@ final class OidcSsoClient implements SsoClient {
     private final AuthenticationProvider checks;
 
     /**
+     * @param name          names it among the clients of the wiki, and keeps its sign-ins apart from another's
      * @param idpHint       sent as {@code kc_idp_hint}; empty for none
      * @param signOutTokens checks a logout token that is sent to the callback address
      */
-    OidcSsoClient( final OidcProvider provider, final String idpHint, final LogoutTokenSource signOutTokens ) {
+    OidcSsoClient( final String name, final OidcProvider provider, final String idpHint, final LogoutTokenSource signOutTokens ) {
+        this.name = name;
+        final String suffix = NAME.equals( name ) ? "" : "." + name;
+        this.requestAttribute = "sso.oidc.request" + suffix;
+        this.cancelledAttribute = "sso.oidc.cancelled" + suffix;
         this.provider = provider;
         this.idpHint = idpHint;
         this.signOutTokens = signOutTokens;
@@ -112,16 +118,16 @@ final class OidcSsoClient implements SsoClient {
 
     @Override
     public String name() {
-        return NAME;
+        return name;
     }
 
     @Override
     public Optional< String > start( final HttpServletRequest request, final HttpServletResponse response ) {
         SsoClient.requireBrowser( request );
         final HttpSession before = request.getSession( false );
-        if( before != null && before.getAttribute( CANCELLED ) != null ) {
+        if( before != null && before.getAttribute( cancelledAttribute ) != null ) {
             // Said once, so that a page which starts a sign-in by itself does not send the person round in circles.
-            before.removeAttribute( CANCELLED );
+            before.removeAttribute( cancelledAttribute );
             throw new IllegalStateException( "The last sign-in was cancelled at the identity provider" );
         }
         final var registration = provider.known().registration();
@@ -136,7 +142,7 @@ final class OidcSsoClient implements SsoClient {
                 .state( states.generateKey() );
         OAuth2AuthorizationRequestCustomizers.withPkce().accept( made );
         final OAuth2AuthorizationRequest sent = made.build();
-        request.getSession().setAttribute( REQUEST, sent );
+        request.getSession().setAttribute( requestAttribute, sent );
         return Optional.of( address( sent ) );
     }
 
@@ -174,11 +180,11 @@ final class OidcSsoClient implements SsoClient {
         }
         if( request.getParameter( "error" ) != null ) {
             LOG.warn( "The identity provider reports that the sign-in did not take place: {}", oneLine( request.getParameter( "error" ) ) );
-            request.getSession().setAttribute( CANCELLED, Boolean.TRUE );
+            request.getSession().setAttribute( cancelledAttribute, Boolean.TRUE );
             return new SsoAnswer.Cancelled();
         }
         final SsoAssertion assertion = signIn( request );
-        request.getSession().removeAttribute( CANCELLED );
+        request.getSession().removeAttribute( cancelledAttribute );
         return new SsoAnswer.SignedIn( assertion );
     }
 
@@ -201,7 +207,7 @@ final class OidcSsoClient implements SsoClient {
             throw new IllegalArgumentException( "The answer does not come from the identity provider that was asked" );
         }
         final HttpSession session = request.getSession( false );
-        if( session == null || !( session.getAttribute( REQUEST ) instanceof OAuth2AuthorizationRequest sent ) ) {
+        if( session == null || !( session.getAttribute( requestAttribute ) instanceof OAuth2AuthorizationRequest sent ) ) {
             throw new IllegalArgumentException( "No sign-in was started in this browser session" );
         }
         final String code = request.getParameter( "code" );
@@ -228,7 +234,9 @@ final class OidcSsoClient implements SsoClient {
         try {
             // As they came: the claims Spring keeps are converted, and some are of types a session cannot store.
             JWTParser.parse( token ).getJWTClaimsSet().getClaims().forEach( ( name, value ) -> {
-                if( !"sub".equals( name ) ) {
+                if( "iss".equals( name ) ) {
+                    claims.put( name, value ); // who vouches is not for the user info answer to say
+                } else if( !"sub".equals( name ) ) {
                     claims.putIfAbsent( name, value );
                 }
             } );

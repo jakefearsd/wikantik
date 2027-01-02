@@ -123,7 +123,7 @@ public class SSOConfig {
     public static final String CALLBACK_PATH = "/sso/callback";
 
     /** Default OIDC scopes. */
-    private static final String DEFAULT_SCOPE = "openid profile email";
+    static final String DEFAULT_SCOPE = "openid profile email";
 
     /** The binding of a request when none is set; not the one the wiki can send, see {@link #PROP_SAML_AUTHN_REQUEST_BINDING}. */
     private static final String DEFAULT_SAML_BINDING = "urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST";
@@ -149,6 +149,8 @@ public class SSOConfig {
     private final SsoSessions sessions = new SsoSessions( Clock.systemUTC() );
     private final SsoAssertions assertions = new SsoAssertions();
     private LogoutTokenSource logoutTokens;
+    /** The provider for staff; null unless it is switched on. */
+    private final StaffRealm staff;
 
     /**
      * Constructs a new SSOConfig from wiki properties. When SSO is enabled, a client whose required properties are
@@ -171,6 +173,9 @@ public class SSOConfig {
         this.oidcClientId = props.getProperty( PROP_OIDC_CLIENT_ID );
         this.postLogoutUrl = callbackUrl != null && callbackUrl.endsWith( CALLBACK_PATH )
                 ? callbackUrl.substring( 0, callbackUrl.length() - CALLBACK_PATH.length() ) + "/" : "/";
+
+        this.staff = enabled ? StaffRealm.from( props, postLogoutUrl.substring( 0, postLogoutUrl.length() - 1 ),
+                props.getProperty( PROP_OIDC_DISCOVERY_URI ) ).orElse( null ) : null;
 
         if( enabled ) {
             final List< SsoClient > built = new ArrayList<>();
@@ -220,9 +225,10 @@ public class SSOConfig {
         }
 
         try {
-            final OidcProvider provider = new OidcProvider( discoveryUri, clientId, clientSecret, scope, redirectUri );
+            final OidcProvider provider = new OidcProvider( discoveryUri, clientId, clientSecret, scope, redirectUri,
+                    issuer -> staff == null || !staff.isIssuer( issuer ) );
             final LogoutTokenSource tokens = new LogoutTokenSource( provider, clientId, this::isOidcProviderReachable );
-            final SsoClient client = new OidcSsoClient( provider, props.getProperty( PROP_OIDC_IDP_HINT, "" ).trim(), tokens );
+            final SsoClient client = new OidcSsoClient( OidcSsoClient.NAME, provider, props.getProperty( PROP_OIDC_IDP_HINT, "" ).trim(), tokens );
             this.oidcProvider = provider;
             this.logoutTokens = tokens;
             this.providerCheck = new SsoProviderCheck( discoveryUri );
@@ -294,6 +300,16 @@ public class SSOConfig {
             return clients().stream().findFirst();
         }
         return StringUtils.isBlank( name ) ? Optional.empty() : named( name );
+    }
+
+    /** The provider for staff; empty unless it is switched on. It is never one of {@link #clients()}. */
+    Optional< StaffRealm > staff() {
+        return Optional.ofNullable( staff );
+    }
+
+    /** Where the staff provider describes itself; empty when staff cannot sign in through one. */
+    public Optional< String > staffDiscoveryUri() {
+        return staff().flatMap( StaffRealm::discoveryUri );
     }
 
     /** The assertions of the sign-ins that came through this configuration. */

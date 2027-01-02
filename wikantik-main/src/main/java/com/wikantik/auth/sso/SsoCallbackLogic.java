@@ -43,7 +43,8 @@ class SsoCallbackLogic {
      */
     void perform( final SSOConfig config, final String landingUrl, final HttpServletRequest request,
                   final HttpServletResponse response ) throws IOException {
-        final SsoClient client = config.clientAnswered( request.getParameter( SSOConfig.PARAM_CLIENT_NAME ) )
+        final SsoClient client = ( StaffRealm.isAsked( request ) ? config.staff().flatMap( StaffRealm::client )
+                : config.clientAnswered( request.getParameter( SSOConfig.PARAM_CLIENT_NAME ) ) )
                 .orElseThrow( () -> new IllegalArgumentException( "The answer is for no client of this wiki" ) );
         LOG.debug( "Checking an answer for {}", client.name() );
         switch( client.finish( request ) ) {

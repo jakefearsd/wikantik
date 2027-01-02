@@ -35,6 +35,7 @@ These keys are `secret`-typed. None of them ship with a value — provision ever
 | `wikantik.sso.oidc.clientSecret` | Wikantik core settings | [SSO](#sso) |
 | `wikantik.sso.saml.keystorePassword` | Wikantik core settings | [SSO](#sso) |
 | `wikantik.sso.saml.privateKeyPassword` | Wikantik core settings | [SSO](#sso) |
+| `wikantik.sso.staff.clientSecret` | Wikantik core settings | [SSO](#sso) |
 | `wikantik.indexnow.apiKey` | Wikantik core settings | [REST API, MCP & agent surfaces](#rest-api-mcp--agent-surfaces) |
 | `wikantik.scim.token` | Wikantik core settings | [REST API, MCP & agent surfaces](#rest-api-mcp--agent-surfaces) |
 | `wikantik.analytics.readback.password` | Wikantik core settings | [Reader analytics](#reader-analytics) |
@@ -567,6 +568,11 @@ Wikantik supports enterprise Single Sign-On via OIDC (OpenID Connect) and SAML 2
 | `wikantik.sso.autoProvision` | `boolean` | `true` | `wikantik_sso_autoProvision` | When enabled, a local user profile is automatically created from IdP claims on first SSO login. |
 | `wikantik.sso.identityClaim` | `string` | `sub` | `wikantik_sso_identityClaim` | IdP claim treated as the immutable identity used to link an SSO login to a local account (the account-link key). … |
 | `wikantik.sso.accountLinkClaim` | `string` | *(blank: accounts are linked by wikantik.sso.identityClaim itself.)* | `wikantik_sso_accountLinkClaim` | The claim that finds the account a person already had before sign-in moved to a broker. … |
+| `wikantik.sso.staff.enabled` | `boolean` | `false` | `wikantik_sso_staff_enabled` | Staff sign in through a second OpenID Connect provider, at \<base URL>/sso/staff/login. … |
+| `wikantik.sso.staff.discoveryUri` | `url` | *(blank: staff cannot sign in through a provider of their own.)* | `wikantik_sso_staff_discoveryUri` | The staff provider's discovery URI; it ends with /.well-known/openid-configuration. … |
+| `wikantik.sso.staff.clientId` | `string` | `wikantik` | `wikantik_sso_staff_clientId` | The wiki's client ID at the staff provider. |
+| `wikantik.sso.staff.clientSecret` | `secret` | *(blank)* | `wikantik_sso_staff_clientSecret` | The secret of that client; not the one of wikantik.sso.oidc.clientSecret. … |
+| `wikantik.sso.staff.scope` | `string` | `openid profile email` | `wikantik_sso_staff_scope` | The OIDC scopes to request from the staff provider. |
 
 Full descriptions (truncated above to keep the table scannable):
 
@@ -576,6 +582,9 @@ Full descriptions (truncated above to keep the table scannable):
 - **`wikantik.sso.saml.serviceProviderMetadataPath`** — Optional path of the generated SP metadata XML file. When set, the wiki writes the SP's SPSSODescriptor (including the registered ACS URL) to this file at the first sign-in and re-reads it after a restart; an existing file is kept and only a missing current ACS URL is added to it.
 - **`wikantik.sso.identityClaim`** — IdP claim treated as the immutable identity used to link an SSO login to a local account (the account-link key). Set to "preferred_username" only if you trust your IdP to keep that claim stable and unique - it is mutable at most IdPs, unlike "sub".
 - **`wikantik.sso.accountLinkClaim`** — The claim that finds the account a person already had before sign-in moved to a broker. A broker issues subjects of its own, so the one stored on the account no longer matches; set this to the claim in which the broker passes the original on (for example google_sub). It is used once per person, then the broker's own subject is remembered (table sso_identity), and new accounts are stamped with it, so the accounts still fit the original provider: when going back to it, set this to "sub" and they are found under any login name. OIDC only. The broker must not let people edit the attribute behind this claim: whoever can set it can sign in to another person's account.
+- **`wikantik.sso.staff.enabled`** — Staff sign in through a second OpenID Connect provider, at \<base URL>/sso/staff/login. Readers go on through wikantik.sso.oidc.\*. Needs wikantik.sso.enabled. If this is true and the settings below do not make a client, nobody can sign in as staff, and the log says why.
+- **`wikantik.sso.staff.discoveryUri`** — The staff provider's discovery URI; it ends with /.well-known/openid-configuration. It must be another provider, or another realm, than wikantik.sso.oidc.discoveryUri. Register with it the return address \<base URL>/sso/staff/callback.
+- **`wikantik.sso.staff.clientSecret`** — The secret of that client; not the one of wikantik.sso.oidc.clientSecret. Never commit a real value to version control; set it via wikantik-custom.properties instead.
 
 ## Authorization
 

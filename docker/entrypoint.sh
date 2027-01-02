@@ -98,6 +98,9 @@
 #   WIKANTIK_SSO_ACCOUNT_LINK_CLAIM  broker claim that finds accounts from before the move,
 #                                e.g. "google_sub" (default none)
 #   WIKANTIK_SSO_AUTO_PROVISION  "true" to auto-create profiles (default true)
+#   WIKANTIK_SSO_STAFF_ENABLED   "true" for a provider of their own for staff (default off), with
+#                                WIKANTIK_SSO_STAFF_DISCOVERY_URI, _CLIENT_ID (default wikantik),
+#                                _CLIENT_SECRET (sensitive) and _SCOPE
 #   WIKANTIK_SSO_CLAIM_LOGIN_NAME IdP claim mapped to wiki login name
 #                                (default preferred_username; Google sends none,
 #                                so set to "email" for Google)
@@ -561,6 +564,7 @@ fi
 #   WIKANTIK_SSO_ACCOUNT_LINK_CLAIM optional; for a broker: the claim carrying the subject accounts were
 #                                   linked by before (google_sub). People must not be able to edit it there.
 #   WIKANTIK_SSO_AUTO_PROVISION     optional; default "true" (create a local profile on first login).
+#   WIKANTIK_SSO_STAFF_*            optional; a second provider for staff, redirect_uri /sso/staff/callback.
 # The OAuth redirect_uri is derived as wikantik.baseURL + /sso/callback, so
 # WIKANTIK_BASE_URL must be the public https origin registered with the provider.
 if [ "${WIKANTIK_SSO_ENABLED:-false}" = "true" ]; then
@@ -581,6 +585,15 @@ wikantik.sso.claimMapping.loginName = ${WIKANTIK_SSO_CLAIM_LOGIN_NAME:-preferred
 wikantik.sso.claimMapping.fullName = ${WIKANTIK_SSO_CLAIM_FULL_NAME:-name}
 wikantik.sso.claimMapping.email = ${WIKANTIK_SSO_CLAIM_EMAIL:-email}
 EOF
+  if [ "${WIKANTIK_SSO_STAFF_ENABLED:-false}" = "true" ]; then
+    cat >> "${CONF_DIR}/wikantik-custom.properties" <<EOF
+wikantik.sso.staff.enabled = true
+wikantik.sso.staff.discoveryUri = ${WIKANTIK_SSO_STAFF_DISCOVERY_URI:-}
+wikantik.sso.staff.clientId = ${WIKANTIK_SSO_STAFF_CLIENT_ID:-wikantik}
+wikantik.sso.staff.clientSecret = ${WIKANTIK_SSO_STAFF_CLIENT_SECRET:-}
+wikantik.sso.staff.scope = ${WIKANTIK_SSO_STAFF_SCOPE:-openid profile email}
+EOF
+  fi
 fi
 
 # Optional: replica overlay (blue/green stage E). Must stay the LAST write to wikantik-custom.properties.

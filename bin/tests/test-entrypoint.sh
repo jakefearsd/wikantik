@@ -471,6 +471,20 @@ cmp -s "${TMP}/rep-off/${CUSTOM}" "${REP_DIR}/${CUSTOM}" || fail "WIKANTIK_REPLI
 cmp -s "${TMP}/unset/conf/wikantik-mcp.properties" "${TMP}/rep-false/conf/wikantik-mcp.properties" || fail "WIKANTIK_REPLICA=false changed conf/wikantik-mcp.properties"
 ok "WIKANTIK_REPLICA unset, empty or false leaves the rendered files byte-identical"
 
+STAFF_OPTS=(WIKANTIK_SSO_STAFF_DISCOVERY_URI=https://auth.example.invalid/realms/internal/.well-known/openid-configuration
+            WIKANTIK_SSO_STAFF_CLIENT_SECRET=staff-x)
+rep staff-off "${REP_OPTS[@]}" "${STAFF_OPTS[@]}"
+cmp -s "${TMP}/rep-off/${CUSTOM}" "${REP_DIR}/${CUSTOM}" || fail "staff settings without WIKANTIK_SSO_STAFF_ENABLED changed the render"
+rep staff-no-sso "${STAFF_OPTS[@]}" WIKANTIK_SSO_STAFF_ENABLED=true
+cmp -s "${TMP}/unset/${CUSTOM}" "${REP_DIR}/${CUSTOM}" || fail "a staff provider without WIKANTIK_SSO_ENABLED changed the render"
+rep staff-on "${REP_OPTS[@]}" "${STAFF_OPTS[@]}" WIKANTIK_SSO_STAFF_ENABLED=true
+for want in enabled=true clientId=wikantik clientSecret=staff-x "scope=openid profile email" "discoveryUri=${STAFF_OPTS[0]#*=}"; do
+    [[ "$(last_value "${REP_DIR}/${CUSTOM}" "wikantik.sso.staff.${want%%=*}")" == "${want#*=}" ]] || fail "staff: ${want} not rendered"
+done
+[[ "$(last_value "${REP_DIR}/${CUSTOM}" wikantik.sso.oidc.clientSecret)" == sso-x ]] || fail "the readers' secret changed"
+if grep -q staff-x "${REP_DIR}/stdout" "${REP_DIR}/stderr"; then fail "the staff secret was printed"; fi
+ok "WIKANTIK_SSO_STAFF_* adds the staff provider only with both switches on, beside the readers' settings"
+
 rep rep-on "${REP_OPTS[@]}" WIKANTIK_REPLICA=true
 [[ "${REP_RC}" == 0 && -f "${REP_DIR}/started" ]] || fail "WIKANTIK_REPLICA=true did not start: rc=${REP_RC} $(cat "${REP_DIR}/stderr")"
 cmp -s <(cat "${TMP}/rep-off/${CUSTOM}"; printf '\n'; cat "${REPLICA_PROPS}") "${REP_DIR}/${CUSTOM}" \

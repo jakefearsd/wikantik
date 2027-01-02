@@ -1,0 +1,127 @@
+/*
+    Licensed to the Apache Software Foundation (ASF) under one
+    or more contributor license agreements.  See the NOTICE file
+    distributed with this work for additional information
+    regarding copyright ownership.  The ASF licenses this file
+    to you under the Apache License, Version 2.0 (the
+    "License"); you may not use this file except in compliance
+    with the License.  You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+    Unless required by applicable law or agreed to in writing,
+    software distributed under the License is distributed on an
+    "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+    KIND, either express or implied.  See the License for the
+    specific language governing permissions and limitations
+    under the License.
+ */
+package com.wikantik.auth.sso;
+
+import com.wikantik.util.TextUtil;
+import jakarta.servlet.http.HttpServletRequest;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+
+import java.util.Optional;
+import java.util.Properties;
+
+/**
+ * The second OpenID Connect provider, for staff (SA-119): readers go on signing in through the one of
+ * {@code wikantik.sso.oidc.*}. It has addresses of its own, so an answer of one provider can never be taken for the
+ * other's.
+ */
+final class StaffRealm {
+
+    private static final Logger LOG = LogManager.getLogger( StaffRealm.class );
+
+    static final String PROP_ENABLED = "wikantik.sso.staff.enabled";
+    static final String PROP_DISCOVERY_URI = "wikantik.sso.staff.discoveryUri";
+    static final String PROP_CLIENT_ID = "wikantik.sso.staff.clientId";
+    static final String PROP_CLIENT_SECRET = "wikantik.sso.staff.clientSecret";
+    static final String PROP_SCOPE = "wikantik.sso.staff.scope";
+
+    private static final String PATH = "/sso/staff/";
+    static final String CALLBACK_PATH = PATH + "callback";
+
+    private static final String CLIENT_NAME = "StaffClient";
+    private static final String DISCOVERY_SUFFIX = "/.well-known/openid-configuration";
+
+    /** What the settings made; null when they do not make a client. */
+    private record Parts( String issuer, SsoClient client, SsoProviderCheck check ) { }
+
+    private final Parts parts;
+
+    private StaffRealm( final Parts parts ) {
+        this.parts = parts;
+    }
+
+    /**
+     * Empty when the setting is off. When it is on but the rest does not make a client, the realm is there without one:
+     * the reason is logged, nobody can come through it, and what is kept from readers stays kept from them.
+     *
+     * @param readersDiscoveryUri the other provider's, which must be another one
+     */
+    static Optional< StaffRealm > from( final Properties props, final String baseUrl, final String readersDiscoveryUri ) {
+        return TextUtil.getBooleanProperty( props, PROP_ENABLED, false )
+                ? Optional.of( new StaffRealm( parts( props, baseUrl, readersDiscoveryUri ) ) ) : Optional.empty();
+    }
+
+    private static Parts parts( final Properties props, final String baseUrl, final String readersDiscoveryUri ) {
+        final String discoveryUri = props.getProperty( PROP_DISCOVERY_URI, "" ).trim();
+        final String clientId = props.getProperty( PROP_CLIENT_ID, "wikantik" ).trim();
+        final String secret = props.getProperty( PROP_CLIENT_SECRET );
+        if( StringUtils.isAnyBlank( discoveryUri, clientId, secret ) ) {
+            LOG.error( "Staff cannot sign in through their provider: {}, {} and {} must all be set",
+                    PROP_DISCOVERY_URI, PROP_CLIENT_ID, PROP_CLIENT_SECRET );
+            return null;
+        }
+        if( !discoveryUri.endsWith( DISCOVERY_SUFFIX ) ) {
+            LOG.error( "Staff cannot sign in through their provider: {} must end with {}", PROP_DISCOVERY_URI, DISCOVERY_SUFFIX );
+            return null;
+        }
+        if( readersDiscoveryUri != null && discoveryUri.equals( readersDiscoveryUri.trim() ) ) {
+            LOG.error( "Staff cannot sign in through their provider: {} names the readers' one ({})", PROP_DISCOVERY_URI,
+                    SSOConfig.PROP_OIDC_DISCOVERY_URI );
+            return null;
+        }
+        // The address of the document tells the issuer (OpenID Connect Discovery 4.3), so it is known while the provider is down.
+        final String issuer = discoveryUri.substring( 0, discoveryUri.length() - DISCOVERY_SUFFIX.length() );
+        final SsoProviderCheck check = new SsoProviderCheck( discoveryUri );
+        try {
+            final OidcProvider provider = new OidcProvider( discoveryUri, clientId, secret,
+                    StringUtils.defaultIfBlank( props.getProperty( PROP_SCOPE ), SSOConfig.DEFAULT_SCOPE ),
+                    baseUrl + CALLBACK_PATH, issuer::equals );
+            final LogoutTokenSource tokens = new LogoutTokenSource( provider, clientId, check::isReachable );
+            LOG.info( "Staff sign in through {}", issuer );
+            return new Parts( issuer, new OidcSsoClient( CLIENT_NAME, provider, "", tokens ), check );
+        } catch( final RuntimeException e ) {
+            LOG.error( "Staff cannot sign in through their provider: {}", e.getMessage(), e );
+            return null;
+        }
+    }
+
+    /** True for the addresses of the staff entry. */
+    static boolean isAsked( final HttpServletRequest request ) {
+        final String path = request.getServletPath();
+        return path != null && path.startsWith( PATH );
+    }
+
+    Optional< SsoClient > client() {
+        return Optional.ofNullable( parts ).map( Parts::client );
+    }
+
+    Optional< String > discoveryUri() {
+        return Optional.ofNullable( parts ).map( p -> p.issuer() + DISCOVERY_SUFFIX );
+    }
+
+    boolean isReachable() {
+        return parts != null && parts.check().isReachable();
+    }
+
+    /** True when this provider, and no other, vouches under that name. */
+    boolean isIssuer( final String issuer ) {
+        return parts != null && parts.issuer().equals( issuer );
+    }
+}

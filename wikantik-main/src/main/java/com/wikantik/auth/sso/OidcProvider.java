@@ -45,6 +45,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /** The OpenID Connect provider as its discovery document describes it, and the wiki as a client registered there. */
 final class OidcProvider {
@@ -63,17 +64,20 @@ final class OidcProvider {
     private final String secret;
     private final Set< String > scopes;
     private final String redirectUri;
+    private final Predicate< String > issuers;
     private final ProviderDocument< Known > document;
 
     /**
      * @param scope       the scopes to ask for, separated by spaces or commas
      * @param redirectUri the wiki's callback address, exactly as registered at the provider
      */
-    OidcProvider( final String discoveryUri, final String clientId, final String secret, final String scope, final String redirectUri ) {
+    OidcProvider( final String discoveryUri, final String clientId, final String secret, final String scope, final String redirectUri,
+                  final Predicate< String > issuers ) {
         this.clientId = clientId;
         this.secret = secret;
         this.scopes = new LinkedHashSet<>( Arrays.asList( scope.trim().split( "[\\s,]+" ) ) );
         this.redirectUri = redirectUri;
+        this.issuers = issuers;
         this.document = new ProviderDocument<>( discoveryUri, CONNECT_MILLIS, READ_MILLIS,
                 in -> understand( OIDCProviderMetadata.parse( new String( in.readAllBytes(), StandardCharsets.UTF_8 ) ) ) );
     }
@@ -84,6 +88,9 @@ final class OidcProvider {
     }
 
     private Known understand( final OIDCProviderMetadata metadata ) throws MalformedURLException {
+        if( !issuers.test( metadata.getIssuer().getValue() ) ) {
+            throw new IllegalArgumentException( "the provider calls itself " + metadata.getIssuer() + ", which is not its name here" );
+        }
         final List< ClientAuthenticationMethod > methods = metadata.getTokenEndpointAuthMethods();
         if( methods != null && !methods.contains( ClientAuthenticationMethod.CLIENT_SECRET_BASIC ) ) {
             throw new IllegalArgumentException( "the provider does not support client_secret_basic but " + methods );

@@ -44,7 +44,7 @@ import java.util.Properties;
 /**
  * Servlet that handles the SSO callback from Identity Providers (OIDC or SAML).
  * <p>
- * This servlet is mapped to {@code /sso/callback} and processes the authentication
+ * This servlet is mapped to {@code /sso/callback}, and for staff to {@code /sso/staff/callback}, and processes the authentication
  * response from the IdP. After {@link SsoCallbackLogic} validates the response and stores the
  * assertion in the HTTP session, this servlet redirects the user to the wiki's front page (or the
  * page they originally requested).
@@ -83,6 +83,11 @@ public class SSOCallbackServlet extends HttpServlet {
 
         if( ssoConfig.clients() == null ) {
             response.sendError( HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "SSO configuration error." );
+            return;
+        }
+
+        if( StaffRealm.isAsked( request ) && ssoConfig.staff().isEmpty() ) {
+            response.sendError( HttpServletResponse.SC_NOT_FOUND, "There is no sign-in of its own for staff." );
             return;
         }
 

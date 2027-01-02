@@ -125,7 +125,7 @@ class LogoutTokenSourceTest {
 
     private LogoutTokenSource source( final boolean reachable ) {
         final OidcProvider config = new OidcProvider( issuer + "/.well-known/openid-configuration", "wikantik", "secret", "openid",
-                "http://localhost/sso/callback" );
+                "http://localhost/sso/callback", issuer -> true );
         return new LogoutTokenSource( config, "wikantik", () -> reachable );
     }
 

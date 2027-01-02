@@ -65,7 +65,6 @@ describe('SearchResultsPage tag view', () => {
     renderPage('?tag=foo');
     expect(await cards()).toHaveLength(2);
     expect(screen.getByTestId('search-results-heading')).toHaveTextContent('2 pages tagged #foo');
-    expect(screen.queryByText(/% match/)).toBeNull();
   });
 
   it('normalises the tag it was given', async () => {
@@ -194,6 +193,12 @@ describe('SearchResultsPage', () => {
     mockSearch(makeResults(3));
     renderPage('?q=page');
     expect(await cards()).toHaveLength(3);
+  });
+
+  it('shows no figure for the score: it is the search engine\'s own number, not a share of anything', async () => {
+    mockSearch([{ name: 'Alpha', score: 2458 }]);
+    renderPage('?q=alpha');
+    expect((await cards())[0]).not.toHaveTextContent(/2458|%/);
   });
 
   it('#27 highlights query terms in result titles', async () => {

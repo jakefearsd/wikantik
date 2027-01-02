@@ -786,6 +786,7 @@
 
 /* ── Admin density layer (tool-grade data regions; chrome stays editorial) ── */
 .admin-content { font-family: var(--font-ui); }
+.staff-sign-in > p { margin-bottom: var(--space-md); }
 
 /* ── Page header (uniform across admin pages) ────────────────────── */
 .page-header {

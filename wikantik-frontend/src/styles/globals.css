@@ -2479,11 +2479,6 @@ h3:focus-within .heading-anchor {
   color: var(--border-strong);
 }
 
-.search-result-meta-score {
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-}
-
 .search-result-tags {
   display: flex;
   gap: var(--space-xs);

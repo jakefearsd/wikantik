@@ -323,14 +323,6 @@ function SearchResultCard({ result, query }) {
             <Link to={`/search?q=${encodeURIComponent(result.cluster)}`} className="tag">{result.cluster}</Link>
           </>
         )}
-        {typeof result.score === 'number' && (
-          <>
-            <span className="search-result-meta-sep">·</span>
-            <span className="search-result-meta-score">
-              {Math.round(result.score)}% match
-            </span>
-          </>
-        )}
       </div>
 
       {/* Tags */}

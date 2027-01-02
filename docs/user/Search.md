@@ -59,7 +59,7 @@ Each result card shows:
 - The page name as a link, with a **↯** badge if the page was synced from an external source.
 - The page summary, if it has one.
 - Up to two snippets of matching text, rendered as Markdown.
-- The author (click to search for that name), the last-modified date, the cluster (click to search for it) and a match score such as "87% match".
+- The author (click to search for that name), the last-modified date and the cluster (click to search for it).
 - The page's tags (click to search for one).
 
 Words you searched for are highlighted in the title and summary. The server returns at most 20 pages for one search, so refine your words if the page you want is missing; all of them show at once and there is no next page.

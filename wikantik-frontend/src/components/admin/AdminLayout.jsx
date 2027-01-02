@@ -18,7 +18,7 @@ export default function AdminLayout() {
   const isAdmin = user?.authenticated && user?.roles?.includes('Admin');
   if (!isAdmin && sso?.staffLoginUrl && (!user?.authenticated || user.administrationWithheld)) {
     return (
-      <div className="admin-content" data-testid="staff-sign-in">
+      <div className="admin-content staff-sign-in" data-testid="staff-sign-in">
         <h1>Administration</h1>
         <p>
           {user?.authenticated

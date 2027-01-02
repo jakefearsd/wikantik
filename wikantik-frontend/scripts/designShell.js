@@ -25,6 +25,25 @@ export function turnOn(html) {
 
 const link = (href) => `  <link rel="stylesheet" crossorigin href="${href}"${SWITCH}>\n  `;
 
+/** The faces a page needs at once with the system on: its own everywhere, the one of running text on a wiki page. */
+const FACES = ['dm-sans-latin-wght-normal.woff2', 'source-serif-4-latin.woff2'];
+
+const ask = (file) => `<link rel="preload" as="font" type="font/woff2" crossorigin href="/assets/${file}">`;
+
+/**
+ * Asks for the faces before the style sheets that name them are read, so that text is seldom drawn in another face
+ * first and moved when they arrive. It is a script of the shell, because the server knows nothing of it, and stands
+ * before every style sheet, because a script waits for those. The addresses are written as in a link: the server puts
+ * its context path in front of them there. It does nothing on a page without the mark.
+ */
+export const facesEarly = ([face, text]) => `<script>
+      if ( document.documentElement.hasAttribute( '${SCOPE_ATTRIBUTE}' ) ) {
+        document.head.insertAdjacentHTML( 'beforeend', '${ask(face)}' );
+        if ( /\\/(?:wiki\\/[^/]+)?$/.test( location.pathname ) ) document.head.insertAdjacentHTML( 'beforeend', '${ask(text)}' );
+      }
+    </script>
+    `;
+
 /** The Vite plugin. The link comes last in the head: the system's rules follow the wiki's. */
 export function designShell() {
   let serving = false;
@@ -55,7 +74,10 @@ export function designShell() {
         }
         const sheet = Object.values(bundle).find((f) => f.type === 'asset' && f.names?.includes(`${SHEET_ENTRY}.css`));
         if (!sheet) throw new Error('design-shell: the build has no style sheet of the design system');
-        return html.replace('</head>', `${link(`/${sheet.fileName}`)}</head>`);
+        const faces = FACES.map((name) => Object.values(bundle).find((f) => f.type === 'asset' && f.names?.includes(name)));
+        if (faces.includes(undefined)) throw new Error(`design-shell: the build has not every face of ${FACES}`);
+        const early = facesEarly(faces.map((f) => f.fileName.split('/').pop()));
+        return html.replace('<link rel="icon"', () => `${early}<link rel="icon"`).replace('</head>', `${link(`/${sheet.fileName}`)}</head>`);
       },
     },
   };

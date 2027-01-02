@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, fireEvent, renderHook, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import App from '../App';
-import { ICON, turnOn } from '../../scripts/designShell.js';
+import { ICON, facesEarly, turnOn } from '../../scripts/designShell.js';
 import { SCOPE_ATTRIBUTE } from '../../scripts/toolScope.js';
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from '../hooks/useToast';
@@ -84,6 +84,22 @@ describe('the page shell', () => {
       runThemeScript();
       expect(document.documentElement).toHaveAttribute('data-theme', theme);
     });
+
+  it('asks early for the faces a page needs, and for none with the switch off', () => {
+    const script = facesEarly(['sans.woff2', 'serif.woff2']).replace(/<\/?script>/g, '');
+    const asked = (pathname) => {
+      document.head.innerHTML = '';
+      new Function('location', script)({ pathname });
+      return [...document.head.querySelectorAll('link[rel=preload][as=font]')].map((l) => l.getAttribute('href'));
+    };
+    expect(asked('/wiki/Saws')).toEqual([]);
+    switchDesignOn();
+    expect(asked('/w/wiki/Saws')).toEqual(['/assets/sans.woff2', '/assets/serif.woff2']);
+    expect(asked('/')).toEqual(['/assets/sans.woff2', '/assets/serif.woff2']);
+    expect(asked('/admin/users')).toEqual(['/assets/sans.woff2']);
+    expect(script.match(/href="\/assets\//g)).toHaveLength(2); // the form the server prefixes (SpaShellHtml)
+    document.head.innerHTML = '';
+  });
 
   it('leaves the theme alone with the switch off', () => {
     localStorage.setItem('wikantik-theme-choice', 'dark');

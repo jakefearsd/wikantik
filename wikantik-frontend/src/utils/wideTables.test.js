@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { switchDesignOn } from '../test/toolScreen';
 import { containWideTables } from './wideTables';
 
 const METRIC = 'pressroom_backup_copy_last_run_timestamp_seconds';
@@ -40,6 +41,15 @@ describe('containWideTables', () => {
     const before = el.textContent;
     containWideTables(el);
     expect(el.textContent).toBe(before);
+  });
+
+  it('marks a paragraph of italics below a table as its note, with the design system on only', () => {
+    const table = '<table><tr><td>1</td></tr></table>';
+    const html = `<p><em>Before.</em></p>${table}<p><em>Rates of 2026.</em></p><p><em>More.</em></p>${table}<p>Not <em>this</em> one.</p>`;
+    const notes = () => { const el = article(html); containWideTables(el); return [...el.querySelectorAll('.table-note')].map((p) => p.textContent); };
+    expect(notes()).toEqual([]);
+    switchDesignOn();
+    expect(notes()).toEqual(['Rates of 2026.']);
   });
 
   it('accepts a missing container', () => {

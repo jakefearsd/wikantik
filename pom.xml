@@ -99,7 +99,7 @@
     <owasp-html-sanitizer.version>20261223.1</owasp-html-sanitizer.version>
     <rome.version>2.1.2</rome.version>
     <selenide.version>7.19.2</selenide.version>
-    <selenium.version>4.53.0</selenium.version>
+    <selenium.version>4.54.0</selenium.version>
     <slf4j.version>2.0.20</slf4j.version>
     <spring-boot.version>4.2.1</spring-boot.version>
     <!-- The versions Spring Boot names. -->

@@ -235,7 +235,13 @@ class ProductionContainerIT {
         assertEquals( List.of( "private, no-store" ), read.headers().allValues( "Cache-Control" ) );
         assertEquals( List.of(), read.headers().allValues( "Set-Cookie" ), "a program gets no session" );
         assertEquals( 200, get( "/api/structure/pages", "Authorization", token ).statusCode() );
-        assertEquals( 404, get( page + "/similar", "Authorization", token ).statusCode(), "on any other path the token is nothing" );
+        for ( final String other : List.of( page + "/similar", "/api/history/ProgramIT", "/api/backlinks/ProgramIT" ) ) {
+            final HttpResponse< String > guest = get( other );
+            final HttpResponse< String > program = get( other, "Authorization", token );
+            assertEquals( guest.statusCode() + " " + guest.body(), program.statusCode() + " " + program.body(),
+                    "the token is nothing on " + other );
+        }
+        assertEquals( 404, get( "/api/history/ProgramIT", "Authorization", token ).statusCode(), "control: hidden from a guest" );
         assertEquals( 401, get( page, "Authorization", "Bearer " + issuer.token( "sub-it", -300 ) ).statusCode(), "an expired token" );
     }
 

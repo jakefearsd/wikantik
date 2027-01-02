@@ -7,6 +7,8 @@
 //   2. No chunk may exceed the 700 kB budget unless it is a known monolithic lazy library (see the
 //      chunkSizeWarningLimit comment in vite.config.js) — so raising Vite's warning limit for those never hides
 //      unexpected bloat elsewhere.
+//   3. No style sheet or font comes from another host (SDS-32), and a style sheet names its files relative to itself,
+//      so that they are found when the wiki runs under a context path.
 // Usage: node scripts/check-dist.js [distDir [chunkModulesJson]]   (defaults: dist, the build's module map).
 // Exit 1 with one line per problem.
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
@@ -28,6 +30,30 @@ export function modulePreloads(html) {
     .filter(Boolean);
 }
 
+const OTHER_HOST = /^(?:https?:)?\/\//i;
+
+/** What a style sheet loads: its url(...) and @import targets, data: aside. */
+function loadedByCss(css) {
+  return [...css.matchAll(/url\(\s*["']?([^"')]+)|@import\s*["']([^"']+)/g)]
+    .map((m) => m[1] ?? m[2])
+    .filter((target) => !target.startsWith('data:'));
+}
+
+function foreignStyles(distDir, html) {
+  const problems = [...html.matchAll(/<link\b[^>]*>/gi)]
+    .map((m) => /\bhref=["']([^"']+)["']/i.exec(m[0])?.[1])
+    .filter((href) => href && OTHER_HOST.test(href))
+    .map((href) => `index.html loads ${href} from another host`);
+  const assets = join(distDir, 'assets');
+  for (const name of existsSync(assets) ? readdirSync(assets).filter((n) => n.endsWith('.css')) : []) {
+    for (const target of loadedByCss(readFileSync(join(assets, name), 'utf8'))) {
+      if (OTHER_HOST.test(target)) problems.push(`assets/${name} loads ${target} from another host`);
+      else if (target.startsWith('/')) problems.push(`assets/${name} names ${target} from the server root`);
+    }
+  }
+  return problems;
+}
+
 /** The problems found in a built dist directory (empty when it is clean). */
 export function checkDist(distDir, chunkModulesFile) {
   const problems = [];
@@ -35,7 +61,9 @@ export function checkDist(distDir, chunkModulesFile) {
   if (!existsSync(indexPath)) return [`${indexPath} not found — run vite build first`];
   if (!existsSync(chunkModulesFile)) return [`${chunkModulesFile} not found — run npm run build (vite.config.js writes it)`];
   const chunkModules = JSON.parse(readFileSync(chunkModulesFile, 'utf8'));
-  for (const href of modulePreloads(readFileSync(indexPath, 'utf8'))) {
+  const html = readFileSync(indexPath, 'utf8');
+  problems.push(...foreignStyles(distDir, html));
+  for (const href of modulePreloads(html)) {
     const file = join(distDir, href.replace(/^\//, '').split('?')[0]);
     if (FORBIDDEN_PRELOAD.test(basename(file))) {
       problems.push(`index.html modulepreloads ${href}, a diagram-library chunk (by name)`);

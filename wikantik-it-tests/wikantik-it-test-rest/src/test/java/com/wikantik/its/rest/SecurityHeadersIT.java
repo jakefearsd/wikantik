@@ -68,6 +68,8 @@ public class SecurityHeadersIT {
                 "CSP must set frame-ancestors 'none' (clickjacking) on " + path + "; was: " + policy );
         assertTrue( policy.contains( "object-src 'none'" ),
                 "CSP must set object-src 'none' on " + path + "; was: " + policy );
+        assertTrue( policy.contains( "style-src 'self' 'unsafe-inline';" ) && policy.contains( "font-src 'self' data:;" ),
+                "CSP must allow styles and fonts from the wiki only (SDS-32) on " + path + "; was: " + policy );
         assertTrue( policy.contains( "frame-src https://www.youtube-nocookie.com" ),
                 "CSP must allow the youtube-nocookie player frame on " + path + "; was: " + policy );
         assertTrue( resp.headers().firstValue( "Cross-Origin-Embedder-Policy" ).isEmpty(),

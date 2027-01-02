@@ -58,9 +58,6 @@ public class AdminAuthFilter implements Filter {
                 <meta charset="UTF-8" />
                 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
                 <title>Wikantik: Access Denied</title>
-                <link rel="preconnect" href="https://fonts.googleapis.com" />
-                <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-                <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet" />
                 <style>
                 body { margin: 0; min-height: 100vh; display: flex; align-items: center;
                        justify-content: center; background: #FEFCF8; color: #2D2D2D;

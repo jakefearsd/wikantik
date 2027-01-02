@@ -59,7 +59,8 @@ public class CacheHeaderFilter implements Filter {
                            final FilterChain chain ) throws IOException, ServletException {
         final HttpServletRequest req = ( HttpServletRequest ) request;
         final HttpServletResponse resp = ( HttpServletResponse ) response;
-        final String path = req.getRequestURI();
+        final String context = req.getContextPath();
+        final String path = context == null ? req.getRequestURI() : req.getRequestURI().substring( context.length() );
 
         // setHeader (not addHeader) — for Cache-Control we must replace, not append,
         // to avoid conflicting directives from other components.

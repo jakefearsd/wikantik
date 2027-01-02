@@ -11,6 +11,7 @@ import { lazyRoute } from './navigation/lazyRoute';
 import RouteNotFound from './components/RouteNotFound';
 import RouteErrorBoundary, { BootMarker } from './components/RouteErrorBoundary';
 import { installTrackerHooks } from './analytics/umami';
+import './styles/fonts.css';
 import './styles/globals.css';
 
 // Eager: hot-path reader views are kept in the main chunk so the first

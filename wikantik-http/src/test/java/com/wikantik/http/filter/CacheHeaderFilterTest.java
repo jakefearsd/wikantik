@@ -86,6 +86,19 @@ class CacheHeaderFilterTest {
     }
 
     @Test
+    void theSameFilesAreKnownUnderAContextPath() throws Exception {
+        final HttpServletRequest asset = mockRequest( "/wiki/assets/dm-sans-latin-Bf69Tn_J.woff2" );
+        when( asset.getContextPath() ).thenReturn( "/wiki" );
+        filter.doFilter( asset, response, chain );
+        verify( response ).setHeader( "Cache-Control", "public, max-age=31536000, immutable" );
+
+        final HttpServletRequest shell = mockRequest( "/wiki/" );
+        when( shell.getContextPath() ).thenReturn( "/wiki" );
+        filter.doFilter( shell, response, chain );
+        verify( response ).setHeader( "Cache-Control", "no-store" );
+    }
+
+    @Test
     void testHashedCssAssetGetsImmutableCache() throws Exception {
         final HttpServletRequest request = mockRequest( "/assets/index-CCel3tKT.css" );
 

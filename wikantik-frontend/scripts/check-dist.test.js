@@ -41,6 +41,23 @@ describe('check-dist', () => {
     expect(problems[2]).toMatch(/gone\.js, which is not in/);
   });
 
+  it('fails a style sheet or a font from another host, in the shell or in a style sheet', () => {
+    write('index.html', `${html()}<link rel="stylesheet" href="https://fonts.example/css"><link rel="icon" href="/favicon.svg">`);
+    write('assets/index-a.css', "@import 'https://a.example/x.css';@font-face{src:url(//b.example/x.woff2)}a{background:url(./x.svg)}");
+    const problems = checkDist(dir, map(CLEAN));
+    expect(problems).toEqual([
+      expect.stringMatching(/index\.html loads https:\/\/fonts\.example\/css from another host/),
+      expect.stringMatching(/index-a\.css loads https:\/\/a\.example\/x\.css from another host/),
+      expect.stringMatching(/index-a\.css loads \/\/b\.example\/x\.woff2 from another host/),
+    ]);
+  });
+
+  it('fails a style sheet that names a file from the server root, which a context path would break', () => {
+    write('index.html', html());
+    write('assets/index-a.css', '@font-face{src:url(/assets/x.woff2)}@font-face{src:url(./y.woff2)}');
+    expect(checkDist(dir, map(CLEAN))).toEqual([expect.stringMatching(/index-a\.css names \/assets\/x\.woff2 from the server root/)]);
+  });
+
   it('fails a chunk over budget unless it is a known monolithic lazy library', () => {
     write('index.html', html());
     write('assets/big-a.js', 'x'.repeat(700 * 1000 + 1));

@@ -304,6 +304,8 @@ RESOURCES                                   LICENSE FILE
 Apache Tomcat 10.1.46                       LICENSE
 Font Awesome (CSS & LESS files)             ./jspwiki-war/src/main/config/doc/LICENSE.mit
 Font Awesome (Fonts)                        ./jspwiki-war/src/main/config/doc/LICENSE.ofl
+DM Sans, Playfair Display, Source Serif 4,
+  JetBrains Mono (Fonts)                    ./wikantik-frontend/src/styles/fonts/*-OFL.txt
 SilkIconSet                                 ./jspwiki-war/src/main/config/doc/LICENSE.SilkIconSet
 
 OTHER

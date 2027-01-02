@@ -330,6 +330,7 @@ class AdminAuthFilterTest {
         verify( response ).setContentType( "text/html" );
         verify( response, never() ).setContentType( "application/json" );
         assertTrue( sw.toString().contains( "<h1>Access Denied</h1>" ), sw.toString() );
+        assertFalse( sw.toString().contains( "https://" ), "the page asks nobody else for anything (SDS-32)" );
     }
 
     @Test

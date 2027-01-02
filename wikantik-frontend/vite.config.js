@@ -83,6 +83,8 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
+    // The wiki's fonts stay files: inlined, a small one would be sent to every reader, needed or not.
+    assetsInlineLimit: ( file ) => ( file.includes( '/src/styles/fonts/' ) ? false : undefined ),
     // The only chunks above the default 500 kB are `codemirror`, `cytoscape` and
     // `elk` (elkjs, Mermaid's optional ELK layout engine, 1.46 MB) — monolithic
     // third-party libraries that can't be meaningfully split and are already
@@ -147,6 +149,10 @@ export default defineConfig({
     renderBuiltUrl( filename, { hostType } ) {
       if ( hostType === 'js' ) {
         return { runtime: `new URL((window.__WIKANTIK_BASE__||"")+"/"+${JSON.stringify( filename )},location.origin).href` };
+      }
+      // A style sheet lies beside its fonts; from the server root they would be lost under a context path.
+      if ( hostType === 'css' ) {
+        return { relative: true };
       }
     },
   },

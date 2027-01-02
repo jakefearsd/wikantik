@@ -93,6 +93,7 @@ public class LogLevelEnforcementTest {
             "SSOCallbackServlet.java",
             "SSOLoginModule.java",
             "SSORedirectServlet.java",
+            "StaffRealm.java",
             // Provider layer — storage failures are unrecoverable
             "AbstractFileProvider.java",
             "VersioningFileProvider.java",

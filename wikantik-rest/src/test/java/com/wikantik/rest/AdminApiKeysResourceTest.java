@@ -182,6 +182,25 @@ class AdminApiKeysResourceTest {
                 "Plaintext token must appear once on create" );
         assertEquals( 5, payload.get( "id" ).getAsInt() );
         assertEquals( "all", payload.get( "scope" ).getAsString() );
+        assertFalse( payload.has( "internalBaseUrl" ), "no inside address is set" );
+    }
+
+    /** ICL-04: the key goes into a program, and with it the address that program is to use. */
+    @Test
+    void createNamesTheInsideAddressWhenOneIsSet() throws Exception {
+        when( mockService.generate( anyString(), any(), any( ApiKeyService.Scope.class ), any() ) )
+                .thenReturn( new ApiKeyService.Generated( "wkk_x", new ApiKeyService.Record( 5, "hash-hash-hash-hash", "janne", "laptop",
+                        ApiKeyService.Scope.ALL, Instant.parse( "2026-04-19T09:00:00Z" ), "admin", null, null, null, false ) ) );
+        final HttpServletResponse response = HttpMockFactory.createHttpResponse();
+        final StringWriter sw = new StringWriter();
+        Mockito.doReturn( new PrintWriter( sw ) ).when( response ).getWriter();
+        engine.getWikiProperties().setProperty( "wikantik.internal.baseURL", "http://wiki.lan:8080/" );
+        try {
+            servlet.doPost( createRequest( null, "{\"principalLogin\":\"janne\",\"scope\":\"all\"}" ), response );
+        } finally {
+            engine.getWikiProperties().remove( "wikantik.internal.baseURL" );
+        }
+        assertEquals( "http://wiki.lan:8080", gson.fromJson( sw.toString(), JsonObject.class ).get( "internalBaseUrl" ).getAsString() );
     }
 
     @Test

@@ -37,6 +37,8 @@
 #   POSTGRES_PASSWORD            PG application password (required)
 #   POSTGRES_URL_OPTIONS         PG driver options, such as sslmode=verify-full (default none)
 #   WIKANTIK_BASE_URL            external base URL (default http://localhost:8080/)
+#   WIKANTIK_INTERNAL_BASE_URL   address for programs on the wiki's own network, with its scheme, e.g.
+#                                http://wiki.lan:8080 (default none)
 #   WIKANTIK_PAGE_DIR            page tree mount (default /var/wikantik/pages)
 #   WIKANTIK_WORK_DIR            scratch dir (default /var/wikantik/work)
 #   WIKANTIK_ATTACHMENT_DIR      attachments dir (default /var/wikantik/pages)
@@ -296,6 +298,7 @@ wikantik.pageProvider = VersioningFileProvider
 wikantik.frontPage = Main
 
 wikantik.baseURL = ${WIKANTIK_BASE_URL:-http://localhost:8080/}
+wikantik.internal.baseURL = ${WIKANTIK_INTERNAL_BASE_URL:-}
 
 # IndexNow verification key for ping_search_engines (Bing/Yandex). The same
 # value must be served publicly at <baseURL>/<key>.txt (a static file shipped

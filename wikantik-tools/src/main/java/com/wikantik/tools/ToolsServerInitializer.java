@@ -70,6 +70,9 @@ public class ToolsServerInitializer implements ServletContextListener {
 
         try {
             final ToolsConfig config = new ToolsConfig();
+            if ( engine != null ) {
+                config.withInternalBaseUrlOf( CoreSubsystemBridge.fromLegacyEngine( engine ).properties().asProperties() );
+            }
             final SlidingWindowRateLimiter rateLimiter = new SlidingWindowRateLimiter(
                     config.rateLimitGlobal(), config.rateLimitPerClient(), RATE_LIMIT_MAX_CLIENTS,
                     Ticker.systemTicker(), RATE_LIMIT_IDLE_EXPIRY );

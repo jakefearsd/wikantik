@@ -27,6 +27,7 @@ import com.wikantik.auth.apikeys.ApiKeyService;
 import com.wikantik.auth.apikeys.LegacyScopeUseLog;
 import com.wikantik.auth.apikeys.ApiKeyServiceHolder;
 import com.wikantik.auth.user.UserDatabase;
+import com.wikantik.util.BaseUrlResolver;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -164,6 +165,7 @@ public class AdminApiKeysResource extends RestServletBase {
 
             final Map< String, Object > payload = new LinkedHashMap<>( toJsonRow( generated.record() ) );
             payload.put( "token", generated.plaintext() );
+            BaseUrlResolver.internal( getEngine().getWikiProperties() ).ifPresent( url -> payload.put( "internalBaseUrl", url ) );
             response.setStatus( HttpServletResponse.SC_CREATED );
             sendJson( response, payload );
         } catch ( final IllegalArgumentException e ) {

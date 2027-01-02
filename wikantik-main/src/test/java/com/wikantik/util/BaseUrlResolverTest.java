@@ -22,6 +22,9 @@ import com.wikantik.api.core.Engine;
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.Test;
 
+import java.util.Optional;
+import java.util.Properties;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -198,6 +201,23 @@ class BaseUrlResolverTest {
         final String result = BaseUrlResolver.resolve( null, request, null );
 
         assertEquals( "http://localhost:9090/wiki", result );
+    }
+
+    @Test
+    void theInsideAddressForProgramsIsTheSettingOrNothing() {
+        assertEquals( Optional.empty(), internal( null ) );
+        assertEquals( Optional.empty(), internal( "  " ) );
+        assertEquals( Optional.of( "http://wiki.lan:8080" ), internal( " http://wiki.lan:8080/ " ) );
+        assertEquals( Optional.of( "https://wiki.lan/wiki" ), internal( "https://wiki.lan/wiki" ) );
+        assertEquals( Optional.empty(), internal( "wiki.lan:8080" ), "the scheme is part of the setting (ICL-06)" );
+    }
+
+    private static Optional< String > internal( final String setting ) {
+        final Properties settings = new Properties();
+        if ( setting != null ) {
+            settings.setProperty( BaseUrlResolver.PROP_INTERNAL_BASE_URL, setting );
+        }
+        return BaseUrlResolver.internal( settings );
     }
 
     private static HttpServletRequest mockRequest( final String scheme, final String serverName,

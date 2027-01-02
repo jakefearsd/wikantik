@@ -19,6 +19,7 @@
 package com.wikantik.tools;
 
 import com.wikantik.util.LayeredProperties;
+import com.wikantik.util.BaseUrlResolver;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -37,6 +38,7 @@ public class ToolsConfig {
     private static final String RESOURCE_NAME = "wikantik-tools.properties";
 
     private final Properties props;
+    private String internalBaseUrl;
 
     public ToolsConfig() {
         final ClassLoader own = ToolsConfig.class.getClassLoader();
@@ -78,6 +80,17 @@ public class ToolsConfig {
     public String publicBaseUrl() {
         final String raw = props.getProperty( "wikantik.public.baseURL" );
         return raw != null && !raw.isBlank() ? raw.strip() : null;
+    }
+
+    /** Takes the inside address for programs from the wiki's own settings; this file has no copy of it. */
+    ToolsConfig withInternalBaseUrlOf( final Properties wikiSettings ) {
+        internalBaseUrl = BaseUrlResolver.internal( wikiSettings ).orElse( null );
+        return this;
+    }
+
+    /** The base URL the OpenAPI document gives programs: the inside address, else the public one, else null. */
+    String programBaseUrl() {
+        return internalBaseUrl != null ? internalBaseUrl : publicBaseUrl();
     }
 
     private int intProperty( final String key, final int defaultValue ) {

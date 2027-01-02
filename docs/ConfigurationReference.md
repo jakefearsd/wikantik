@@ -99,6 +99,7 @@ Wherever it is said that an option can be "true" or "false", you can also use "y
 |---|---|---|---|---|
 | `wikantik.applicationName` | `string` | `Wikantik` | `wikantik_applicationName` | You can use this to override the default application name. … |
 | `wikantik.baseURL` | `url` | *(blank: falls back to the request's own scheme/host/context path (BaseUrlResolver's 3-tier fallback), or to the context path alone where no request is available (e.g. SSO callback URL construction).)* | `wikantik_baseURL` | The public base URL of this wiki instance (e.g. … |
+| `wikantik.internal.baseURL` | `url` | *(blank: the dialog names no address, and /tools/openapi.json gives wikantik.public.baseURL or the address it was asked for at.)* | `wikantik_internal_baseURL` | The address of this wiki for programs on its own network (e.g. … |
 | `wikantik.templateDir` | `string` | `default` | `wikantik_templateDir` | Directory holding the wiki's skin/template. "default" ships with Wikantik. |
 | `wikantik.storeIPAddress` | `boolean` | `true` | `wikantik_storeIPAddress` | If true, then the IP address of the editor is stored with the page data. |
 | `wikantik.provider.impl.acls` | `class` | `com.wikantik.spi.AclsSPIDefaultImpl` | `wikantik_provider_impl_acls` | SPI provider implementations (com.wikantik.api.spi.Wiki). … |
@@ -111,6 +112,7 @@ Full descriptions (truncated above to keep the table scannable):
 
 - **`wikantik.applicationName`** — You can use this to override the default application name.  It affects the HTML titles and logging, for example.  It can be different from the actual web name (http://my.com/mywiki) of the application, but usually it is the same.
 - **`wikantik.baseURL`** — The public base URL of this wiki instance (e.g. https://wiki.example.com), used to build absolute URLs for SSO callback redirects, MCP sitemap/ structured-data/IndexNow tools, and connector OAuth redirect URIs. Engine. getBaseURL() only returns the servlet context path, not a full origin.
+- **`wikantik.internal.baseURL`** — The address of this wiki for programs on its own network (e.g. http://wiki.lan:8080), scheme included, and the context path if the wiki has one. It is the server address in /tools/openapi.json, and the dialog that shows a new API key names it. Links for people, feeds and the sitemap keep the public address. Set it only if the programs that read /tools/openapi.json are on that network.
 - **`wikantik.provider.impl.acls`** — SPI provider implementations (com.wikantik.api.spi.Wiki). Override only if you are supplying a custom implementation of the AclsSPI interface; the default is Wikantik's own.
 
 ## Page storage

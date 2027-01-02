@@ -20,6 +20,11 @@ package com.wikantik.util;
 
 import com.wikantik.api.core.Engine;
 import jakarta.servlet.http.HttpServletRequest;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+
+import java.util.Optional;
+import java.util.Properties;
 
 /**
  * Resolves the base URL for the wiki using a 3-tier fallback strategy:
@@ -32,6 +37,11 @@ import jakarta.servlet.http.HttpServletRequest;
  * <p>The returned URL never ends with a trailing slash, ensuring consistent concatenation.
  */
 public final class BaseUrlResolver {
+
+    /** The address programs on the wiki's own network use (ICL-04). People and public pages keep the public one. */
+    public static final String PROP_INTERNAL_BASE_URL = "wikantik.internal.baseURL";
+
+    private static final Logger LOG = LogManager.getLogger( BaseUrlResolver.class );
 
     private BaseUrlResolver() {
         // utility class
@@ -83,6 +93,22 @@ public final class BaseUrlResolver {
             baseUrl += contextPath;
         }
         return stripTrailingSlash( baseUrl );
+    }
+
+    /**
+     * The address to give a program, without a trailing slash; empty when none is set. The scheme is part of the setting:
+     * a value without {@code http://} or {@code https://} counts as none.
+     */
+    public static Optional< String > internal( final Properties settings ) {
+        final String setting = settings.getProperty( PROP_INTERNAL_BASE_URL, "" ).strip();
+        if ( setting.isEmpty() ) {
+            return Optional.empty();
+        }
+        if ( !setting.startsWith( "http://" ) && !setting.startsWith( "https://" ) ) {
+            LOG.warn( "{} is ignored: '{}' does not start with http:// or https://", PROP_INTERNAL_BASE_URL, setting );
+            return Optional.empty();
+        }
+        return Optional.of( stripTrailingSlash( setting ) );
     }
 
     private static String stripTrailingSlash( final String url ) {

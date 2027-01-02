@@ -278,9 +278,10 @@ Defaults below are copied from `docs/ConfigurationReference.md`; that page is au
 | `WIKANTIK_MIGRATIONS` | `apply` | entrypoint only | `apply` (also when empty) runs pending migrations before the wiki starts. `check` changes nothing and refuses to start, exit non-zero, if any are pending. Run `docker compose run --rm wikantik migrate` (or `docker run … wikantik:latest migrate`; the image's entrypoint already is `/entrypoint.sh`) to apply them as a separate step; it starts nothing and exits with `migrate.sh`'s status. |
 | `WIKANTIK_SEED_DEV_USERS` | `false` | entrypoint only | Set `true` to ensure the default admin (admin/admin123, must-change-on-first-login) exists on start (via `bin/db/seed-users.sql`). Fresh databases get the same flagged admin from migrations V002+V039 regardless. **Never set in production.** |
 
-#### Base URL — four properties, one env var
+#### Base URL — five properties, two env vars
 
-`WIKANTIK_BASE_URL` (→ `wikantik.baseURL`) is the only base-URL property the
+`WIKANTIK_BASE_URL` (→ `wikantik.baseURL`) and `WIKANTIK_INTERNAL_BASE_URL`
+(→ `wikantik.internal.baseURL`) are the only base-URL properties the
 entrypoint sets from the environment (`docker/entrypoint.sh`). Three sibling
 properties feed *different* subsystems and have **no** env var — a
 reverse-proxy deploy that sets only `WIKANTIK_BASE_URL` can still advertise
@@ -289,15 +290,16 @@ the wrong origin from the Atom feed and the `/tools/*` OpenAPI spec.
 | Property | Feeds | Env var |
 |---|---|---|
 | `wikantik.baseURL` | SSO callback URL, connector OAuth `redirect_uri`, admin-mcp | `WIKANTIK_BASE_URL` |
+| `wikantik.internal.baseURL` | The address given to programs: the new-key dialog and the `/tools/*` OpenAPI server URL | `WIKANTIK_INTERNAL_BASE_URL` |
 | `wikantik.sitemap.baseURL` | `/sitemap.xml` entry URLs | *(none)* |
 | `wikantik.feed.baseURL` | `/feed.xml` Atom entry links | *(none)* |
-| `wikantik.public.baseURL` | `/tools/*` OpenAPI server URL + tool-response citation links | *(none)* |
+| `wikantik.public.baseURL` | tool-response citation links, and the `/tools/*` OpenAPI server URL when no inside address is set | *(none)* |
 
 Left unset, the last three each fall back to deriving the origin from the
 current request — fine for a single simple public hostname, but silently
 wrong behind SSL-terminating or path-rewriting proxies (the documented
 symptom for the sitemap: URLs come out `http://` instead of `https://`). Set
-all four explicitly, via a `wikantik-custom.properties` override (§1), for
+the four public ones explicitly, via a `wikantik-custom.properties` override (§1), for
 any deployment more complex than "one public hostname, no path rewriting."
 
 #### Cross-origin requests (CORS)

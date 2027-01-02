@@ -93,6 +93,7 @@ class AdminApiKeysResourceAuditTest {
         audit = mock( AuditService.class );
         final WikiEngine wikiEngine = mock( WikiEngine.class );
         when( wikiEngine.getAuditService() ).thenReturn( audit );
+        when( wikiEngine.getWikiProperties() ).thenReturn( new java.util.Properties() );
         // Fresh controller per test: its engine is the audit-capturing mock.
         servlet = RestTestSupport.initServlet( e -> new AdminApiKeysResource( e ) {
             @Override

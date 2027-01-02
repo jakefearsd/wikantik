@@ -138,6 +138,10 @@ curl -s -X POST "$BASE/knowledge-mcp" "${H[@]}" -H "Mcp-Session-Id: $SID" -d '{
 
 ## Configure Claude Code
 
+`https://wiki.example.com` stands for your wiki's address. A program on the wiki's own network uses the inside address
+(`wikantik.internal.baseURL`, for example `http://wiki.lan:8080`), not the one in your browser; where it is set, the
+dialog that shows a new key names it.
+
 Add the endpoints to a project `.mcp.json` (or with `claude mcp add --transport http`).
 The `type: "http"` entries use Streamable HTTP and send your key as a bearer header:
 

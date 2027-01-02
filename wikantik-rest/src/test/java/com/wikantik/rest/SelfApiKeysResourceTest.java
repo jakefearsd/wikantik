@@ -190,6 +190,21 @@ class SelfApiKeysResourceTest {
 
         verify( mockService ).generate( "alice", "ci", ApiKeyService.Scope.MCP_ADMIN, "alice" );
         assertTrue( sw.toString().contains( "wkk_SECRET" ) );
+        assertFalse( sw.toString().contains( "internalBaseUrl" ), "no inside address is set" );
+    }
+
+    /** ICL-04: a new key and a rotated one come with the address a program is to use. */
+    @Test
+    void aTokenComesWithTheInsideAddressWhenOneIsSet() throws Exception {
+        engine.getWikiProperties().setProperty( "wikantik.internal.baseURL", "http://wiki.lan:8080" );
+        stubGenerate( ApiKeyService.Scope.TOOLS );
+        when( mockService.findById( 7 ) ).thenReturn( Optional.of( rec( 7, "alice", "x", ApiKeyService.Scope.TOOLS ) ) );
+        when( mockService.revoke( 7, "alice" ) ).thenReturn( true );
+        for ( final HttpServletRequest request : List.of( postRequest( null, "{\"scope\":\"tools\"}" ), postRequest( "/7/rotate", null ) ) ) {
+            final StringWriter sw = new StringWriter();
+            newServlet().doPost( request, mockResponse( sw ) );
+            assertTrue( sw.toString().contains( "\"http://wiki.lan:8080\"" ), sw.toString() );
+        }
     }
 
     @Test

@@ -2910,6 +2910,7 @@ Creates an API key bound to the caller's own account. The plaintext token is in 
 | `createdAt` | string | ISO-8601 creation time. |
 | `lastUsedAt` | string | ISO-8601 time of last use; absent when never used. |
 | `token` | string | The bearer token. Shown only in this response; send it as 'Authorization: Bearer \<token>'. |
+| `internalBaseUrl` | string | The address programs on the wiki's own network use. Absent when wikantik.internal.baseURL is not set. |
 
 **Errors**
 
@@ -2945,6 +2946,7 @@ Revokes one of the caller's keys and issues a new one with the same label and sc
 | `createdAt` | string | ISO-8601 creation time. |
 | `lastUsedAt` | string | ISO-8601 time of last use; absent when never used. |
 | `token` | string | The new bearer token, shown once. |
+| `internalBaseUrl` | string | The address programs on the wiki's own network use. Absent when wikantik.internal.baseURL is not set. |
 
 **Errors**
 

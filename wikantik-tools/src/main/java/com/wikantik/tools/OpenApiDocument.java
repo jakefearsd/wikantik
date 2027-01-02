@@ -56,11 +56,11 @@ final class OpenApiDocument {
     }
 
     private static String resolveServerUrl( final HttpServletRequest request, final ToolsConfig config ) {
-        final String publicBase = config.publicBaseUrl();
-        if ( publicBase != null && !publicBase.isBlank() ) {
-            final String trimmed = publicBase.endsWith( "/" )
-                    ? publicBase.substring( 0, publicBase.length() - 1 )
-                    : publicBase;
+        final String base = config.programBaseUrl();
+        if ( base != null && !base.isBlank() ) {
+            final String trimmed = base.endsWith( "/" )
+                    ? base.substring( 0, base.length() - 1 )
+                    : base;
             return trimmed + "/tools";
         }
         if ( request != null ) {

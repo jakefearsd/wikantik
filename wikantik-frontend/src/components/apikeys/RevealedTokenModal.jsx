@@ -2,7 +2,8 @@ import { useState, useRef, useEffect } from 'react';
 
 /**
  * One-time display of a freshly issued API key. `token` is the plaintext secret (never shown again),
- * `record` supplies `principalLogin` and an optional `label`; `onClose` is the only way out (the
+ * `record` supplies `principalLogin`, an optional `label` and, where the wiki has an inside address for programs, that
+ * address as `internalBaseUrl` (never the one in the browser); `onClose` is the only way out (the
  * overlay has no backdrop-click handler, so the token is not dismissed by accident).
  */
 function RevealedTokenModal({ token, record, onClose }) {
@@ -49,6 +50,11 @@ function RevealedTokenModal({ token, record, onClose }) {
         }}>
           {token}
         </div>
+        {record.internalBaseUrl && (
+          <p style={{ marginTop: 'var(--space-md)' }}>
+            Address for programs on this wiki&apos;s network: <code>{record.internalBaseUrl}</code>
+          </p>
+        )}
         {copyFailed && (
           <p role="alert" style={{ marginTop: 'var(--space-sm)', color: 'var(--danger, #b00020)' }}>
             Could not copy automatically. Select the token above and copy it manually.

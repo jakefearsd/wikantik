@@ -53,6 +53,25 @@ class OpenApiDocumentTest {
         assertTrue( root.has( "components" ) );
     }
 
+    /** ICL-04: programs get the inside address, whatever address the document was asked for at; people's links stay public. */
+    @Test
+    void serverUrlIsTheInsideAddressWhenOneIsSet() {
+        final Properties wiki = new Properties();
+        wiki.setProperty( "wikantik.internal.baseURL", "http://wiki.lan:8080/" );
+        final Properties own = new Properties();
+        own.setProperty( "wikantik.public.baseURL", "https://wiki.example.com" );
+        final ToolsConfig config = new ToolsConfig( own ).withInternalBaseUrlOf( wiki );
+
+        assertEquals( "http://wiki.lan:8080/tools", serverUrl( config ) );
+        assertEquals( "https://wiki.example.com/wiki/Main", ResultShaper.citationUrl( "Main", request, config.publicBaseUrl() ) );
+        assertEquals( "https://wiki.example.com/tools", serverUrl( new ToolsConfig( own ).withInternalBaseUrlOf( new Properties() ) ) );
+    }
+
+    private String serverUrl( final ToolsConfig config ) {
+        return JsonParser.parseString( OpenApiDocument.render( request, config ) ).getAsJsonObject()
+                .getAsJsonArray( "servers" ).get( 0 ).getAsJsonObject().get( "url" ).getAsString();
+    }
+
     @Test
     void exposesSearchAndGetPageOperations() {
         final String json = OpenApiDocument.render( request, new ToolsConfig( new Properties() ) );

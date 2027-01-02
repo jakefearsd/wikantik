@@ -21,6 +21,7 @@ package com.wikantik.rest;
 import com.google.gson.JsonObject;
 import com.wikantik.auth.apikeys.ApiKeyService;
 import com.wikantik.auth.apikeys.LegacyScopeUseLog;
+import com.wikantik.util.BaseUrlResolver;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.logging.log4j.LogManager;
@@ -167,6 +168,7 @@ final class SelfApiKeyOps {
             throws IOException {
         final Map< String, Object > payload = new LinkedHashMap<>( selfRow( g.record() ) );
         payload.put( "token", g.plaintext() );
+        BaseUrlResolver.internal( servlet.getEngine().getWikiProperties() ).ifPresent( url -> payload.put( "internalBaseUrl", url ) );
         response.setStatus( HttpServletResponse.SC_CREATED );
         servlet.sendJson( response, payload );
     }

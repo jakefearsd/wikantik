@@ -605,6 +605,11 @@
           "field": "token",
           "type": "string",
           "description": "The bearer token. Shown only in this response; send it as 'Authorization: Bearer <token>'."
+        },
+        {
+          "field": "internalBaseUrl",
+          "type": "string",
+          "description": "The address programs on the wiki's own network use. Absent when wikantik.internal.baseURL is not set."
         }
       ],
       "errors": [
@@ -687,6 +692,11 @@
           "field": "token",
           "type": "string",
           "description": "The new bearer token, shown once."
+        },
+        {
+          "field": "internalBaseUrl",
+          "type": "string",
+          "description": "The address programs on the wiki's own network use. Absent when wikantik.internal.baseURL is not set."
         }
       ],
       "errors": [

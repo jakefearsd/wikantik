@@ -330,6 +330,10 @@ Response:
 
 ## Example: calling an endpoint with a key
 
+`https://wiki.example.com` stands for your wiki's address. A program on the wiki's own network uses the inside address
+(`wikantik.internal.baseURL`, for example `http://wiki.lan:8080`), not the one in your browser; where it is set, the
+dialog that shows a new key names it.
+
 ```bash
 TOKEN="wkk_<your-plaintext-token>"
 

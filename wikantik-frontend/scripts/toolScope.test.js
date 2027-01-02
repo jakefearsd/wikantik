@@ -12,15 +12,17 @@ const sheets = ['src/design-system/styles', 'src/styles/tools']
   .flatMap((dir) => readdirSync(resolve(ROOT, dir)).filter((n) => n.endsWith('.css')).map((n) => `${dir}/${n}`));
 
 describe('scopeSelector', () => {
+  const PAGE = `html${SCOPE}`;
   it.each([
-    [':root', SCOPE],
-    ['html', SCOPE],
-    ['body', SCOPE],
-    ['[data-theme="dark"]', `[data-theme="dark"] ${SCOPE}`],
-    ['[data-theme="dark"] .ui-input', `[data-theme="dark"] ${SCOPE} .ui-input`],
+    [':root', PAGE],
+    ['html', PAGE],
+    ['body', `${PAGE} body`],
+    ['body > main', `${PAGE} body > main`],
+    ['html:has(dialog.modal-dialog[open])', `${PAGE}:has(dialog.modal-dialog[open])`],
+    ['[data-theme="dark"]', `${PAGE}[data-theme="dark"]`],
+    ['[data-theme="dark"] .ui-input', `${PAGE}[data-theme="dark"] .ui-input`],
     ['.btn:hover', `${SCOPE} .btn:hover`],
     ['select.ui-select', `${SCOPE} select.ui-select`],
-    [':scope.wk-toast-container', `${SCOPE}.wk-toast-container`],
   ])('%s becomes %s', (from, to) => expect(scopeSelector(from)).toBe(to));
 
   it.each(['*', '*::before', 'a', 'button', 'input[type="checkbox"]', '::selection', ':where(dialog.modal-dialog)'])(
@@ -28,16 +30,25 @@ describe('scopeSelector', () => {
       expect(scopeSelector(s)).toBe(`:where(${SCOPE}) ${s}`);
     });
 
-  it('leaves the page scroll lock to globals.css, which has it', () => {
-    const rule = 'html:has(dialog.modal-dialog[open])';
-    expect(scopeSelector(rule)).toBeNull();
-    expect(readFileSync(resolve(ROOT, 'src/styles/globals.css'), 'utf8')).toContain(`${rule} {`);
+  it('matches light and dark when the mark and the theme stand on the same element, and nothing without the mark', () => {
+    document.body.innerHTML = '<p class="ui-input"></p>';
+    const root = document.documentElement;
+    const matches = () => ['[data-theme="dark"]', '[data-theme="dark"] .ui-input', ':root', '.ui-input']
+      .map((s) => document.querySelectorAll(scopeSelector(s)).length);
+    root.setAttribute('data-theme', 'dark');
+    expect(matches()).toEqual([0, 0, 0, 0]);
+    root.setAttribute('data-design-system', '');
+    expect(matches()).toEqual([1, 1, 1, 1]);
+    root.setAttribute('data-theme', 'light');
+    expect(matches()).toEqual([0, 0, 1, 1]);
+    root.removeAttribute('data-theme');
+    root.removeAttribute('data-design-system');
   });
 
   it('refuses a page selector it does not know, rather than let it out', () => {
-    expect(() => scopeSelector('html.no-js')).toThrow(/no rule for the selector/);
-    expect(() => scopeSelector('body > main')).toThrow(/no rule for the selector/);
-    expect(() => scopeSelector('.a[data-theme="dark"]')).toThrow(/no rule for the selector/);
+    for (const s of ['html.no-js', ':root[lang]', ':scope.x', '.a[data-theme="dark"]', '[data-theme="dark"] [data-theme="light"]']) {
+      expect(() => scopeSelector(s), s).toThrow(/no rule for the selector/);
+    }
   });
 });
 

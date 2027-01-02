@@ -9,14 +9,16 @@
 //      unexpected bloat elsewhere.
 //   3. No style sheet or font comes from another host (SDS-32), and a style sheet names its files relative to itself,
 //      so that they are found when the wiki runs under a context path.
-//   4. The design system's style sheets stay inside the tool screens: every selector of a built sheet that holds them
-//      needs the scope's mark, and no page loads such a sheet from index.html (see scripts/toolScope.js).
+//   4. The design system stays switched off in what is built: every selector of a sheet that holds it asks for the
+//      mark on <html> (scripts/toolScope.js), index.html loads such a sheet only through the link that is disabled, and
+//      it has the three places the server changes to switch the system on (scripts/designShell.js).
 // Usage: node scripts/check-dist.js [distDir [chunkModulesJson]]   (defaults: dist, the build's module map).
 // Exit 1 with one line per problem.
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CHUNK_MODULES_FILE, MERMAID_FAMILY, UNDER } from './bundleFamilies.js';
+import { ICON, SHELL_PLACES, SWITCH } from './designShell.js';
 import { SCOPE } from './toolScope.js';
 
 /** Code from these libraries must never be modulepreloaded. */
@@ -86,11 +88,11 @@ function listOf(selectors) {
   }, ['']).map((s) => s.trim());
 }
 
-// The scope first, or after the theme, and then only itself or what is inside it: no `+` or `~` may follow the mark.
+// The mark first, on <html> or alone, and then only itself or what is inside it: no `+` or `~` may follow it.
 const MARK = SCOPE.replace(/[[\]]/g, '\\$&');
-const INSIDE = new RegExp(String.raw`^(?:\[data-theme="?dark"?\] )?(?::where\(${MARK}\)|${MARK})(?=$|[ .:>])(?!\s*[+~])`);
+const INSIDE = new RegExp(String.raw`^(?::where\(${MARK}\)|(?:html)?${MARK})(?=$|[ .:>[])(?!\s*[+~])`);
 
-/** The selectors of `css` that could match an element outside the tool scope. */
+/** The selectors of `css` that could match on a page without the mark. */
 export function unscopedSelectors(css) {
   return selectorsOf(css).flatMap(listOf).filter((s) => !INSIDE.test(s));
 }
@@ -102,10 +104,18 @@ function toolStyles(distDir, html) {
   for (const name of existsSync(assets) ? readdirSync(assets).filter((n) => n.endsWith('.css')) : []) {
     const css = readFileSync(join(assets, name), 'utf8');
     if (!css.includes(SCOPE) && !css.includes('--brand-accent:')) continue;
-    if (html.includes(name)) problems.push(`index.html loads assets/${name}, which holds the design system: every article would carry it`);
+    if (html.replaceAll(new RegExp(`<link[^>]*${SWITCH}>`, 'g'), '').includes(name)) problems.push(`index.html loads assets/${name}, which holds the design system: every page would carry it with the switch off`);
     const loose = unscopedSelectors(css);
     if (loose.length) problems.push(`assets/${name} holds the design system and a selector outside its scope: ${loose[0]}`);
   }
+  return problems;
+}
+
+/** The server switches the design system on by changing these places; without one of them it would do it by half. */
+function switchPlaces(distDir, html) {
+  const problems = SHELL_PLACES.filter((place) => html.split(place).length !== 2)
+    .map((place) => `index.html must have ${place.trim()} exactly once: the server switches the design system on there`);
+  if (!existsSync(join(distDir, ICON))) problems.push(`${ICON} is missing: the browser tab icon with the design system on`);
   return problems;
 }
 
@@ -117,7 +127,7 @@ export function checkDist(distDir, chunkModulesFile) {
   if (!existsSync(chunkModulesFile)) return [`${chunkModulesFile} not found — run npm run build (vite.config.js writes it)`];
   const chunkModules = JSON.parse(readFileSync(chunkModulesFile, 'utf8'));
   const html = readFileSync(indexPath, 'utf8');
-  problems.push(...foreignStyles(distDir, html), ...toolStyles(distDir, html));
+  problems.push(...foreignStyles(distDir, html), ...toolStyles(distDir, html), ...switchPlaces(distDir, html));
   for (const href of modulePreloads(html)) {
     const file = join(distDir, href.replace(/^\//, '').split('?')[0]);
     if (FORBIDDEN_PRELOAD.test(basename(file))) {

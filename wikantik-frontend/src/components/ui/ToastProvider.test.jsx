@@ -2,6 +2,8 @@ import { StrictMode } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, renderHook, screen, fireEvent } from '@testing-library/react';
 import { ToastProvider } from './ToastProvider';
+import { MODAL_OPENED_EVENT as WIKI_EVENT } from './Modal';
+import { MODAL_OPENED_EVENT as SYSTEM_EVENT } from '../../design-system/Modal';
 import { useToast } from '../../hooks/useToast';
 
 const wrapper = ({ children }) => <ToastProvider>{children}</ToastProvider>;
@@ -108,6 +110,14 @@ describe('ToastProvider', () => {
       result.current.success('All good');
     });
     expect(screen.getByRole('status')).toBeTruthy();
+  });
+
+  it.each([['the wiki\'s', WIKI_EVENT], ['the design system\'s', SYSTEM_EVENT]])('raises the notices above %s dialog when it opens', (_, event) => {
+    renderToast();
+    const el = document.querySelector('.wk-toast-container');
+    el.showPopover = vi.fn();
+    act(() => { document.dispatchEvent(new Event(event)); });
+    expect(el.showPopover).toHaveBeenCalledTimes(1);
   });
 
   it('useToast throws when used outside ToastProvider', () => {

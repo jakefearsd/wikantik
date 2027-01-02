@@ -237,7 +237,8 @@ public class SpaRoutingFilter implements Filter {
             resp.sendError( HttpServletResponse.SC_NOT_FOUND, "index.html not found" );
             return;
         }
-        String rewritten = SpaShellHtml.rewriteIndexHtml( html, contextPath );
+        String rewritten = SpaShellHtml.rewriteIndexHtml( access.designSystem() ? SpaShellHtml.withDesignSystem( html ) : html,
+                contextPath );
         if ( pageName != null && !pageName.isEmpty() ) {
             if ( view.viewAllowed() ) {
                 rewritten = injector.injectSemantic( rewritten, req, resp, pageName, frontPageName, view.viewer() );

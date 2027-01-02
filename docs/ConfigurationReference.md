@@ -685,11 +685,11 @@ Full descriptions (truncated above to keep the table scannable):
 
 | Key | Type | Default | Override | Description |
 |---|---|---|---|---|
-| `wikantik.ui.designSystem` | `boolean` | `false` | `wikantik_ui_designSystem` | Draws the tool screens of the wiki with the Simple Agility design system: for now the administration area (/admin) and the dialogs it opens. … |
+| `wikantik.ui.designSystem` | `boolean` | `false` | `wikantik_ui_designSystem` | Draws the whole wiki with the Simple Agility design system: articles, the frame around them and every tool. … |
 
 Full descriptions (truncated above to keep the table scannable):
 
-- **`wikantik.ui.designSystem`** — Draws the tool screens of the wiki with the Simple Agility design system: for now the administration area (/admin) and the dialogs it opens. Articles and every other screen look the same either way. false gives the wiki's own look everywhere. The browser learns the value from /api/capabilities when it loads the page, so a change needs a restart and a page reload.
+- **`wikantik.ui.designSystem`** — Draws the whole wiki with the Simple Agility design system: articles, the frame around them and every tool. A screen not yet built from its controls takes its colours and type. false gives the wiki's own look everywhere. The server writes the value into the HTML of every page it sends, so a change needs a restart, and a page that is open keeps its look until it is loaded again.
 
 ## User preferences
 

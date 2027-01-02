@@ -5,6 +5,7 @@ import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { computeBuildVersion } from './scripts/buildVersion.js'
 import { toolScope } from './scripts/toolScope.js'
+import { designShell } from './scripts/designShell.js'
 import { CHUNK_MODULES_FILE, MERMAID_FAMILY, NOT_UNDER } from './scripts/bundleFamilies.js'
 
 // The build version is a content hash of the shipped frontend sources plus the app version, not a timestamp: identical
@@ -59,8 +60,8 @@ function chunkModulesPlugin() {
 }
 
 export default defineConfig({
-  plugins: [react(), buildVersionPlugin(), chunkModulesPlugin()],
-  // The design system's sheets apply inside a tool screen only (scripts/toolScope.js).
+  plugins: [react(), buildVersionPlugin(), chunkModulesPlugin(), designShell()],
+  // The design system's sheets apply only to a page that has it switched on (scripts/toolScope.js).
   css: { postcss: { plugins: [toolScope()] } },
   test: {
     environment: 'happy-dom',

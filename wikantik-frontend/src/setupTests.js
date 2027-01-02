@@ -3,6 +3,8 @@ import { cleanup } from '@testing-library/react';
 import { afterEach } from 'vitest';
 
 afterEach(cleanup);
+// No test inherits the design system from the one before it (test/toolScreen.jsx switches it on).
+afterEach(() => document.documentElement.removeAttribute('data-design-system'));
 
 // happy-dom does not implement the modal-dialog methods (alert/confirm/prompt),
 // and vitest 4's happy-dom environment no longer auto-registers stubs the way

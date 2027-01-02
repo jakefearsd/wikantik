@@ -47,6 +47,13 @@ describe('Users in the design system', () => {
     expect(document.querySelectorAll('.ui-page-header .btn-primary')).toHaveLength(1);
   });
 
+  it.each([['the login name', 'BOB', 'bob'], ['the display name', 'Bob Builder', 'bob'], ['the email address', ' c@example ', 'charlie']])(
+    'finds a user by %s, and only that one', async (_, text, login) => {
+      await open();
+      fireEvent.change(screen.getByPlaceholderText('Filter users…'), { target: { value: text } });
+      expect(screen.getAllByRole('row').slice(1)).toEqual([row(login)]);
+    });
+
   it('creates a user', async () => {
     api.admin.createUser.mockResolvedValue({});
     await open();

@@ -3,14 +3,16 @@ import { MODAL_OPENED_EVENT } from './Modal';
 
 export const ToastContext = createContext(null);
 
+// The dialogs of the design system announce themselves under this name. It is written here, not imported: the system's
+// dialog would come into the chunk every reader loads. A test holds it to the copy's own name.
+const OPENED_EVENTS = [MODAL_OPENED_EVENT, 'wikantikwork:modal-opened'];
 const AUTO_DISMISS_MS = 5000;
 const MAX_TOASTS = 4;
 
 // Module-wide counter: toast ids stay unique across provider instances (e.g. in tests).
 let _nextId = 1;
 
-/** `containerProps` go on the element that holds the notices: a tool screen marks it as its own. */
-export function ToastProvider({ children, containerProps }) {
+export function ToastProvider({ children }) {
   const [toasts, setToasts] = useState([]);
   const timers = useRef({});
   const containerRef = useRef(null);
@@ -33,8 +35,8 @@ export function ToastProvider({ children, containerProps }) {
       }
     };
     raise();
-    document.addEventListener(MODAL_OPENED_EVENT, raise);
-    return () => document.removeEventListener(MODAL_OPENED_EVENT, raise);
+    OPENED_EVENTS.forEach((name) => document.addEventListener(name, raise));
+    return () => OPENED_EVENTS.forEach((name) => document.removeEventListener(name, raise));
   }, [toasts]);
 
   // Mirrors `toasts` synchronously: timers and ids are decided here, never inside a state updater (React may run an
@@ -94,7 +96,7 @@ export function ToastProvider({ children, containerProps }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div ref={containerRef} popover="manual" {...containerProps} className="wk-toast-container" aria-live="polite">
+      <div ref={containerRef} popover="manual" className="wk-toast-container" aria-live="polite">
         {toasts.map(toast => (
           <div
             key={toast.id}

@@ -8,13 +8,15 @@ let dir;
 const write = (rel, text) => writeFileSync(join(dir, rel), text);
 const map = (m) => { write('modules.json', JSON.stringify(m)); return join(dir, 'modules.json'); };
 const CLEAN = { 'assets/vendor-a.js': ['/w/node_modules/react-markdown/index.js'], 'assets/vendor-b.js': ['/w/x.js'] };
-const html = (...hrefs) => `<!doctype html><head>${hrefs.map((h) => `<link rel="modulepreload" crossorigin href="${h}">`).join('')}`
+const SHEET = '<link rel="stylesheet" crossorigin href="/assets/design-system-a.css" data-design-sheet disabled>';
+const html = (...hrefs) => `<!doctype html><html lang="en"><head><link rel="icon" href="/favicon.svg">${SHEET}${hrefs.map((h) => `<link rel="modulepreload" crossorigin href="${h}">`).join('')}`
   + '<script type="module" crossorigin src="/assets/index-a.js"></script></head>';
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'check-dist-'));
   mkdirSync(join(dir, 'assets'));
   write('assets/vendor-a.js', 'export const x = 1;');
+  write('favicon-design.svg', '<svg/>');
   write('assets/index-a.js', 'import("./mermaidRenderer-a.js")');
 });
 afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
@@ -42,7 +44,7 @@ describe('check-dist', () => {
   });
 
   it('fails a style sheet or a font from another host, in the shell or in a style sheet', () => {
-    write('index.html', `${html()}<link rel="stylesheet" href="https://fonts.example/css"><link rel="icon" href="/favicon.svg">`);
+    write('index.html', `${html()}<link rel="stylesheet" href="https://fonts.example/css">`);
     write('assets/index-a.css', "@import 'https://a.example/x.css';@font-face{src:url(//b.example/x.woff2)}a{background:url(./x.svg)}");
     const problems = checkDist(dir, map(CLEAN));
     expect(problems).toEqual([
@@ -57,23 +59,33 @@ describe('check-dist', () => {
     expect(selectorsOf(css)).toEqual(['.a,.b>c', '.d:after', 'e']);
   });
 
-  it('knows a selector that can match outside the tool scope', () => {
-    const inside = '[data-tool-scope]{}[data-tool-scope] .a+.b,:where([data-tool-scope]) a{}[data-theme=dark] [data-tool-scope] .c{}[data-tool-scope].d{}';
+  it('knows a selector that can match without the mark', () => {
+    const inside = 'html[data-design-system]{}[data-design-system] .a+.b,:where([data-design-system]) a{}html[data-design-system][data-theme=dark] .c{}html[data-design-system] body{}';
     expect(unscopedSelectors(inside)).toEqual([]);
-    expect(unscopedSelectors('.a{}[data-tool-scope]~.b{}[data-tool-scope] + .c{}.d [data-tool-scope]{}[data-tool-scope] .e,.f{}:not([data-tool-scope]) .g{}'))
-      .toEqual(['.a', '[data-tool-scope]~.b', '[data-tool-scope] + .c', '.d [data-tool-scope]', '.f', ':not([data-tool-scope]) .g']);
+    expect(unscopedSelectors('.a{}[data-design-system]~.b{}[data-design-system] + .c{}.d [data-design-system]{}[data-design-system] .e,.f{}:not([data-design-system]) .g{}[data-theme=dark] .h{}'))
+      .toEqual(['.a', '[data-design-system]~.b', '[data-design-system] + .c', '.d [data-design-system]', '.f', ':not([data-design-system]) .g', '[data-theme=dark] .h']);
   });
 
-  it('fails the design system outside its scope, or loaded by every page', () => {
+  it('fails the design system without its mark, or loaded with the switch off', () => {
     write('index.html', `${html()}<link rel="stylesheet" crossorigin href="/assets/index-a.css">`);
     write('assets/index-a.css', '.btn{top:0}');
-    write('assets/AdminLayout-a.css', '[data-tool-scope]{--brand-accent:#0b6b7a}[data-tool-scope] .btn{top:0}');
+    write('assets/design-system-a.css', 'html[data-design-system]{--brand-accent:#0b6b7a}[data-design-system] .btn{top:0}');
     expect(checkDist(dir, map(CLEAN))).toEqual([]);
-    write('assets/AdminLayout-a.css', ':root{--brand-accent:#0b6b7a}');
-    expect(checkDist(dir, map(CLEAN))).toEqual([expect.stringMatching(/AdminLayout-a\.css holds the design system and a selector outside its scope: :root/)]);
-    write('assets/AdminLayout-a.css', '');
-    write('assets/index-a.css', '[data-tool-scope] .btn{top:0}');
+    write('assets/design-system-a.css', ':root{--brand-accent:#0b6b7a}');
+    expect(checkDist(dir, map(CLEAN))).toEqual([expect.stringMatching(/design-system-a\.css holds the design system and a selector outside its scope: :root/)]);
+    write('assets/design-system-a.css', '');
+    write('assets/index-a.css', '[data-design-system] .btn{top:0}');
     expect(checkDist(dir, map(CLEAN))).toEqual([expect.stringMatching(/index\.html loads assets\/index-a\.css/)]);
+  });
+
+  it('fails a shell in which the server could not switch the design system on', () => {
+    write('index.html', html().replace(' data-design-sheet disabled', '').replace('/favicon.svg', '/icon.svg'));
+    rmSync(join(dir, 'favicon-design.svg'));
+    expect(checkDist(dir, map(CLEAN))).toEqual([
+      expect.stringMatching(/index\.html must have data-design-sheet disabled> exactly once/),
+      expect.stringMatching(/index\.html must have href="\/favicon\.svg" exactly once/),
+      expect.stringMatching(/favicon-design\.svg is missing/),
+    ]);
   });
 
   it('fails a style sheet that names a file from the server root, which a context path would break', () => {

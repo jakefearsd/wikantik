@@ -1,4 +1,4 @@
-import { useToolScope } from '../../tools/ToolScope';
+import { isDesignOn } from '../../tools/designOn';
 import ApiKeysScreen from '../../tools/admin/ApiKeysScreen';
 import { SCOPE_OPTIONS, useApiKeyAdmin, useApiKeyForm } from './useApiKeyAdmin';
 import AdminPage from './AdminPage';
@@ -74,7 +74,7 @@ const COLUMNS = [
 ];
 
 export default function AdminApiKeysPage() {
-  return useToolScope() ? <ApiKeysScreen /> : <WikiApiKeysPage />;
+  return isDesignOn() ? <ApiKeysScreen /> : <WikiApiKeysPage />;
 }
 
 /** Admin view of every API key (issue for any principal, revoke singly or in bulk), in the wiki's own look. */

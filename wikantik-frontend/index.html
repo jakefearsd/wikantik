@@ -15,6 +15,15 @@
         }
       } catch ( _ ) { /* storage unavailable: load the page as usual */ }
     </script>
+    <script>
+      // With the design system on (the server marks the root element), the theme the reader chose, before anything is drawn:
+      // light unless it was dark (hooks/useDarkMode.js writes the key).
+      if ( document.documentElement.hasAttribute( 'data-design-system' ) ) {
+        var chosen = null;
+        try { chosen = localStorage.getItem( 'wikantik-theme-choice' ); } catch ( _ ) { /* storage unavailable: light */ }
+        document.documentElement.setAttribute( 'data-theme', chosen === 'dark' ? 'dark' : 'light' );
+      }
+    </script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <style>
       /* Inline fallback styles — must not depend on external CSS */

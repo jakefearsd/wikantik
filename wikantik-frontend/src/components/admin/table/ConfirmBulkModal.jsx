@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import TextArea from '../../../design-system/TextArea';
 import ToolConfirm from '../../../tools/ToolConfirm';
-import { useToolScope } from '../../../tools/ToolScope';
+import { isDesignOn } from '../../../tools/designOn';
 import '../../../styles/admin.css';
 
 const SAMPLE_LIMIT = 5;
@@ -28,7 +28,7 @@ export default function ConfirmBulkModal({
 }) {
   const [reason, setReason] = useState('');
   const [reasonError, setReasonError] = useState(null);
-  const tool = useToolScope();
+  const tool = isDesignOn();
 
   const N = selectedRows.length;
   const confirmCfg = typeof action.confirm === 'object' ? action.confirm : null;

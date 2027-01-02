@@ -4,9 +4,6 @@ import { useAuth } from '../../hooks/useAuth';
 import { HOME_PATH } from '../../utils/homePage';
 import { staffSignInHref } from '../../utils/staffSignIn';
 
-// The look of the tool screens comes with this chunk; it matches nothing while the switch is off (tools/ToolScope.jsx).
-import '../../tools/styles';
-
 // App.jsx draws it in the rail slot; it is here so that it loads with the administration.
 export { default as ToolAdminSidebar } from '../../tools/ToolAdminSidebar';
 

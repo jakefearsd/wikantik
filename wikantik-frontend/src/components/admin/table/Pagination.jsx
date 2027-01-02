@@ -1,6 +1,6 @@
 import '../../../styles/admin.css';
 import Button from '../../../design-system/Button';
-import { useToolScope } from '../../../tools/ToolScope';
+import { isDesignOn } from '../../../tools/designOn';
 
 /**
  * Server-driven pagination footer for {@link AdminTable}.
@@ -21,7 +21,7 @@ import { useToolScope } from '../../../tools/ToolScope';
  * }} props
  */
 export default function Pagination({ currentPage, pageSize, totalCount, onPageChange, className }) {
-  const tool = useToolScope();
+  const tool = isDesignOn();
   if (!totalCount || totalCount <= 0) return null;
 
   const safePageSize = Math.max(1, pageSize | 0);

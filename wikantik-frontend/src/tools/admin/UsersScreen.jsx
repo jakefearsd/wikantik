@@ -11,7 +11,7 @@ import { useToast } from '../../hooks/useToast';
 import useAsyncAction from '../../hooks/useAsyncAction';
 import ToolConfirm from '../ToolConfirm';
 import ToolTable from '../ToolTable';
-import { Person, When, nameList } from '../cells';
+import { Person, When, filterBy, nameList } from '../cells';
 import UserDialog from './UserDialog';
 
 const COLUMNS = [
@@ -22,6 +22,8 @@ const COLUMNS = [
   { id: 'created', label: 'Created', sortable: true, render: (u) => <When at={u.created} /> },
   { id: 'lastLogin', label: 'Last login', sortable: true, render: (u) => <When at={u.lastLogin} never="Never" /> },
 ];
+
+const SEARCH = { placeholder: 'Filter users…', filterFn: filterBy('loginName', 'fullName', 'email') };
 
 const logins = (rows) => <p className="tool-quiet">{nameList(rows.map((u) => u.loginName))}</p>;
 
@@ -62,7 +64,7 @@ export default function UsersScreen() {
         actions={<Button variant="primary" onClick={newUser}>New user</Button>} />
 
       <ToolTable rows={users} getRowKey={(u) => u.loginName} columns={COLUMNS} selectable bulkActions={bulk} onBulkAction={handleBulkAction}
-        rowAction={acts} kindLabel="users" searchable={{ placeholder: 'Filter users…' }} initialSort={{ columnId: 'loginName', direction: 'asc' }}
+        rowAction={acts} kindLabel="users" searchable={SEARCH} initialSort={{ columnId: 'loginName', direction: 'asc' }}
         emptyMessage={users.length === 0
           ? <EmptyState message="Everybody who can sign in to the wiki is listed here." action={<Button onClick={newUser}>New user</Button>} />
           : 'No user matches the filter.'} />

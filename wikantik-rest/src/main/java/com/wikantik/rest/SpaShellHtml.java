@@ -147,6 +147,19 @@ final class SpaShellHtml {
     }
 
     /**
+     * Switch the design system on in the shell as it was built: mark the document (every rule of the system's style
+     * sheet asks for the mark, and the frontend reads it once at start), load that sheet, which the build names but
+     * disables, and show the system's icon. In the HTML, so the first paint has the right look and no script or request
+     * decides it. Run it before any page text is spliced in. The frontend's {@code scripts/designShell.js} does the
+     * same for its development server, and {@code scripts/check-dist.js} holds the build to these three marks.
+     */
+    static String withDesignSystem( final String html ) {
+        return html.replaceFirst( "<html\\b", "<html data-design-system" )
+                .replace( " data-design-sheet disabled", " data-design-sheet" )
+                .replace( "href=\"/favicon.svg\"", "href=\"/favicon-design.svg\"" );
+    }
+
+    /**
      * Rewrite the vite-built {@code index.html} so it works when deployed at a
      * non-root context path. Injects {@code window.__WIKANTIK_BASE__} so client
      * JavaScript can prefix its own fetch() calls. Also rewrites static

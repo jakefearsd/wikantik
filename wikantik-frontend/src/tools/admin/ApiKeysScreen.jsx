@@ -14,7 +14,7 @@ import RevealedTokenModal from '../../components/apikeys/RevealedTokenModal';
 import useAsyncAction from '../../hooks/useAsyncAction';
 import ToolConfirm from '../ToolConfirm';
 import ToolTable from '../ToolTable';
-import { Person, When, nameList } from '../cells';
+import { Person, When, filterBy, nameList } from '../cells';
 
 const nameOf = (k) => k.label || `key ${k.id}`;
 
@@ -36,6 +36,8 @@ const COLUMNS = [
   { id: 'createdAt', label: 'Created', sortable: true, render: (k) => <When at={k.createdAt} /> },
   { id: 'lastUsedAt', label: 'Last used', sortable: true, render: (k) => <When at={k.lastUsedAt} never="Never" /> },
 ];
+
+const SEARCH = { placeholder: 'Filter keys…', filterFn: filterBy('principalLogin', 'label', 'scope') };
 
 const BULK_ACTIONS = [{
   id: 'revoke',
@@ -68,7 +70,7 @@ export default function ApiKeysScreen() {
         actions={<Button variant="primary" onClick={newKey}>New API key</Button>} />
 
       <ToolTable rows={visible} getRowKey={(k) => String(k.id)} getRowName={nameOf} columns={COLUMNS} selectable bulkActions={BULK_ACTIONS}
-        onBulkAction={handleBulkAction} rowAction={rowAction} kindLabel="API keys" searchable={{ placeholder: 'Filter keys…' }}
+        onBulkAction={handleBulkAction} rowAction={rowAction} kindLabel="API keys" searchable={SEARCH}
         initialSort={{ columnId: 'createdAt', direction: 'desc' }}
         filters={<Checkbox label="Show revoked" checked={showRevoked} onChange={setShowRevoked} />}
         emptyMessage={visible.length === 0

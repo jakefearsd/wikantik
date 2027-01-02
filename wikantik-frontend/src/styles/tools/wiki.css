@@ -1,6 +1,6 @@
-/* The wiki's own classes inside a tool screen: what admin.css and globals.css draw there takes the design system's
-   colours and shape, so that a screen not yet built from its controls stands beside one that is. Every rule here is
-   limited to the tool screens by the build (scripts/toolScope.js); `:scope` is the element that carries the mark. */
+/* The wiki's own classes with the design system on: what admin.css and globals.css draw takes the system's colours and
+   shape, so that a screen not yet built from its controls stands beside one that is. The build limits every rule here
+   to a page that has the system on (scripts/toolScope.js). */
 
 /* Tokens only the wiki has, in terms of the system's. The ones a rule computes on :root must be set again here. */
 :root {
@@ -14,8 +14,13 @@
   font-weight: var(--font-weight-normal);
 }
 
-/* The holder of the notices is not a page: it has no ground. */
-:scope.wk-toast-container { background: transparent; }
+/* ---- What index.html shows until the app has started; its own rules name the wiki's fonts and colours ---- */
+#loading-fallback, #loading-fallback .shell-title { font-family: var(--font-ui); color: var(--text); }
+#loading-fallback .shell-title { font-size: var(--font-size-2xl); font-weight: var(--font-weight-bold); }
+#loading-spinner { border-color: var(--border); border-top-color: var(--accent); }
+#loading-error { background: var(--danger-bg); border-color: var(--border-strong); }
+#loading-error p { color: var(--text); }
+#loading-error a, #loading-error a:hover { background: var(--accent-fill); color: var(--on-fill); }
 
 /* ---- Frame ---- */
 .app-sidebar { background: var(--bg-sunken); }

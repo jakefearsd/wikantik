@@ -17,3 +17,9 @@ export function nameList(names, limit = 5) {
   const more = names.length - limit;
   return more > 0 ? `${names.slice(0, limit).join(', ')} and ${more} more` : names.join(', ');
 }
+
+/** A table's filter over the named fields of a row. A column that draws its cell is not searched unless it is named here. */
+export const filterBy = (...fields) => (row, query) => {
+  const wanted = query.trim().toLowerCase();
+  return fields.some((f) => String(row[f] ?? '').toLowerCase().includes(wanted));
+};

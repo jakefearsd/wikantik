@@ -411,12 +411,12 @@ wikantik.versioningFileProvider.cacheSize = ${WIKANTIK_VERSIONING_CACHE_SIZE}
 EOF
 fi
 
-# Optional: the Simple Agility design system on the administration screens.
+# Optional: the Simple Agility design system on every screen.
 #   WIKANTIK_UI_DESIGN_SYSTEM — true | false (default: ini bundle default = false).
 if [ -n "${WIKANTIK_UI_DESIGN_SYSTEM:-}" ]; then
   cat >> "${CONF_DIR}/wikantik-custom.properties" <<EOF
 
-# Design system on the tool screens (entrypoint-injected from env).
+# Design system (entrypoint-injected from env).
 wikantik.ui.designSystem = ${WIKANTIK_UI_DESIGN_SYSTEM}
 EOF
 fi

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import AdminTable from '../components/admin/table/AdminTable';
 import OverviewDashboard from '../components/admin/OverviewDashboard';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
@@ -46,6 +46,32 @@ describe('the table of a tool screen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry failed' }));
     await waitFor(() => expect(onBulkAction).toHaveBeenCalledTimes(2));
     expect(onBulkAction.mock.calls[1][1]).toEqual([ROWS[2]]);
+  });
+
+  it('takes no second act while one runs', async () => {
+    let finish;
+    const onBulkAction = vi.fn(() => new Promise((resolve) => { finish = resolve; }));
+    renderToolScreen(<AdminTable rows={ROWS} getRowKey={(r) => r.id} columns={COLUMNS} selectable bulkActions={[{ id: 'go', label: 'Go' }]} onBulkAction={onBulkAction} />);
+    fireEvent.click(screen.getByLabelText('Select all'));
+    fireEvent.click(screen.getByRole('button', { name: 'Go' }));
+    for (const name of ['Go', 'Clear selection']) expect(screen.getByRole('button', { name })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Go' }));
+    expect(onBulkAction).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('.tool-table-card')).toHaveAttribute('inert');
+    await act(async () => finish({ succeeded: [], failed: [{ id: 'a' }], status: 'failed' }));
+    expect(screen.getByRole('button', { name: 'Go' })).toBeEnabled();
+    expect(document.querySelector('.tool-table-card')).not.toHaveAttribute('inert');
+  });
+
+  it('keeps the selection when Escape leaves the question, and clears it when Escape comes from the table', () => {
+    const go = { id: 'go', label: 'Go', confirm: { title: 'Go?', confirmLabel: 'Go on' } };
+    renderToolScreen(<AdminTable rows={ROWS} getRowKey={(r) => r.id} columns={COLUMNS} selectable bulkActions={[go]} onBulkAction={vi.fn()} />);
+    fireEvent.click(screen.getByLabelText('Select all'));
+    fireEvent.click(screen.getByRole('button', { name: 'Go' }));
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Go on' }), { key: 'Escape' });
+    expect(screen.getByText('3 selected')).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByLabelText('Select a'), { key: 'Escape' });
+    expect(screen.queryByText('3 selected')).toBeNull();
   });
 
   it('pages, and says it is loading or empty', () => {

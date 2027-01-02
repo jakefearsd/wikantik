@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { useToolScope } from '../../../tools/ToolScope';
+import { isDesignOn } from '../../../tools/designOn';
 import ToolTable from '../../../tools/ToolTable';
 import { useAdminTable } from './useAdminTable';
 import SelectionBar from './SelectionBar';
@@ -93,7 +93,7 @@ function ToastBanner({ message, variant, onRetry, onDismiss }) {
  * `getRowKey` values.
  */
 export default function AdminTable(props) {
-  return useToolScope() ? <ToolTable {...props} /> : <WikiTable {...props} />;
+  return isDesignOn() ? <ToolTable {...props} /> : <WikiTable {...props} />;
 }
 
 /** The table in the wiki's own look. */

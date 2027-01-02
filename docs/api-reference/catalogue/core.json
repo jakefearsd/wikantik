@@ -769,7 +769,7 @@
         {
           "field": "designSystem",
           "type": "boolean",
-          "description": "wikantik.ui.designSystem: the tool screens use the Simple Agility design system."
+          "description": "wikantik.ui.designSystem: the wiki is drawn with the Simple Agility design system. For information: the page itself carries the switch."
         },
         {
           "field": "collab.enabled",

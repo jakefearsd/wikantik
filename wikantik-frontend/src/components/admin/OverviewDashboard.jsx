@@ -3,7 +3,7 @@ import { api } from '../../api/client';
 import { useAdminResource } from '../../queries/admin';
 import PageHeader from './PageHeader';
 import MetricCard from './MetricCard';
-import { useToolScope } from '../../tools/ToolScope';
+import { isDesignOn } from '../../tools/designOn';
 import '../../styles/admin.css';
 
 const POLL_MS = 20000; // live cards (load, embeddingActivity) refresh on this cadence
@@ -36,7 +36,7 @@ function metricCards() {
 
 export default function OverviewDashboard() {
   // In the design system a section starts with a heading; in the wiki's own look with a line of text.
-  const SectionTitle = useToolScope() ? 'h2' : 'div';
+  const SectionTitle = isDesignOn() ? 'h2' : 'div';
   // Polled every POLL_MS; an error replaces the page until the next poll succeeds.
   const { data, error } = useAdminResource(
     ['admin', 'overview'],

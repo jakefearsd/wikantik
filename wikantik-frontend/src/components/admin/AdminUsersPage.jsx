@@ -1,4 +1,4 @@
-import { useToolScope } from '../../tools/ToolScope';
+import { isDesignOn } from '../../tools/designOn';
 import UsersScreen from '../../tools/admin/UsersScreen';
 import { useGroupNames, useUserAdmin } from './useUserAdmin';
 import AdminPage from './AdminPage';
@@ -35,7 +35,7 @@ const COLUMNS = [
 ];
 
 export default function AdminUsersPage() {
-  return useToolScope() ? <UsersScreen /> : <WikiUsersPage />;
+  return isDesignOn() ? <UsersScreen /> : <WikiUsersPage />;
 }
 
 /** The screen in the wiki's own look. */

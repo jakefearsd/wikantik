@@ -31,6 +31,13 @@ describe('API keys in the design system', () => {
     expect(within(revoked).queryByRole('button')).toBeNull();
   });
 
+  it.each([['whom it runs as', 'Alice', 'laptop'], ['its label', 'ci-run', 'ci-runner'], ['its scope', 'mcp_admin', 'ci-runner']])(
+    'finds a key by %s, and only that one', async (_, text, label) => {
+      await open();
+      fireEvent.change(screen.getByPlaceholderText('Filter keys…'), { target: { value: text } });
+      expect(screen.getAllByRole('row').slice(1)).toEqual([screen.getByText(label).closest('tr')]);
+    });
+
   it('makes a key and shows it once; only its button closes it', async () => {
     const created = { ...key(9, 'dora', 'new'), token: 'wkk_secret', internalBaseUrl: 'http://wiki.lan:8080' };
     const make = vi.spyOn(api.admin, 'createApiKey').mockResolvedValue(created);

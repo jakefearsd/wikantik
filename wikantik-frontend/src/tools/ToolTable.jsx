@@ -23,29 +23,29 @@ function RowActs({ row, name, acts }) {
   );
 }
 
-/** What can be done with the selected rows. An act that is not possible says why beside itself. */
-function SelectionActs({ count, rows, actions, onAction, onClear }) {
+/** What can be done with the selected rows; nothing while an act runs. An act that is not possible says why beside itself. */
+function SelectionActs({ count, rows, actions, busy, onAction, onClear }) {
   const why = actions.map((a) => (a.disabled ? a.disabled(rows) : false));
   return (
     <div className="tool-selection" role="toolbar" aria-label="Bulk actions">
       <span className="tool-selection-count">{count} selected</span>
       {actions.map((a, i) => (
-        <Button key={a.id} size="sm" className={a.variant === 'danger' ? 'tool-danger-text' : ''} disabled={Boolean(why[i])}
+        <Button key={a.id} size="sm" className={a.variant === 'danger' ? 'tool-danger-text' : ''} disabled={busy || Boolean(why[i])}
           onClick={() => onAction(a)}>
           {a.label}
         </Button>
       ))}
       {why.filter(Boolean).map((reason) => <span className="tool-selection-why" key={reason}>{reason}</span>)}
-      <Button size="sm" variant="subtle" onClick={onClear} aria-label="Clear selection">Clear</Button>
+      <Button size="sm" variant="subtle" disabled={busy} onClick={onClear} aria-label="Clear selection">Clear</Button>
     </div>
   );
 }
 
-function Notice({ toast, onDismiss }) {
+function Notice({ toast, busy, onDismiss }) {
   return (
     <div className={`tool-notice tool-notice-${toast.variant}`} role="status" aria-live="polite">
       <span>{toast.message}</span>
-      {toast.onRetry && <Button size="sm" onClick={toast.onRetry}>Retry failed</Button>}
+      {toast.onRetry && <Button size="sm" disabled={busy} onClick={toast.onRetry}>Retry failed</Button>}
       <Button size="sm" variant="subtle" aria-label="Dismiss" onClick={onDismiss}><Icon name="close" /></Button>
     </div>
   );
@@ -64,11 +64,13 @@ export default function ToolTable(props) {
   const t = useAdminTable(props);
   const colSpan = columns.length + (selectable ? 1 : 0) + (rowAction ? 1 : 0);
   const selecting = t.hasActions && t.selected.size > 0;
+  // The question before an act is drawn elsewhere on the page, but React passes its keys on to here.
+  const onKeyDown = (e) => { if (e.currentTarget.contains(e.target)) t.handleKeyDown(e); };
   const message = loading ? loadingLabel : t.sortedRows.length === 0 && (emptyState ?? emptyMessage ?? 'No items found.');
 
   return (
-    <div className={`tool-table tool-table-${density}`} tabIndex={0} onKeyDown={t.handleKeyDown} role="group" aria-label={`Table of ${kindLabel}`}>
-      {t.toast && <Notice toast={t.toast} onDismiss={t.dismissToast} />}
+    <div className={`tool-table tool-table-${density}`} tabIndex={0} onKeyDown={onKeyDown} role="group" aria-label={`Table of ${kindLabel}`}>
+      {t.toast && <Notice toast={t.toast} busy={t.dispatching} onDismiss={t.dismissToast} />}
 
       {(t.searchCfg || filters || selecting) && (
         <div className="tool-filters">
@@ -77,12 +79,12 @@ export default function ToolTable(props) {
           )}
           {filters}
           {selecting && (
-            <SelectionActs count={t.selected.size} rows={t.selectedRows} actions={bulkActions} onAction={t.handleActionClick} onClear={t.clear} />
+            <SelectionActs count={t.selected.size} rows={t.selectedRows} actions={bulkActions} busy={t.dispatching} onAction={t.handleActionClick} onClear={t.clear} />
           )}
         </div>
       )}
 
-      <div className="tool-table-card" aria-busy={t.dispatching || undefined}>
+      <div className="tool-table-card" aria-busy={t.dispatching || undefined} inert={t.dispatching}>
         <table>
           <thead>
             <tr>

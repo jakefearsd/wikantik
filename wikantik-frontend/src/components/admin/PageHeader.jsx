@@ -1,12 +1,12 @@
 // PageHeader.jsx
 import ToolPageHeader from '../../design-system/PageHeader';
-import { useToolScope } from '../../tools/ToolScope';
+import { isDesignOn } from '../../tools/designOn';
 
 // Uniform admin page header: serif title (editorial chrome) + description +
 // right-aligned actions slot. Adopted by every admin page so headers stop drifting.
 // `toolTitle` is the title in sentence case for the design system (SDS-24), where it differs.
 export default function PageHeader({ title, toolTitle = title, description, actions }) {
-  const tool = useToolScope();
+  const tool = isDesignOn();
   if (tool) {
     return (
       <div className="tool-page-head">

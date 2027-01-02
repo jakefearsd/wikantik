@@ -1,5 +1,5 @@
 import ToolConfirm from '../../tools/ToolConfirm';
-import { useToolScope } from '../../tools/ToolScope';
+import { isDesignOn } from '../../tools/designOn';
 
 // ConfirmDialog.jsx
 // Shared modal confirmation dialog for destructive/impactful admin actions: render it
@@ -15,7 +15,7 @@ export default function ConfirmDialog({
   onConfirm,
   onCancel,
 }) {
-  const tool = useToolScope();
+  const tool = isDesignOn();
   if (tool) {
     return (
       <ToolConfirm title={title} confirmLabel={confirmLabel} cancelLabel={cancelLabel} danger={danger} onConfirm={onConfirm} onCancel={onCancel}>

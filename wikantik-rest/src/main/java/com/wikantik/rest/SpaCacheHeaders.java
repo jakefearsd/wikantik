@@ -33,9 +33,9 @@ import java.io.InputStream;
 
 /**
  * Caching headers and validators for the SPA shell response. The weak ETag of a server-rendered page is a pure
- * function of (shell build, page version, mtime, viewer-allowed, tracker tag, SEO policy and, for a per-viewer page,
- * the anonymous audience), so a copy cached for one audience can never be confirmed for another. Logs under the
- * filter's logger name.
+ * function of (shell build, design system switch, page version, mtime, viewer-allowed, tracker tag, SEO policy and,
+ * for a per-viewer page, the anonymous audience), so a copy cached for one audience can never be confirmed for
+ * another. Logs under the filter's logger name.
  */
 final class SpaCacheHeaders {
 
@@ -79,7 +79,8 @@ final class SpaCacheHeaders {
         final Engine policyEngine = access.resolveEngine();
         final String policyFp = policyEngine == null ? "" : access.seoPolicy( policyEngine ).noindexFingerprint();
         final String featuredFp = featuredFingerprint( policyEngine, cacheablePage );
-        final String etag = etagFor( shellFingerprint( req.getServletContext() ) + policyFp + trackerFp + featuredFp,
+        final String designFp = access.designSystem() ? "-ds" : "";
+        final String etag = etagFor( shellFingerprint( req.getServletContext() ) + designFp + policyFp + trackerFp + featuredFp,
                 Math.max( cacheablePage.getVersion(), 1 ), lm, view.viewAllowed(), view.viewerDependent() );
         resp.setHeader( "ETag", etag );
         resp.setHeader( "Cache-Control", "private, no-cache" );

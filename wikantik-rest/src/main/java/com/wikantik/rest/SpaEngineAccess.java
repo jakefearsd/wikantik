@@ -22,9 +22,12 @@ import com.wikantik.analytics.AnalyticsSettings;
 import com.wikantik.api.core.Engine;
 import com.wikantik.api.spi.Wiki;
 import com.wikantik.ui.SeoPolicy;
+import com.wikantik.util.TextUtil;
 import jakarta.servlet.ServletContext;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+
+import java.util.Properties;
 
 /**
  * The engine-derived, lazily cached inputs {@link SpaRoutingFilter} and its collaborators share: the resolved
@@ -41,6 +44,7 @@ final class SpaEngineAccess {
     private volatile SeoPolicy seoPolicy;
     private volatile Engine seoPolicyEngine;
     private volatile AnalyticsSettings analytics;
+    private volatile Boolean designSystem;
 
     void init( final ServletContext servletContext ) {
         this.servletContext = servletContext;
@@ -97,5 +101,20 @@ final class SpaEngineAccess {
             analytics = a;
         }
         return a;
+    }
+
+    /** Whether the wiki is drawn with the design system ({@code wikantik.ui.designSystem}); off until the engine is there. */
+    boolean designSystem() {
+        Boolean on = designSystem;
+        if ( on == null ) {
+            final Engine eng = resolveEngine();
+            if ( eng == null ) {
+                return false;
+            }
+            final Properties props = eng.getWikiProperties();
+            on = props != null && TextUtil.getBooleanProperty( props, CapabilitiesResource.PROP_DESIGN_SYSTEM, false );
+            designSystem = on;
+        }
+        return on;
     }
 }

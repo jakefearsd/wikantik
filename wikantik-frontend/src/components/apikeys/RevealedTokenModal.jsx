@@ -1,4 +1,4 @@
-import { useToolScope } from '../../tools/ToolScope';
+import { isDesignOn } from '../../tools/designOn';
 import TokenDialog from '../../tools/TokenDialog';
 import { useTokenCopy } from './useTokenCopy';
 
@@ -9,7 +9,7 @@ import { useTokenCopy } from './useTokenCopy';
  * overlay has no backdrop-click handler, so the token is not dismissed by accident).
  */
 function RevealedTokenModal(props) {
-  return useToolScope() ? <TokenDialog {...props} /> : <WikiTokenModal {...props} />;
+  return isDesignOn() ? <TokenDialog {...props} /> : <WikiTokenModal {...props} />;
 }
 
 /** The dialog in the wiki's own look. */

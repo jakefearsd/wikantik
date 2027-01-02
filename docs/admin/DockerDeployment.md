@@ -523,6 +523,10 @@ Reporting never changes the exit code.
   "${EDITOR:-nano}" ~/.config/wikantikwork/report-wikantik-wiki.env   # WORK_API_URL=https://… and WORK_API_TOKEN=…
   ```
 
+  The key goes to an `https` address, or to an `http` one only inside a private network: a private IP address, a name without a
+  dot, or a name ending in `.lan`, `.internal`, `.local` or `.home.arpa`. To another address nothing is sent, and the deploy's
+  last line names the setting. The same holds for `ONCALL_CHANGE_URL`.
+
 - **By hand:** `bin/remote.sh report --help` lists the options, and `bin/remote.sh report --resend` sends what could not be
   sent (kept in `~/.local/state/wikantikwork/reports-wikantik-wiki`; the next deploy sends it too). Use this command, not
   `bin/report-deployment.sh` itself, which looks for its key elsewhere.

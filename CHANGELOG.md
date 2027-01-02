@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Security: a deploy reports itself (`bin/report-deployment.sh`, WikantikWork's file) only to an `https` address, or to an `http` one inside a private network; to another address the key is not sent and the deploy's last line names the setting (SA-131).
+
 ## [2.14.6] - 2027-01-02
 
 - Changed: with `wikantik.ui.designSystem` on, **Edit** and **Rename** of an article stand in the top bar and stay in reach while you scroll. On a phone **Edit** is an icon there and **Rename** stays on the page; **Delete** stays on the page everywhere. The bar also fits windows of 769 to 1280 pixels with these buttons in it.

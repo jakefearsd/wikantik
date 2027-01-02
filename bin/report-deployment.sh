@@ -19,6 +19,8 @@
 # Address and token: WORK_API_URL and WORK_API_TOKEN together, or else ~/.config/wikantikwork/report.env (KEY=VALUE lines, read as data,
 # refused unless mode 600). WORK_REPORT_PRODUCT (either place) is the product's key, default wikantikwork. Without a
 # token nothing is reported. The token is never an argument, never printed and never in a kept report.
+# Either address (this one and On-Call's below) must be https, or http only to a private IP address, a name without a dot, or a
+# name ending .lan, .internal, .local or .home.arpa (SA-131): a key is not sent in the clear to anywhere else.
 # A report that cannot be sent is kept in ~/.local/state/wikantikwork/reports (mode 700), one file per report, and sent by the next
 # run, oldest first; sending one twice does no harm. One the server refuses for what it says goes to refused/ there, with
 # the reason, and is not sent again. WORK_REPORT_TIMEOUT: seconds for one answer (default 10); a run takes at most 3 times that (5 with On-Call set up).
@@ -42,12 +44,46 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 # -I: no user site, no imports from the current folder.
 exec python3 -I - "${ROOT}" "$@" <<'PY'
-import argparse, datetime, fcntl, json, os, pathlib, re, signal, stat, subprocess, sys, time
+import argparse, datetime, fcntl, ipaddress, json, os, pathlib, re, signal, stat, subprocess, sys, time
 import types, urllib.error, urllib.parse, urllib.request, uuid
 
 ROOT = sys.argv[1]
 MAX_COMMITS = 2000
 VERSION = re.compile(r"[A-Za-z0-9._+-]{1,60}")
+HTTP_RULE = ("must be https, or http only to a private IP address, a name without a dot, "
+             "or a name ending .lan, .internal, .local or .home.arpa")
+INSIDE_ENDINGS = (".lan", ".internal", ".local", ".home.arpa")
+
+
+def address_checks(url):
+    """(a plain http(s) address, and one a key may travel to): https to any host; http only inside (SA-131)."""
+    try:
+        u = urllib.parse.urlsplit(url)
+        host = (u.hostname or "").lower()
+        u.port   # a port that is not a number raises here
+        good = u.scheme in ("http", "https") and host and not u.username and not u.query and not re.search(r"\s", url)
+    except ValueError:
+        return False, False
+    if not good:
+        return False, False
+    if u.scheme == "https":
+        return True, True
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        ip = None
+    if ip is not None:
+        ip = getattr(ip, "ipv4_mapped", None) or ip
+        if ip.version == 4:   # loopback and the three private ranges; never link-local, where cloud metadata is
+            return True, any(ip in ipaddress.ip_network(n) for n in ("127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
+        return True, ip.is_loopback or ip in ipaddress.ip_network("fc00::/7")
+    if host.endswith(".") or re.fullmatch(r"[0-9.]+", host):   # a trailing dot; digits and dots are an address, however short
+        return True, False
+    if "." not in host:
+        return True, host[0].isalpha()   # a bare number is an address
+    return True, host.endswith(INSIDE_ENDINGS)
+
+
 KEEP_STATUSES = {401, 403, 404, 408, 429}   # not (only) about the report itself: right later, once set up or up again
 
 
@@ -153,13 +189,11 @@ class Settings:
         self.off = not self.problem and not self.token
         if self.problem or self.off:
             return
-        try:
-            u = urllib.parse.urlsplit(self.url)
-            good = u.scheme in ("http", "https") and u.hostname and not u.username and not u.query and not re.search(r"\s", self.url)
-        except ValueError:
-            good = False
+        good, inside = address_checks(self.url)
         if not good:
             self.problem = "WORK_API_URL is missing or not a plain http(s) address"
+        elif not inside:
+            self.problem = "WORK_API_URL " + HTTP_RULE
         elif not re.fullmatch(r"[\x21-\x7e]+", self.token):
             self.problem = "WORK_API_TOKEN is malformed (a space, a line break or a character that is not plain ASCII)"
 
@@ -402,13 +436,12 @@ def oncall_server(settings):
     if target is None:
         return None
     url, key = target
-    try:
-        u = urllib.parse.urlsplit(url)
-        good = u.scheme in ("http", "https") and u.hostname and not u.username and not u.query and not re.search(r"\s", url)
-    except ValueError:
-        good = False
+    good, inside = address_checks(url)
     if not good or not re.fullmatch(r"[\x21-\x7e]+", key):
         say("On-Call was not told of the change: ONCALL_CHANGE_URL or ONCALL_CHANGE_KEY is malformed")
+        return None
+    if not inside:
+        say("On-Call was not told of the change: ONCALL_CHANGE_URL " + HTTP_RULE)
         return None
     server = Server(types.SimpleNamespace(url=url, token=key, label="On-Call", hide=(url,)))
     server.deadline = time.monotonic() + server.timeout   # kept changes wait for the next run, not for a slow On-Call

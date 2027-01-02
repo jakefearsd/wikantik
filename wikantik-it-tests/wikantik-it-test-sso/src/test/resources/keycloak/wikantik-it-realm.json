@@ -89,6 +89,15 @@
       "credentials": [{ "type": "password", "value": "testpass", "temporary": false }]
     },
     {
+      "username": "staffer",
+      "enabled": true,
+      "email": "staffer@example.com",
+      "emailVerified": true,
+      "firstName": "Broker",
+      "lastName": "Staffer",
+      "credentials": [{ "type": "password", "value": "testpass", "temporary": false }]
+    },
+    {
       "username": "janne",
       "enabled": true,
       "email": "janne@example.com",

@@ -186,6 +186,67 @@ class BrokeredSignInIT {
         assertSignedOutSoon( reader );
     }
 
+    /**
+     * SA-119: one person, two realms. As a reader they administer nothing, as staff they do, on the same account; the end of
+     * the staff session takes only that away, and signing out ends both sessions.
+     */
+    @Test
+    void staffAdministerThroughTheirOwnRealmOnly() throws Exception {
+        final Browser person = new Browser();
+        person.signIn( "staffer" );
+        final JsonObject credentials = new JsonObject();
+        credentials.addProperty( "username", Env.LOGIN_JANNE_USERNAME );
+        credentials.addProperty( "password", Env.LOGIN_JANNE_PASSWORD );
+        final Browser administrator = new Browser();
+        administrator.post( Env.TESTS_BASE_URL + "/api/auth/login", credentials.toString() );
+        assertEquals( 200, administrator.put( Env.TESTS_BASE_URL + "/admin/groups/Admin", "{\"members\":[\"janne\",\"staffer\"]}" ).statusCode() );
+        assertEquals( 403, person.administration(), "a reader's sign-in gives no administration, whoever it is" );
+
+        person.signInAsStaff();
+        assertEquals( "staffer", person.wikiLogin() );
+        assertEquals( 200, person.administration() );
+        assertEquals( 2, rows( "SELECT count(*) FROM sso_identity WHERE login_name = 'staffer'" ), "both realms, one account" );
+        assertEquals( 1, rows( "SELECT count(*) FROM users WHERE email = 'staffer@example.com'" ) );
+
+        endStaffSessionsOf( "staffer" );
+        final long deadline = System.nanoTime() + Duration.ofSeconds( 10 ).toNanos();
+        while( person.administration() == 200 ) {
+            assertTrue( System.nanoTime() < deadline, "still administers 10 seconds after the staff session ended" );
+            Thread.sleep( 200 );
+        }
+        assertEquals( "staffer", person.wikiLogin(), "the reader's session goes on" );
+
+        person.signInAsStaff();
+        assertEquals( 200, person.administration() );
+        final String signOutUrl = person.signOut();
+        assertTrue( signOutUrl.startsWith( KEYCLOAK + "/realms/internal/" ), signOutUrl );
+        person.open( signOutUrl );
+        assertEquals( List.of( Env.TESTS_BASE_URL + "/sso/staff/signed-out", Env.TESTS_BASE_URL + "/" ),
+                person.trail.stream().filter( u -> u.startsWith( Env.TESTS_BASE_URL ) ).map( u -> u.replaceFirst( "\\?.*", "" ) ).toList(),
+                "no question is asked on the way: " + person.trail );
+        assertTrue( person.visited( KEYCLOAK + "/realms/accounts/protocol/openid-connect/logout" ), person.trail.toString() );
+        assertNull( person.wikiLogin() );
+        person.open( Env.TESTS_BASE_URL + "/sso/login" );
+        assertTrue( person.visited( STAND_IN_LOGIN ), "the readers' session is over: " + person.trail );
+        assertTrue( person.open( Env.TESTS_BASE_URL + "/sso/staff/login" ).body().contains( "/realms/internal/broker/google/login" ),
+                "and the staff one: " + person.trail );
+    }
+
+    private static void endStaffSessionsOf( final String username ) throws Exception {
+        final HttpClient http = HttpClient.newHttpClient();
+        final String bearer = adminBearer();
+        final String realm = KEYCLOAK + "/admin/realms/internal";
+        final String id = GSON.fromJson( http.send( HttpRequest.newBuilder( URI.create( realm + "/users?exact=true&username=" + username ) )
+                        .header( "Authorization", bearer ).build(), HttpResponse.BodyHandlers.ofString() ).body(), JsonArray.class )
+                .get( 0 ).getAsJsonObject().get( "id" ).getAsString();
+        final JsonArray sessions = GSON.fromJson( http.send( HttpRequest.newBuilder( URI.create( realm + "/users/" + id + "/sessions" ) )
+                .header( "Authorization", bearer ).build(), HttpResponse.BodyHandlers.ofString() ).body(), JsonArray.class );
+        assertEquals( 1, sessions.size() );
+        assertEquals( 204, http.send( HttpRequest.newBuilder(
+                        URI.create( realm + "/sessions/" + sessions.get( 0 ).getAsJsonObject().get( "id" ).getAsString() ) )
+                .header( "Authorization", bearer ).DELETE().build(), HttpResponse.BodyHandlers.ofString() ).statusCode() );
+    }
+
     @Test
     void aForgedLogoutTokenEndsNobody() throws Exception {
         final Browser reader = new Browser();
@@ -274,6 +335,7 @@ class BrokeredSignInIT {
 
         private static final Pattern LOGIN_FORM = Pattern.compile( "<form\\b[^>]*\\bid=\"kc-form-login\"[^>]*>" );
         private static final Pattern ACTION = Pattern.compile( "\\baction=\"([^\"]+)\"" );
+        private static final Pattern GOOGLE_LINK = Pattern.compile( "href=\"([^\"]*/broker/google/login[^\"]*)\"" );
         private static final int MAX_REDIRECTS = 20;
 
         private record Key( String name, String path ) { }
@@ -300,6 +362,26 @@ class BrokeredSignInIT {
             final String landed = trail.getLast();
             assertTrue( landed.startsWith( Env.TESTS_BASE_URL ), "back on the wiki, not at " + trail );
             return landed;
+        }
+
+        /** Through the staff realm, whose page offers Google; the stand-in there knows this browser already. */
+        void signInAsStaff() throws Exception {
+            final HttpResponse< String > page = open( Env.TESTS_BASE_URL + "/sso/staff/login" );
+            final Matcher google = GOOGLE_LINK.matcher( page.body() );
+            assertTrue( google.find(), "the staff realm offers Google, at " + trail );
+            open( page.uri().resolve( google.group( 1 ).replace( "&amp;", "&" ) ).toString() );
+            assertTrue( trail.getLast().startsWith( Env.TESTS_BASE_URL ) && !trail.getLast().contains( "error=" ), trail.toString() );
+        }
+
+        /** The status an administration address answers with. */
+        int administration() throws Exception {
+            return send( HttpRequest.newBuilder( URI.create( Env.TESTS_BASE_URL + "/admin/groups" ) ).header( "Accept", "application/json" ) )
+                    .statusCode();
+        }
+
+        HttpResponse< String > put( final String url, final String json ) throws Exception {
+            return send( HttpRequest.newBuilder( URI.create( url ) ).header( "Content-Type", "application/json" )
+                    .PUT( HttpRequest.BodyPublishers.ofString( json ) ) );
         }
 
         HttpResponse< String > open( final String url ) throws Exception {

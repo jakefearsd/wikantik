@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.14.4] - 2027-01-02
+
 - Fixed: with `wikantik.ui.designSystem` on, the menu under the signed-in reader's name no longer scrolls a few pixels sideways (design system 0.3.1).
 
 ## [2.14.3] - 2027-01-02

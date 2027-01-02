@@ -2779,7 +2779,7 @@ GET /api/changes [Origin: https://app.example]
 == 404 [Content-Type: application/json;charset=UTF-8, Content-Length: 96] {"error":true,"status":404,"message":"The requested resource [/api/changes/x] is not available"}
 POST /api/changes/x
 POST /api/changes/x [Content-Type: application/json] [broken
-== 200 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Content-Type: application/json;charset=UTF-8, Content-Length: 216] {"citations":true,"collab":{"enabled":false},"connectors":true,"genaiMode":"full","ha":{"leaseSupported":true,"mode":"single"},"hybridSearch":true,"ontology":true}
+== 200 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Content-Type: application/json;charset=UTF-8, Content-Length: 241] {"citations":true,"collab":{"enabled":false},"connectors":true,"designSystem":false,"genaiMode":"full","ha":{"leaseSupported":true,"mode":"single"},"hybridSearch":true,"ontology":true}
 GET /api/capabilities
 GET /api/capabilities;v=1
 GET /api/capabilities?q=x&limit=1
@@ -2788,9 +2788,9 @@ GET /api/capabilities/
 == 404 [Cache-Control: private, Content-Type: application/json;charset=UTF-8, Content-Length: 101] {"error":true,"status":404,"message":"The requested resource [/api/capabilities/x] is not available"}
 GET /api/capabilities/x
 GET /api/capabilities/x [Origin: https://app.example]
-== 200 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Content-Type: application/json;charset=UTF-8, Content-Length: 216] 
+== 200 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Content-Type: application/json;charset=UTF-8, Content-Length: 241] 
 HEAD /api/capabilities
-== 200 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Vary: Origin, Access-Control-Allow-Origin: https://app.example, Content-Type: application/json;charset=UTF-8, Content-Length: 216] {"citations":true,"collab":{"enabled":false},"connectors":true,"genaiMode":"full","ha":{"leaseSupported":true,"mode":"single"},"hybridSearch":true,"ontology":true}
+== 200 [Cache-Control: private, Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS, Access-Control-Allow-Headers: Content-Type, Authorization, Vary: Origin, Access-Control-Allow-Origin: https://app.example, Content-Type: application/json;charset=UTF-8, Content-Length: 241] {"citations":true,"collab":{"enabled":false},"connectors":true,"designSystem":false,"genaiMode":"full","ha":{"leaseSupported":true,"mode":"single"},"hybridSearch":true,"ontology":true}
 GET /api/capabilities [Origin: https://app.example]
 == 404 [Content-Type: application/json;charset=UTF-8, Content-Length: 101] {"error":true,"status":404,"message":"The requested resource [/api/capabilities/x] is not available"}
 POST /api/capabilities/x

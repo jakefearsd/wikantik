@@ -25,6 +25,7 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 import jakarta.mail.MessagingException;
 import java.net.InetAddress;
+import java.net.SocketTimeoutException;
 import java.net.UnknownHostException;
 import java.time.Instant;
 import java.util.Properties;
@@ -66,6 +67,8 @@ class MailUtilSmtpKeepAliveTest {
     /** Fixed prefix so the mail filters to a label client-side and greps out of relay logs. */
     static final String SUBJECT_PREFIX = "[wikantik-smtp-keepalive]";
 
+    private static final int TRIES = 3;
+
     @Test
     @EnabledIfEnvironmentVariable( named = ENV_HOST, matches = ".+" )
     void sendsKeepAliveMailThroughTheConfiguredRelay() {
@@ -82,12 +85,68 @@ class MailUtilSmtpKeepAliveTest {
         final String subject = SUBJECT_PREFIX + " " + hostname() + " " + sentAt;
 
         try {
-            MailUtil.sendMessage( props, recipient, subject, body( recipient, sentAt ) );
+            patiently( () -> MailUtil.sendMessage( props, recipient, subject, body( recipient, sentAt ) ) );
         } catch( final MessagingException e ) {
-            Assertions.fail( "The SMTP relay rejected the keep-alive message. The credential in "
-                             + ENV_PASSWORD + " may have expired or been revoked — check the relay "
-                             + "dashboard before assuming this is a transient network fault.", e );
+            Assertions.fail( timedOut( e )
+                    ? "The SMTP relay did not answer in time, " + TRIES + " times in a row. This says nothing about the credential."
+                    : "The SMTP relay rejected the keep-alive message. The credential in " + ENV_PASSWORD + " may have expired "
+                      + "or been revoked — check the relay dashboard before assuming this is a transient network fault.", e );
         }
+    }
+
+    /** One slow answer of the relay says nothing about the credential, and must not cost a whole build. */
+    @Test
+    void aSlowRelayIsAskedAgainAndARejectionIsNot() throws Exception {
+        final MessagingException slow = new MessagingException( "Exception reading response", new SocketTimeoutException( "Read timed out" ) );
+        final MessagingException rejected = new MessagingException( "535 Authentication failed" );
+        final int[] calls = { 0 };
+        patiently( () -> {
+            if( ++calls[ 0 ] < TRIES ) {
+                throw slow;
+            }
+        } );
+        Assertions.assertEquals( TRIES, calls[ 0 ] );
+
+        calls[ 0 ] = 0;
+        Assertions.assertSame( slow, Assertions.assertThrows( MessagingException.class, () -> patiently( () -> {
+            calls[ 0 ]++;
+            throw slow;
+        } ) ) );
+        Assertions.assertEquals( TRIES, calls[ 0 ], "a relay that never answers fails the build" );
+
+        calls[ 0 ] = 0;
+        Assertions.assertSame( rejected, Assertions.assertThrows( MessagingException.class, () -> patiently( () -> {
+            calls[ 0 ]++;
+            throw rejected;
+        } ) ) );
+        Assertions.assertEquals( 1, calls[ 0 ] );
+    }
+
+    private interface Send {
+        void run() throws MessagingException;
+    }
+
+    private static void patiently( final Send send ) throws MessagingException {
+        for( int attempt = 1; ; attempt++ ) {
+            try {
+                send.run();
+                return;
+            } catch( final MessagingException e ) {
+                if( attempt == TRIES || !timedOut( e ) ) {
+                    throw e;
+                }
+                System.out.println( "The SMTP relay did not answer in time; trying again (" + attempt + " of " + TRIES + ")" );
+            }
+        }
+    }
+
+    private static boolean timedOut( final Throwable e ) {
+        for( Throwable t = e; t != null; t = t.getCause() ) {
+            if( t instanceof SocketTimeoutException ) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

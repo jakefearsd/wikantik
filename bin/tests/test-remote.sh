@@ -733,6 +733,7 @@ case "\$1" in
     image) i="\$(id "\${*: -1}")" || exit 1
            case "\$*" in
                *RepoTags*) awk -v i="\$i" '\$2 == i { print \$1 }' "\$T" ;;
+               *revision*) knob "\${REVS:-}" "\${*: -1}" "" ;;
                *version*)  knob "\${LABELS:-}" "\${*: -1}" "\${LABEL-1.1.0}" ;;
                *)          echo "\$i" ;;
            esac ;;
@@ -781,8 +782,17 @@ STUB
 #!/usr/bin/env bash
 echo "\$*" >> "${dir}/bluegreen.log"
 echo "bluegreen \$*" >> "${dir}/order.log"
+echo "\${BG_SAYS:-}"
 exit "\${BG_RC:-0}"
 STUB
+    # What would be told to WikantikWork: one line per call, arguments between bars. It fails, which must not matter.
+    cat > "${dir}/bin/report-deployment.sh" <<STUB
+#!/usr/bin/env bash
+{ printf '%s|' "\$@"; echo; } >> "${dir}/reports.log"
+echo "\${WORK_REPORT_PRODUCT} \${WORK_REPORT_ENV_FILE} \${WORK_REPORT_STATE_DIR}" > "${dir}/reports.settings"
+exit 1
+STUB
+    chmod +x "${dir}/bin/report-deployment.sh"; : > "${dir}/reports.log"
     rm -f "${dir}/repo/.topology"
     if [[ -n "${BG:-}" ]]; then
         printf 'bluegreen\n' > "${dir}/repo/.topology"
@@ -1042,11 +1052,14 @@ _body_schema_check_dry_run() {
     grep -q -- 'run --rm --no-deps -T wikantik' <<<"${out}" || fail "deploy dry-run check is not a one-off run: ${out}"
     out="$("${FAKE_ENV}/bin/remote.sh" --dry-run rollback 2>&1)" || fail "rollback dry-run: ${out}"
     grep -q 'contract-check rollback' <<<"${out}" || fail "rollback dry-run does not show the check: ${out}"
-    "${FAKE_ENV}/bin/remote.sh" deploy --help | grep -q 'schema check' || fail "deploy --help does not mention the schema check"
-    "${FAKE_ENV}/bin/remote.sh" rollback --help | grep -q 'schema check' || fail "rollback --help does not mention the schema check"
+    out="$("${FAKE_ENV}/bin/remote.sh" deploy --help)" # not piped: grep -q leaves early, and pipefail reports that
+    grep -q 'schema check' <<<"${out}" || fail "deploy --help does not mention the schema check"
+    out="$("${FAKE_ENV}/bin/remote.sh" rollback --help)" # not piped: grep -q leaves early, and pipefail reports that
+    grep -q 'schema check' <<<"${out}" || fail "rollback --help does not mention the schema check"
     local cmd
     for cmd in deploy rollback; do
-        "${FAKE_ENV}/bin/remote.sh" "${cmd}" --help | grep -q 'database must be up' || fail "${cmd} --help does not say the check needs the database"
+        out="$("${FAKE_ENV}/bin/remote.sh" "${cmd}" --help)"
+        grep -q 'database must be up' <<<"${out}" || fail "${cmd} --help does not say the check needs the database"
     done
 }
 # A refused deploy removes only the tags the deploy added: never a slot tag, nor a tag naming an image
@@ -1294,6 +1307,82 @@ test_bluegreen_deploy_rollback() {
     ok "blue/green rollback dry-runs"
 }
 test_bluegreen_deploy_rollback
+
+# --- telling WikantikWork (SA-88) ---
+NEW_SHA=1111111111111111111111111111111111111111; OLD_SHA=2222222222222222222222222222222222222222
+_reports() { # _reports N - the number of reports the last run sent
+    [[ "$(wc -l < "${FAKE_ENV}/reports.log")" -eq "$1" ]] || fail "want $1 report(s), got: $(cat "${FAKE_ENV}/reports.log")
+${DEPLOY_OUT}"
+}
+_reported() { grep -qF -- "$1" "${FAKE_ENV}/reports.log" || fail "the report lacks '$1': $(cat "${FAKE_ENV}/reports.log")"; }
+_body_report_deploy() {
+    local labels="LABELS=wikantik:latest=2.12.1 wikantik:__deploy_prev=2.12.0" revs="REVS=wikantik:latest=${NEW_SHA} wikantik:__deploy_prev=${OLD_SHA}" topo
+    for topo in "" 1; do
+        _bg_run old1 new1 "deploy --skip-build --health-timeout=30" BG="${topo}" CURL_RC=0 "${labels}" "${revs}"
+        [[ "${DEPLOY_RC}" -eq 0 ]] || fail "a report that failed changed the exit code (${DEPLOY_RC}): ${DEPLOY_OUT}"
+        _reports 1
+        _reported '--version|2.12.1|'; _reported '--outcome|verified|'; _reported '--evidence|'
+        _reported "--commit|${NEW_SHA}|--since|${OLD_SHA}|"
+        grep -qE -- '--started\|[0-9T:-]+Z\|--finished\|[0-9T:-]+Z\|' "${FAKE_ENV}/reports.log" || fail "times: $(cat "${FAKE_ENV}/reports.log")"
+    done
+    grep -qE '^wikantik-wiki .*/report-wikantik-wiki\.env .*/reports-wikantik-wiki$' "${FAKE_ENV}/reports.settings" || fail "settings: $(cat "${FAKE_ENV}/reports.settings")"
+    _bg_run old1 new1 "deploy --skip-build --health-timeout=1" CURL_RC=1 "${labels}"
+    [[ "${DEPLOY_RC}" -eq 1 ]] || fail "exit code of a failed deploy: ${DEPLOY_RC}"
+    _reports 1; _reported '--version|2.12.1|'; _reported '--outcome|failed|'; _reported '--note|'
+    grep -q -- '--commit' "${FAKE_ENV}/reports.log" && fail "commits without a known commit: $(cat "${FAKE_ENV}/reports.log")"
+    return 0
+}
+_body_report_only_what_reached_production() {
+    local how="deploy --skip-build --health-timeout=30"
+    _bg_run old1 new1 "${how}" CHECK_RC=1;                                       _reports 0
+    _bg_run old1 new1 "${how}" BG=1 BG_RC=1 "BG_SAYS=bluegreen.sh: 5/7 checking the hold"; _reports 0
+    grep -q 'did not reach production' <<<"${DEPLOY_OUT}" || fail "it does not say why there is no report: ${DEPLOY_OUT}"
+    _bg_run old1 new1 "${how}" BG=1 BG_RC=1 "BG_SAYS=bluegreen.sh: 6/7 waiting";  _reports 1; _reported '--outcome|failed|'
+    _bg_run old1 new1 "${how}" BG=1 BG_RC=255 "BG_SAYS=bluegreen.sh: 6/7 waiting"; _reports 0
+    grep -q 'outcome is not known' <<<"${DEPLOY_OUT}" || fail "a lost connection is not a failed deploy: ${DEPLOY_OUT}"
+    "${FAKE_ENV}/bin/remote.sh" --dry-run deploy --skip-build >/dev/null 2>&1;    _reports 0
+    grep -A12 'say "5/7' "${REPO_ROOT}/bin/bluegreen.sh" | grep -A4 'dc stop' | grep -q 'say "6/7' \
+        || fail "bluegreen.sh no longer says 6/7 right after it stops the active slot; remote.sh reads that line"
+    : > "${FAKE_ENV}/replica.env"; echo "LOCAL_ENV_FILE=replica.env" >> "${FAKE_ENV}/remote.env"
+    _bg_run old1 new1 "${how}" CURL_RC=0;                                        _reports 0
+    [[ "${DEPLOY_RC}" -eq 0 ]] || fail "replica deploy: ${DEPLOY_OUT}"
+}
+_body_report_rollback() {
+    _bg_run old1 new1 "rollback --to 1.0.0" "LABELS=wikantik:latest=2.12.1 wikantik:1.0.0=1.0.0"
+    _reports 0   # the stub's label belongs to the tag, so latest did not get older
+    # wikantik:latest is 2.12.1 until something is tagged onto it.
+    sed -i 's@^case "$1" in$@if [[ "$*" == *version*wikantik:latest \&\& -s "'"${FAKE_ENV}"'/order.log" ]] \&\& grep -q "wikantik:latest$" "'"${FAKE_ENV}"'/order.log"; then echo "${AFTER}"; exit; fi\n&@' "${FAKE_ENV}/stub/docker"
+    local after
+    for after in 1.0.0 2.12.1 2.13.0; do
+        : > "${FAKE_ENV}/order.log"; : > "${FAKE_ENV}/reports.log"
+        printf 'wikantik:latest new1\nwikantik:1.0.0 old1\n' > "${FAKE_ENV}/tags"
+        DEPLOY_OUT="$(AFTER="${after}" LABELS="wikantik:latest=2.12.1" PATH="${FAKE_ENV}/stub:${PATH}" "${FAKE_ENV}/bin/remote.sh" rollback --to 1.0.0 2>&1 </dev/null)" \
+            || fail "rollback failed: ${DEPLOY_OUT}"
+        if [[ "${after}" == 1.0.0 ]]; then _reports 1; _reported '--rolled-back|2.12.1|'; else _reports 0; fi
+    done
+}
+_body_report_without_a_key() {
+    _bg_run old1 new1 "deploy --skip-build --health-timeout=30" CURL_RC=0   # lays down the stubs
+    cp "${REPO_ROOT}/bin/report-deployment.sh" "${FAKE_ENV}/bin/"; mkdir -p "${FAKE_ENV}/home"
+    printf 'wikantik:latest old1\n' > "${FAKE_ENV}/tags"
+    local rc=0 out
+    out="$(env -u WORK_API_TOKEN -u WORK_API_URL -u ONCALL_CHANGE_URL -u ONCALL_CHANGE_KEY -u WORK_REPORT_ENV_FILE HOME="${FAKE_ENV}/home" CURL_RC=0 \
+        PATH="${FAKE_ENV}/stub:${PATH}" "${FAKE_ENV}/bin/remote.sh" deploy --skip-build --health-timeout=30 2>&1 </dev/null)" || rc=$?
+    [[ "${rc}" -eq 0 ]] || fail "without a key the deploy failed (${rc}): ${out}"
+    [[ "$(grep -c 'report-deployment' <<<"${out}")" -eq 1 ]] && grep -q 'not reported: no token is set' <<<"${out}" || fail "want one line: ${out}"
+    [[ -z "$(ls -A "${FAKE_ENV}/home")" ]] || fail "left something behind: $(find "${FAKE_ENV}/home")"
+}
+test_reports() {
+    with_fake_env _body_report_deploy
+    ok "a deploy that reached production is reported once, good or bad, and the report never changes its exit code"
+    with_fake_env _body_report_only_what_reached_production
+    ok "no report of a deploy that was refused, never reached production, was a dry run or went to a replica; none of a guess"
+    with_fake_env _body_report_rollback
+    ok "a rollback to an older version is reported, one to a newer or the same version is not"
+    with_fake_env _body_report_without_a_key
+    ok "without a key the deploy says one line and goes on"
+}
+test_reports
 
 _body_topology_prints() {
     _bg_run old1 new1 "topology"

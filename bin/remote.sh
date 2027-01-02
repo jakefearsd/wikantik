@@ -17,6 +17,7 @@
 #   rollback [--to X.Y.Z]           re-promote :rollback (or a version tag) to :latest
 #   topology [single|bluegreen]     print the host's topology, or switch it (bluegreen.sh)
 #   up | down | restart             pass-through to remote container.sh -e prod
+#   report   ARGS...                tell WikantikWork of a deployment by hand, or --resend what it was not told
 #   status                          health + container ps + disk free + pages size
 #   logs     [-f] [SERVICE]         tail logs
 #   shell    [SERVICE]              interactive shell in a remote container
@@ -57,6 +58,11 @@
 #   DRY_RUN_TOPOLOGY   topology a --dry-run assumes instead of asking the host (default single)
 #
 # Acts on REMOTE_HOST over ssh (and, for deploy, on the local Docker daemon and Maven build).
+# A deploy that reached production, and a rollback to an older version, are reported to WikantikWork as the command
+# ends (SA-88), with bin/report-deployment.sh, a copy of WikantikWork's. Without a key that is one line and nothing
+# else; it never changes the exit code. Only the host in remote.env is production: a run with REMOTE_ENV_FILE or a
+# LOCAL_ENV_FILE (a replica) reports nothing. `report ARGS` runs the sender with this wiki's settings: `report --resend`.
+#
 # State-changing subcommands (deploy, rollback, restore, topology, pg-upgrade, pg-rollback)
 # take a deploy lock on the host first, so two runs cannot interleave.
 #
@@ -476,6 +482,81 @@ _remote_bluegreen_retag() {
     return "${rc}"
 }
 
+# ---------- telling WikantikWork (SA-88) ----------
+# What an image says it is, before a command changes which image runs.
+REPORT_STARTED=""; REPORT_VERSION=""; REPORT_COMMIT=""; REPORT_SINCE=""; REPORT_LEFT=""
+REPORT_UNSURE=0   # 1 while production may or may not have changed
+
+_utc() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+
+# _report ARGS... — the sender, with a key and a folder of this wiki's own: every product has its own key, and one
+# workstation deploys several. Never fails.
+_report() {
+    WORK_REPORT_PRODUCT=wikantik-wiki \
+    WORK_REPORT_ENV_FILE="${WORK_REPORT_ENV_FILE:-${HOME}/.config/wikantikwork/report-wikantik-wiki.env}" \
+    WORK_REPORT_STATE_DIR="${WORK_REPORT_STATE_DIR:-${HOME}/.local/state/wikantikwork/reports-wikantik-wiki}" \
+        timeout 60 bin/report-deployment.sh "$@" </dev/null || true
+}
+
+_reports_here() { [[ "${DRY_RUN}" -eq 0 && "${ENV_FILE}" == "remote.env" && -z "${LOCAL_ENV_FILE:-}" ]]; }
+
+# _image_says REF — "VERSION COMMIT" from the image's labels on the host, - for what it does not say.
+_image_says() {
+    local said
+    said="$(_ssh "v=\$(docker image inspect -f '{{index .Config.Labels \"org.opencontainers.image.version\"}}' $1 2>/dev/null || true)
+r=\$(docker image inspect -f '{{index .Config.Labels \"org.opencontainers.image.revision\"}}' $1 2>/dev/null || true)
+echo \"\${v:--} \${r:--}\"" </dev/null)" || said=""
+    [[ "${said}" =~ ^[A-Za-z0-9._+-]+\ ([0-9a-f]{40}|-)$ ]] || said="- -"
+    echo "${said}"
+}
+
+# _report_from_here STARTED — from now on the deploy changes production: report it when the command ends, however it ends.
+_report_from_here() {
+    _reports_here || return 0
+    REPORT_STARTED="$1"
+    read -r REPORT_VERSION REPORT_COMMIT <<<"$(_image_says wikantik:latest)"
+    read -r _ REPORT_SINCE <<<"$(_image_says "${PREV_TAG}")"
+    trap _report_deploy EXIT
+}
+
+_report_deploy() {
+    local rc=$?
+    trap - EXIT
+    local args=(--version "${REPORT_VERSION}" --started "${REPORT_STARTED}" --finished "$(_utc)")
+    if [[ "${REPORT_COMMIT}" != "-" ]]; then args+=(--commit "${REPORT_COMMIT}"); fi
+    if [[ "${REPORT_COMMIT}" != "-" && "${REPORT_SINCE}" != "-" ]]; then args+=(--since "${REPORT_SINCE}"); fi
+    if [[ "${REPORT_VERSION}" == "-" ]]; then
+        echo "remote.sh: not reported to WikantikWork: the image does not say its version."
+    elif [[ "${REPORT_UNSURE}" -eq 1 || "${rc}" -ge 128 ]]; then   # 255: ssh lost the host; 130, 143: stopped here
+        echo "remote.sh: not reported to WikantikWork: the outcome is not known. Once it is: bin/remote.sh report --help"
+    elif [[ "${rc}" -eq 0 ]]; then
+        _report "${args[@]}" --outcome verified --evidence "The new image runs and /api/health answered 200 (bin/remote.sh deploy)."
+    else
+        _report "${args[@]}" --outcome failed --note "bin/remote.sh deploy failed after it had begun to change production (exit ${rc})."
+    fi
+    exit "${rc}"
+}
+
+# _report_rollback_from_here — remember what runs now; a rollback that ends on an older version is reported.
+_report_rollback_from_here() {
+    _reports_here || return 0
+    read -r REPORT_LEFT _ <<<"$(_image_says wikantik:latest)"
+    trap _report_rollback EXIT
+}
+
+_report_rollback() {
+    local rc=$? now
+    trap - EXIT
+    if [[ "${rc}" -eq 0 && "${REPORT_LEFT}" != "-" ]]; then
+        read -r now _ <<<"$(_image_says wikantik:latest)"
+        if [[ "${now}" != "-" && "${now}" != "${REPORT_LEFT}" \
+                && "$(printf '%s\n' "${now}" "${REPORT_LEFT}" | sort -V | head -n1)" == "${now}" ]]; then
+            _report --rolled-back "${REPORT_LEFT}" --at "$(_utc)"
+        fi
+    fi
+    exit "${rc}"
+}
+
 # ---------- schema check (expand, then contract) ----------
 # Two app versions share one database, so a migration that drops or tightens something
 # must not run under a version that still needs the old shape. The check runs INSIDE an
@@ -730,6 +811,8 @@ EOF
 
     # ---------- 3: acquire lock ----------
     _acquire_deploy_lock
+    local started
+    started="$(_utc)"
 
     # ---------- 4: rsync compose + .env ----------
     # No --update: the release's compose files must land even when the host's copy has a newer mtime
@@ -840,12 +923,27 @@ fi"
         # ---------- 7 (blue/green): release into the spare slot, hand over ----------
         # bluegreen.sh owns the sequence and undoes what it can; nothing here rolls back after it.
         # wikantik:latest is pointed at the running image afterwards, whatever happened.
-        if ! _remote_bluegreen_retag release wikantik:latest; then
+        local said release_rc=0
+        said="$(mktemp)"
+        REPORT_UNSURE=1
+        _report_from_here "${started}"
+        _remote_bluegreen_retag release wikantik:latest | tee -- "${said}" || release_rc=$?
+        if [[ "${release_rc}" -ne 255 ]]; then   # 255: ssh lost the host, which may have gone on
+            REPORT_UNSURE=0
+            # Step 6/7 follows the stop of the active slot. Before it nothing that readers use has changed.
+            if [[ "${release_rc}" -ne 0 ]] && ! grep -q '6/7' "${said}"; then
+                trap - EXIT
+                if _reports_here; then echo "remote.sh: not reported to WikantikWork: this deploy did not reach production."; fi
+            fi
+        fi
+        rm -f -- "${said}"
+        if [[ "${release_rc}" -ne 0 ]]; then
             echo "remote.sh: bluegreen.sh release failed on ${REMOTE_HOST}. No automatic rollback: see its output above for which slot is active; inspect with 'bin/remote.sh status' (bin/bluegreen.sh status on the host). wikantik:latest now names the running image." >&2
             exit 1
         fi
     else
     # ---------- 7: up -d via remote container.sh ----------
+    _report_from_here "${started}"
     _ssh "cd $(printf '%q' "${REMOTE_REPO_DIR}") && bin/container.sh -e prod up -d"
 
     # ---------- 7a: prove the running container IS the image we just shipped ----------
@@ -967,6 +1065,7 @@ EOF
     fi
 
     _acquire_deploy_lock
+    _report_rollback_from_here
     _ship_bluegreen_tooling
     local topology
     topology="$(_remote_topology)" || exit 1
@@ -1994,6 +2093,7 @@ case "${SUBCOMMAND}" in
     deploy)     cmd_deploy "$@" ;;
     rollback)   cmd_rollback "$@" ;;
     status)     cmd_status "$@" ;;
+    report)     _report "$@" ;;
     pages-push) cmd_pages_push "$@" ;;
     pages-pull) cmd_pages_pull "$@" ;;
     backup-trigger) cmd_backup_trigger "$@" ;;

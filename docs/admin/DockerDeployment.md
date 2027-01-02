@@ -501,6 +501,32 @@ case that is **not** a plain image swap is a Postgres major-version change
 (e.g. pg18→pg19): it needs a dump and restore onto a new volume, which
 `bin/remote.sh pg-upgrade` does. See [WikantikOperations §1.18](WikantikOperations.md#118-major-postgresql-upgrade).
 
+### Reporting deployments to WikantikWork
+
+`bin/remote.sh deploy` (and so `bin/deploy-release.sh`) ends by telling WikantikWork what it did: the version, the start and
+end, `verified` or `failed`, and the commits since the version that ran before. `bin/remote.sh rollback` tells it when an
+older version came back. Without a key the command says `report-deployment: not reported: no token is set` and goes on.
+Reporting never changes the exit code.
+
+- **Not reported:** a deploy that was refused, or stopped before the active slot was touched; a dry run; a host other than the
+  one in `remote.env` (`REMOTE_ENV_FILE`, or a replica's `LOCAL_ENV_FILE`). When ssh loses the host the outcome is not known,
+  and the command says so instead of guessing.
+- **Set it up once.** In WikantikWork a lead of the product's team opens Delivery, then `wikantik-wiki`, and presses "Create deploy
+  agent"; the key is shown once. Put it in a file of its own on the workstation that deploys, because every product has its
+  own key. Never put the key in a repository, an argument or a log.
+
+  ```bash
+  install -d -m 700 ~/.config/wikantikwork
+  install -m 600 /dev/null ~/.config/wikantikwork/report-wikantik-wiki.env
+  "${EDITOR:-nano}" ~/.config/wikantikwork/report-wikantik-wiki.env   # WORK_API_URL=https://… and WORK_API_TOKEN=…
+  ```
+
+- **By hand:** `bin/remote.sh report --help` lists the options, and `bin/remote.sh report --resend` sends what could not be
+  sent (kept in `~/.local/state/wikantikwork/reports-wikantik-wiki`; the next deploy sends it too). Use this command, not
+  `bin/report-deployment.sh` itself, which looks for its key elsewhere.
+
+`bin/report-deployment.sh` is a copy of WikantikWork's: keep it as it is and replace it whole.
+
 ### Backups
 
 The prod overlay runs a `postgres:19-alpine` backup sidecar: scheduled

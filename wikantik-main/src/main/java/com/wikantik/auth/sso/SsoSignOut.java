@@ -46,12 +46,16 @@ public final class SsoSignOut {
     /** The session attribute holding the ID token. */
     static final String ID_TOKEN = "sso.idToken";
 
+    /** As {@link #ID_TOKEN}, for the staff provider: a browser can have a session at both. */
+    private static final String STAFF_ID_TOKEN = "sso.staffIdToken";
+
     private SsoSignOut() {
     }
 
     /** Keeps the ID token of the OpenID Connect sign-in this request has just completed; does nothing for SAML. */
     static void remember( final HttpServletRequest request ) {
-        idToken( request ).ifPresent( token -> request.getSession( false ).setAttribute( ID_TOKEN, token ) );
+        idToken( request ).ifPresent( token -> request.getSession( false )
+                .setAttribute( StaffRealm.isAsked( request ) ? STAFF_ID_TOKEN : ID_TOKEN, token ) );
     }
 
     /**
@@ -93,7 +97,7 @@ public final class SsoSignOut {
     }
 
     /**
-     * Where the browser goes to end the provider's session, which then sends it back to the front page; empty when this
+     * Where the browser goes to end the provider's session, or first the staff provider's and then that one, which then sends it back to the front page; empty when this
      * browser did not sign in through the provider, or the provider is down or offers no such address. Without an ID token, as
      * with a remember-me record from before it was kept, the provider asks the person to confirm. Call it before the session
      * and the cookie are ended. It never throws: signing out here must not depend on it.
@@ -103,6 +107,25 @@ public final class SsoSignOut {
         if( config == null || !config.isEnabled() ) {
             return Optional.empty();
         }
+        final Optional< String > readers = readersUrl( engine, config, request );
+        return staffUrl( config, request, readers.orElse( null ) ).or( () -> readers );
+    }
+
+    /** The staff provider first: the way back from it can lead on to the other one, whose own leads to the front page. */
+    private static Optional< String > staffUrl( final SSOConfig config, final HttpServletRequest request, final String next ) {
+        final HttpSession session = request.getSession( false );
+        if( session == null || config.staff().isEmpty() || !( session.getAttribute( STAFF_ID_TOKEN ) instanceof String idToken ) ) {
+            return Optional.empty();
+        }
+        try {
+            return config.staff().get().signOutUrl( idToken, next );
+        } catch( final RuntimeException e ) {
+            LOG.warn( "Not signing out at the staff provider: {}", e.getMessage(), e );
+            return Optional.empty();
+        }
+    }
+
+    private static Optional< String > readersUrl( final Engine engine, final SSOConfig config, final HttpServletRequest request ) {
         try {
             final HttpSession session = request.getSession( false );
             final Object idToken = session == null ? null : session.getAttribute( ID_TOKEN );
@@ -118,14 +141,19 @@ public final class SsoSignOut {
                 LOG.info( "Signing out of the wiki only: the identity provider does not answer" );
                 return Optional.empty();
             }
-            return config.endSessionEndpoint().map( endpoint -> endpoint + ( endpoint.indexOf( '?' ) < 0 ? "?" : "&" )
-                    + "client_id=" + encoded( config.getOidcClientId() )
-                    + "&post_logout_redirect_uri=" + encoded( returnTo )
-                    + ( idToken == null ? "" : "&id_token_hint=" + encoded( idToken.toString() ) ) );
+            return config.endSessionEndpoint().map( endpoint -> address( endpoint, config.getOidcClientId(), returnTo,
+                    idToken == null ? null : idToken.toString() ) );
         } catch( final RuntimeException e ) {
             LOG.warn( "Signing out of the wiki only, not at the identity provider: {}", e.getMessage(), e );
             return Optional.empty();
         }
+    }
+
+    static String address( final String endpoint, final String clientId, final String returnTo, final String idToken ) {
+        return endpoint + ( endpoint.indexOf( '?' ) < 0 ? "?" : "&" )
+                + "client_id=" + encoded( clientId )
+                + "&post_logout_redirect_uri=" + encoded( returnTo )
+                + ( idToken == null ? "" : "&id_token_hint=" + encoded( idToken ) );
     }
 
     private static String encoded( final String value ) {

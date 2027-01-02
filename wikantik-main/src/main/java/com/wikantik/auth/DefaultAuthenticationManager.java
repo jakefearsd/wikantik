@@ -268,7 +268,7 @@ public class DefaultAuthenticationManager implements AuthenticationManager {
     private Set< Principal > ssoLogin( final SSOConfig ssoConfig, final HttpServletRequest request, final CallbackHandler handler )
             throws WikiSecurityException {
         final Set< Principal > principals = doJAASLogin( SSOLoginModule.class, handler, loginModuleOptions );
-        if( principals.isEmpty() || ssoConfig.sessions().bindSignIn( request ) ) {
+        if( principals.isEmpty() || ssoConfig.bindSignIn( request, getLoginPrincipal( principals ).getName() ) ) {
             return principals;
         }
         LOG.info( "Refused a single sign-on login: the person has signed out at the identity provider since" );
@@ -282,7 +282,7 @@ public class DefaultAuthenticationManager implements AuthenticationManager {
         final Set< Principal > principals = doJAASLogin( CookieAuthenticationLoginModule.class, handler, options );
         if( !principals.isEmpty() && ssoConfig != null && ssoConfig.isEnabled()
                 && request.getAttribute( CookieAuthenticationLoginModule.SSO_LOGIN ) instanceof SsoLogin login
-                && !ssoConfig.sessions().bindRestored( request, login ) ) {
+                && !ssoConfig.sessions().bindRestored( request, login, getLoginPrincipal( principals ).getName() ) ) {
             LOG.info( "Refused a remember-me login: the person has signed out at the identity provider" );
             return NO_PRINCIPALS;
         }

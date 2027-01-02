@@ -18,6 +18,7 @@
  */
 package com.wikantik.auth.sso;
 
+import com.nimbusds.jwt.JWTParser;
 import com.wikantik.api.core.Engine;
 import com.wikantik.api.spi.Wiki;
 import com.wikantik.auth.login.LoginTokens;
@@ -34,6 +35,7 @@ import java.io.IOException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
+import java.text.ParseException;
 import java.util.Optional;
 
 /**
@@ -76,7 +78,7 @@ public class SsoBackChannelLogoutServlet extends HttpServlet {
     protected void service( final HttpServletRequest request, final HttpServletResponse response ) throws IOException {
         response.setHeader( "Cache-Control", "no-store" );
         final SSOConfig config = SSOConfigHolder.getConfig( engine );
-        if( config == null || !config.isEnabled() || !config.hasOidcClient() ) {
+        if( config == null || !config.isEnabled() || !config.hasOidcClient() && !config.hasStaffSignIn() ) {
             response.setStatus( HttpServletResponse.SC_NOT_FOUND );
             return;
         }
@@ -86,19 +88,31 @@ public class SsoBackChannelLogoutServlet extends HttpServlet {
             return;
         }
         final Optional< ProviderSession > over = token( request )
-                .flatMap( token -> config.logoutTokens().get().flatMap( tokens -> tokens.check( token ) ) );
+                .flatMap( token -> config.logoutTokensOf( claimedIssuer( token ) ).flatMap( LogoutTokenSource::get )
+                        .flatMap( tokens -> tokens.check( token ) ) );
         response.setStatus( over.isEmpty() ? HttpServletResponse.SC_BAD_REQUEST : end( config, over.get() ) );
     }
 
     private int end( final SSOConfig config, final ProviderSession over ) {
         try {
             final int count = config.sessions().end( over, LoginTokens.store( engine ) );
-            LOG.info( "Signed out at the identity provider: {} browser session(s) ended here", count );
+            LOG.info( "Signed out at the identity provider: {} browser session(s) ended here or lost their administration", count );
             return HttpServletResponse.SC_OK;
         } catch( final SQLException e ) {
             LOG.warn( "Signed out at the identity provider: the browser sessions ended, but the remember-me records could "
                     + "not be deleted and work until they expire: {}", e.getMessage(), e );
             return HttpServletResponse.SC_INTERNAL_SERVER_ERROR;
+        }
+    }
+
+    /** Who the token says it is from, which only chooses whose keys it is checked with; empty when it does not say. */
+    private static String claimedIssuer( final String token ) {
+        try {
+            final String issuer = JWTParser.parse( token ).getJWTClaimsSet().getIssuer();
+            return issuer == null ? "" : issuer;
+        } catch( final ParseException e ) {
+            LOG.debug( "A sign-out call whose token cannot be read: {}", e.getMessage() );
+            return "";
         }
     }
 

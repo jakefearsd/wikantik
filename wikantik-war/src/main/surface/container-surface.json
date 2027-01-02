@@ -1145,6 +1145,15 @@
       ]
     },
     {
+      "name": "StaffSignedOutServlet",
+      "class": "com.wikantik.auth.sso.StaffSignedOutServlet",
+      "async": false,
+      "initParams": {},
+      "patterns": [
+        "/sso/staff/signed-out"
+      ]
+    },
+    {
       "name": "SsoBackChannelLogoutServlet",
       "class": "com.wikantik.auth.sso.SsoBackChannelLogoutServlet",
       "async": false,

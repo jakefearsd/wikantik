@@ -127,6 +127,27 @@ final class SsoTestBrowser {
         return send( login, request( "GET", "/sso/login", parameters ) );
     }
 
+    /** Where "Sign out" sends this browser; the wiki's session is over then. */
+    java.util.Optional< String > signOut() {
+        final java.util.Optional< String > address = SsoSignOut.url( engine, request( "POST", "/api/auth/logout", Map.of() ) );
+        session.invalidate();
+        return address;
+    }
+
+    /** The staff provider sends the browser back after a sign-out. */
+    MockHttpServletResponse staffSignedOut( final Map< String, String > parameters ) {
+        final StaffSignedOutServlet servlet = new StaffSignedOutServlet();
+        inject( servlet, StaffSignedOutServlet.class );
+        return send( servlet, request( "GET", "/sso/staff/signed-out", parameters ) );
+    }
+
+    /** A provider's server calls, without a browser. */
+    int backChannel( final String logoutToken ) {
+        final MockHttpServletRequest call = new MockHttpServletRequest( "POST", CONTEXT + "/sso/backchannel" );
+        call.setContent( ( "logout_token=" + logoutToken ).getBytes( StandardCharsets.UTF_8 ) );
+        return send( new SsoBackChannelLogoutServlet( engine ), call ).getStatus();
+    }
+
     MockHttpServletResponse staffLogin( final Map< String, String > parameters ) {
         return send( login, request( "GET", "/sso/staff/login", parameters ) );
     }

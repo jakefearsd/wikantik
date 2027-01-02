@@ -18,6 +18,8 @@
  */
 package com.wikantik.auth.sso;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.JWTParser;
 import com.wikantik.auth.AdministrationLimit;
@@ -33,6 +35,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.UUID;
 
 /**
  * The second OpenID Connect provider, for staff (SA-119): readers go on signing in through the one of
@@ -54,14 +57,19 @@ final class StaffRealm {
 
     private static final String PATH = "/sso/staff/";
     static final String CALLBACK_PATH = PATH + "callback";
+    static final String SIGNED_OUT_PATH = PATH + "signed-out";
 
     private static final String CLIENT_NAME = "StaffClient";
     private static final String DISCOVERY_SUFFIX = "/.well-known/openid-configuration";
 
     /** What the settings made; null when they do not make a client. */
-    private record Parts( String issuer, SsoClient client, SsoProviderCheck check ) { }
+    private record Parts( String issuer, String clientId, String signedOutUrl, OidcProvider provider, SsoClient client, SsoProviderCheck check,
+                          LogoutTokenSource logoutTokens ) { }
 
     private static final Clock CLOCK = Clock.systemUTC();
+
+    /** Where sign-outs under way go on to from the staff provider, by the word it sends back. Lost with a restart: then it is the front page. */
+    private final Cache< String, String > goingOnTo = Caffeine.newBuilder().maximumSize( 1000 ).expireAfterWrite( Duration.ofMinutes( 10 ) ).build();
 
     private final Parts parts;
     private final Duration administration;
@@ -114,7 +122,8 @@ final class StaffRealm {
                     baseUrl + CALLBACK_PATH, issuer::equals );
             final LogoutTokenSource tokens = new LogoutTokenSource( provider, clientId, check::isReachable );
             LOG.info( "Staff sign in through {}", issuer );
-            return new Parts( issuer, new OidcSsoClient( CLIENT_NAME, provider, "", tokens ), check );
+            return new Parts( issuer, clientId, baseUrl + SIGNED_OUT_PATH, provider, new OidcSsoClient( CLIENT_NAME, provider, "", tokens ),
+                    check, tokens );
         } catch( final RuntimeException e ) {
             LOG.error( "Staff cannot sign in through their provider: {}", e.getMessage(), e );
             return null;
@@ -147,6 +156,36 @@ final class StaffRealm {
 
     Optional< SsoClient > client() {
         return Optional.ofNullable( parts ).map( Parts::client );
+    }
+
+    Optional< LogoutTokenSource > logoutTokens() {
+        return Optional.ofNullable( parts ).map( Parts::logoutTokens );
+    }
+
+    /**
+     * Where the browser goes to end the session at the staff provider, which sends it back to {@link #SIGNED_OUT_PATH}; empty
+     * when that one is down or has no such address. May fail as {@link OidcProvider#known()} does.
+     *
+     * @param next where to go on to from there; null: the front page
+     */
+    Optional< String > signOutUrl( final String idToken, final String next ) {
+        if( parts == null || !parts.signedOutUrl().startsWith( "http" ) || !parts.check().isReachable() ) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable( parts.provider().known().metadata().getEndSessionEndpointURI() ).map( endpoint -> {
+            final String url = SsoSignOut.address( endpoint.toString(), parts.clientId(), parts.signedOutUrl(), idToken );
+            if( next == null ) {
+                return url;
+            }
+            final String state = UUID.randomUUID().toString();
+            goingOnTo.put( state, next );
+            return url + "&state=" + state;
+        } );
+    }
+
+    /** Where a sign-out that comes back with {@code state} goes on to; once, and only to an address put there by this wiki. */
+    Optional< String > goOnFrom( final String state ) {
+        return state == null ? Optional.empty() : Optional.ofNullable( goingOnTo.asMap().remove( state ) );
     }
 
     Optional< String > discoveryUri() {

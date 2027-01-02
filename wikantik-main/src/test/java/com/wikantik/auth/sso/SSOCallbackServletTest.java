@@ -277,6 +277,25 @@ class SSOCallbackServletTest {
         verify( response ).sendRedirect( "/JSPWiki/wiki/Main" );
     }
 
+    /** Beneath it is the same person's reader session, which the cookie may bring back: as a reader. */
+    @Test
+    void aStaffSignInOverTheReadersSessionKeepsItsCookie() throws Exception {
+        enableRememberMeFlow( "true", null );
+        when( request.getServletPath() ).thenReturn( "/sso/staff/callback" );
+        final SSOConfig config = SSOConfigHolder.getConfig( engine );
+        when( config.staff() ).thenReturn( java.util.Optional.of( mock( StaffRealm.class ) ) );
+        final jakarta.servlet.http.HttpSession browser = SsoSessionsTest.browser();
+        when( request.getSession( false ) ).thenReturn( browser );
+        new SsoSessions( java.time.Clock.systemUTC() ).bind( browser, FROM );
+        when( request.getCookies() ).thenReturn( new Cookie[] { new Cookie( "WikantikUID", "readers" ) } );
+
+        servlet.service( request, response );
+
+        verify( store, never() ).delete( anyString() );
+        verify( response, never() ).addCookie( any() );
+        verify( response ).sendRedirect( "/JSPWiki/wiki/Main" );
+    }
+
     @Test
     void configuredHoursSetTheLife() throws Exception {
         enableRememberMeFlow( "true", "2" );

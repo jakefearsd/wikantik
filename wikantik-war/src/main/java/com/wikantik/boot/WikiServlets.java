@@ -21,6 +21,7 @@ package com.wikantik.boot;
 import com.wikantik.auth.sso.SSOCallbackServlet;
 import com.wikantik.auth.sso.SSORedirectServlet;
 import com.wikantik.auth.sso.SsoBackChannelLogoutServlet;
+import com.wikantik.auth.sso.StaffSignedOutServlet;
 import com.wikantik.rest.JsonErrorServlet;
 import jakarta.servlet.Servlet;
 import jakarta.servlet.ServletContext;
@@ -50,6 +51,7 @@ final class WikiServlets {
     private static void singleSignOn( final ServletContext context ) {
         add( context, "SSORedirectServlet", SSORedirectServlet.class, "/sso/login", "/sso/staff/login" );
         add( context, "SSOCallbackServlet", SSOCallbackServlet.class, "/sso/callback", "/sso/staff/callback" );
+        add( context, "StaffSignedOutServlet", StaffSignedOutServlet.class, "/sso/staff/signed-out" );
         add( context, "SsoBackChannelLogoutServlet", SsoBackChannelLogoutServlet.class, "/sso/backchannel" );
     }
 

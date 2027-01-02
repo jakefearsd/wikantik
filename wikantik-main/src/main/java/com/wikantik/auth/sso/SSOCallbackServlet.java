@@ -119,8 +119,9 @@ public class SSOCallbackServlet extends HttpServlet {
                 return;
             }
 
-            if( StaffRealm.isAsked( request ) ) {
+            if( StaffRealm.isAsked( request ) && SsoSessions.of( request ).isEmpty() ) {
                 // It lasts as long as the browser session, and an older cookie must not bring somebody else back after it.
+                // The cookie of the same person's reader session stays: it brings back a reader.
                 CookieAuthenticationLoginModule.clearLoginCookie( engine, request, response );
             }
             if( signedOutSince( ssoConfig, request )

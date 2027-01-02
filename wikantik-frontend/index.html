@@ -11,7 +11,7 @@
         var goOnTo = sessionStorage.getItem( 'wikantik.sso.goOnTo' );
         if ( goOnTo ) {
           sessionStorage.removeItem( 'wikantik.sso.goOnTo' );
-          if ( /^\/(?:[\w.-]+\/)*sso\/login\?prompt=select_account$/.test( goOnTo ) ) { window.location.replace( goOnTo ); }
+          if ( /^\/(?:[\w.-]+\/)*sso\/(?:staff\/)?login\?prompt=select_account$/.test( goOnTo ) ) { window.location.replace( goOnTo ); }
         }
       } catch ( _ ) { /* storage unavailable: load the page as usual */ }
     </script>

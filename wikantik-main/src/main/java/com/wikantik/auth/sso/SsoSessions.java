@@ -20,6 +20,7 @@ package com.wikantik.auth.sso;
 
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.JWTParser;
+import com.wikantik.auth.AdministrationLimit;
 import com.wikantik.auth.login.LoginTokenStore;
 import com.wikantik.auth.login.ProviderSession;
 import com.wikantik.auth.login.SsoLogin;
@@ -40,6 +41,7 @@ import java.util.Deque;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
 
 /**
  * The live browser sessions that came from an OpenID Connect provider, so that a sign-out there ends them here.
@@ -56,6 +58,12 @@ public final class SsoSessions {
 
     /** The session attribute that ties a browser session to its provider session. */
     static final String ATTRIBUTE = "sso.providerSession";
+
+    /**
+     * The session attribute that ties it to a session at the staff provider. Both are there when a person signed in as staff
+     * over their reader's session: then the staff one carries only the administration, and ending it leaves the reader.
+     */
+    private static final String STAFF_ATTRIBUTE = "sso.staffSession";
 
     /** The request attribute holding the provider session of the sign-in this request completes. */
     static final String SIGN_IN = "sso.signIn";
@@ -81,33 +89,44 @@ public final class SsoSessions {
      * @return false when either session has ended already: the caller must not sign the person in
      */
     public boolean bind( final HttpSession session, final ProviderSession from ) {
+        return bind( session, ATTRIBUTE, new Binding( this, from, null ) );
+    }
+
+    private boolean bind( final HttpSession session, final String attribute, final Binding binding ) {
         if( session == null ) {
             return false;
         }
         try {
-            session.setAttribute( ATTRIBUTE, new Binding( this, from ) );
+            session.setAttribute( attribute, binding );
         } catch( final IllegalStateException e ) {
             LOG.debug( "The browser session ended while the person signed in: {}", e.getMessage() );
             return false;
         }
-        return !hasEnded( from );
+        return !hasEnded( binding.from );
     }
 
     /**
      * Ties the session of a sign-in that has just been completed. A SAML one is tied to nothing, also when the browser
      * was signed in through an OIDC provider before.
      *
+     * @param login the account
+     * @param staff tells the staff provider's name; null when there is none
      * @return false when the provider has ended it already. The assertion is dropped then, or the next request would sign
      *         in with it
      */
-    public boolean bindSignIn( final HttpServletRequest request ) {
+    boolean bindSignIn( final HttpServletRequest request, final String login, final Predicate< String > staff ) {
         final Optional< ProviderSession > from = SsoSignOut.idToken( request ).flatMap( SsoSessions::read );
         if( from.isEmpty() ) {
             forget( request );
             return true;
         }
         request.setAttribute( SIGN_IN, from.get() );
-        if( bind( request.getSession( false ), from.get() ) ) {
+        final HttpSession session = request.getSession( false );
+        final boolean asStaff = staff != null && staff.test( from.get().issuer() );
+        if( session != null && ( !asStaff || !( session.getAttribute( ATTRIBUTE ) instanceof Binding reader && login.equals( reader.login ) ) ) ) {
+            forget( request ); // a reader gives a staff session up, and another person's is not beneath this one
+        }
+        if( bind( session, asStaff ? STAFF_ATTRIBUTE : ATTRIBUTE, new Binding( this, from.get(), login ) ) ) {
             return true;
         }
         refuse( request );
@@ -117,15 +136,27 @@ public final class SsoSessions {
     /**
      * Ties a session restored from a remember-me record that came from {@code login}, and gives it back the ID token.
      *
+     * @param name the account
      * @return false when the provider has ended that one already
      */
-    public boolean bindRestored( final HttpServletRequest request, final SsoLogin login ) {
-        if( bind( request.getSession(), login.from() ) ) {
+    public boolean bindRestored( final HttpServletRequest request, final SsoLogin login, final String name ) {
+        if( bind( request.getSession(), ATTRIBUTE, new Binding( this, login.from(), name ) ) ) {
             SsoSignOut.restore( request, login );
             return true;
         }
         refuse( request );
         return false;
+    }
+
+    /** Has the administration of this browser's staff session end with that session. */
+    void holdAdministration( final HttpServletRequest request, final AdministrationLimit limit ) {
+        final HttpSession session = request.getSession( false );
+        if( session != null && session.getAttribute( STAFF_ATTRIBUTE ) instanceof Binding staff ) {
+            staff.administration = limit;
+            if( hasEnded( staff.from ) ) {
+                limit.end(); // while it was not yet known here
+            }
+        }
     }
 
     /**
@@ -169,7 +200,8 @@ public final class SsoSessions {
 
     /**
      * Ends the browser sessions that came from {@code over}, or from any session of its person when it names none, and
-     * deletes their remember-me records.
+     * deletes their remember-me records. A browser session that is a reader's beneath a staff session goes on without the
+     * administration when only the staff session is over.
      *
      * @param records the remember-me records; null when there are none
      * @return how many browser sessions were ended
@@ -221,6 +253,7 @@ public final class SsoSessions {
         final HttpSession session = request.getSession( false );
         if( session != null ) {
             session.removeAttribute( ATTRIBUTE );
+            session.removeAttribute( STAFF_ATTRIBUTE );
         }
     }
 
@@ -238,11 +271,14 @@ public final class SsoSessions {
 
         private final SsoSessions owner;
         private final ProviderSession from;
+        private final String login;
+        private volatile AdministrationLimit administration;
         private volatile HttpSession session;
 
-        Binding( final SsoSessions owner, final ProviderSession from ) {
+        Binding( final SsoSessions owner, final ProviderSession from, final String login ) {
             this.owner = owner;
             this.from = from;
+            this.login = login;
         }
 
         @Override
@@ -260,7 +296,16 @@ public final class SsoSessions {
         }
 
         boolean endSession() {
+            final AdministrationLimit held = administration;
+            if( held != null ) {
+                held.end();
+            }
             try {
+                if( session.getAttribute( STAFF_ATTRIBUTE ) == this && session.getAttribute( ATTRIBUTE ) != null ) {
+                    session.removeAttribute( STAFF_ATTRIBUTE );
+                    SsoAssertion.forget( session ); // or a session made again from it would administer
+                    return true;
+                }
                 session.invalidate();
                 return true;
             } catch( final IllegalStateException e ) {

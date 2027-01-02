@@ -78,6 +78,7 @@ class StaffRightsTest {
     private HttpSession browser;
     private Class< ? extends LoginModule > recognisedBy;
     private DefaultAuthenticationManager mgr;
+    private String who = Users.ADMIN;
 
     private void start( final String... more ) throws Exception {
         final Properties props = TestEngine.getTestProperties();
@@ -95,7 +96,7 @@ class StaffRightsTest {
             @Override
             public Set< Principal > doJAASLogin( final Class< ? extends LoginModule > clazz, final CallbackHandler handler,
                                                  final Map< String, String > options ) {
-                return clazz == recognisedBy ? Set.of( new WikiPrincipal( Users.ADMIN, WikiPrincipal.LOGIN_NAME ) ) : Set.of();
+                return clazz == recognisedBy ? Set.of( new WikiPrincipal( who, WikiPrincipal.LOGIN_NAME ) ) : Set.of();
             }
         };
         mgr.initialize( engine, props );
@@ -289,5 +290,105 @@ class StaffRightsTest {
         recognisedBy = UserDatabaseLoginModule.class;
         assertTrue( mgr.login( session(), request, Users.ADMIN, Users.ADMIN_PASS ) );
         assertTrue( administers() );
+    }
+
+    // ---- two sign-ins in one browser, and how each ends
+
+    /** As the callback does: everything in the browser's session stays, and the wiki signs the person in afresh. */
+    private void thenComesThrough( final String issuer ) throws Exception {
+        session().invalidate();
+        comesThrough( issuer, Duration.ZERO );
+    }
+
+    private void signedOutAt( final String issuer ) throws Exception {
+        SSOConfigHolder.getConfig( engine ).sessions().end( new ProviderSession( issuer, "s1", "admin-sub", Instant.now() ), null );
+    }
+
+    private void assertBrowserSessionEnded( final boolean ended ) {
+        org.mockito.Mockito.verify( browser, org.mockito.Mockito.times( ended ? 1 : 0 ) ).invalidate();
+    }
+
+    @Test
+    void endingTheStaffSessionLeavesTheReadersSession() throws Exception {
+        start();
+        comesThrough( READERS, Duration.ZERO );
+        thenComesThrough( STAFF );
+        assertTrue( administers() );
+
+        signedOutAt( STAFF );
+        assertBrowserSessionEnded( false );
+        assertReader();
+
+        // A session the wiki lost is made again from what the browser's session holds.
+        session().invalidate();
+        recognisedBy = browser.getAttribute( SsoAssertion.SESSION_ATTRIBUTE ) == null ? null : SSOLoginModule.class;
+        mgr.login( request );
+        assertFalse( administers(), "the staff sign-in must not come back" );
+        signedOutAt( READERS );
+        assertBrowserSessionEnded( true );
+    }
+
+    @Test
+    void endingTheReadersSessionEndsItForStaffToo() throws Exception {
+        start();
+        comesThrough( READERS, Duration.ZERO );
+        thenComesThrough( STAFF );
+        signedOutAt( READERS );
+        assertBrowserSessionEnded( true );
+    }
+
+    @Test
+    void aSessionThatBeganAtTheStaffProviderEndsWithIt() throws Exception {
+        start();
+        comesThrough( STAFF, Duration.ZERO );
+        signedOutAt( READERS );
+        assertBrowserSessionEnded( false );
+        signedOutAt( STAFF );
+        assertBrowserSessionEnded( true );
+    }
+
+    @Test
+    void aReadersSessionOfAnotherPersonIsNotBeneathIt() throws Exception {
+        start();
+        who = Users.BOB;
+        comesThrough( READERS, Duration.ZERO );
+        who = Users.ADMIN;
+        thenComesThrough( STAFF );
+        signedOutAt( READERS );
+        assertBrowserSessionEnded( false );
+        signedOutAt( STAFF );
+        assertBrowserSessionEnded( true );
+    }
+
+    @Test
+    void aReaderSigningInAgainGivesTheStaffSessionUp() throws Exception {
+        start();
+        comesThrough( STAFF, Duration.ZERO );
+        thenComesThrough( READERS );
+        assertReader();
+        signedOutAt( STAFF );
+        assertBrowserSessionEnded( false );
+        assertReader();
+        signedOutAt( READERS );
+        assertBrowserSessionEnded( true );
+    }
+
+    @Test
+    void aRestoredReadersSessionIsBeneathItToo() throws Exception {
+        start();
+        comesBackRemembered( new SsoLogin( new ProviderSession( READERS, "s1", "admin-sub", Instant.now() ), null ), false );
+        thenComesThrough( STAFF );
+        assertTrue( administers() );
+        signedOutAt( STAFF );
+        assertBrowserSessionEnded( false );
+        assertReader();
+    }
+
+    @Test
+    void aStaffSignInThatIsOverAlreadyGivesNothing() throws Exception {
+        start();
+        signedOutAt( STAFF );
+        comesThrough( STAFF, Duration.ZERO );
+        assertFalse( session().isAuthenticated() );
     }
 }

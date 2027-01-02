@@ -124,6 +124,9 @@ wikantik.sso.staff.clientId = wikantik
 wikantik.sso.staff.clientSecret = <the secret of that client>
 ```
 
+Before the switch goes on, check that an administrator can also sign in with a password: that is the way in when the staff
+provider is down.
+
 - Staff start at **Staff sign-in** on the login page (`/sso/staff/login`). An administrator who is signed in as a reader finds
   **Sign in as staff** in the sidebar and on every page of the administration, and comes back to the same page. On the way
   to the administration the provider is asked with `max_age`, so a sign-in there that is too old is made again. The return address to register is `wikantik.baseURL + /sso/staff/callback`. An answer of
@@ -132,6 +135,19 @@ wikantik.sso.staff.clientSecret = <the secret of that client>
   whose metadata names another issuer than its discovery address says.
 - With the switch on and a setting missing, nobody can sign in as staff and the log says why. Readers are not affected.
 - The claim mappings, `identityClaim` and `autoProvision` apply to both.
+
+### Signing in and out of both
+
+- A staff sign-in over the same person's reader session adds to it. Its remember-me cookie stays and brings back a reader.
+  Over another person's session, or without one, the staff sign-in stands alone and older cookies are removed. It ends after
+  an idle hour like every browser session without such a cookie.
+- **Sign out** ends the staff provider's session, comes back to `wikantik.baseURL + /sso/staff/signed-out`, goes on to end the
+  readers' one and ends on the front page. Register that address as the staff client's post-logout redirect URI.
+- Both providers call the same `/sso/backchannel` when a session ends there; the wiki checks each call with the keys of the
+  provider it names. The end of a reader's session ends the browser session. The end of a staff session ends a browser
+  session that began there; one with a reader's session beneath it goes on without administrator rights.
+- Set **Backchannel logout session required** on the staff client too. In a blue/green pair, add the address only when both
+  slots run a release that knows the staff provider: an older one refuses its calls.
 
 ### Which account
 

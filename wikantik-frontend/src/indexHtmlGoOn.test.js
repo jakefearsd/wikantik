@@ -17,6 +17,8 @@ describe('index.html after signing out at the provider', () => {
   it('goes on to the account chooser once', () => {
     const store = { 'wikantik.sso.goOnTo': '/sso/login?prompt=select_account' };
     expect(load(store)).toHaveBeenCalledWith('/sso/login?prompt=select_account');
+    expect(load({ 'wikantik.sso.goOnTo': '/app/sso/staff/login?prompt=select_account' }))
+      .toHaveBeenCalledWith('/app/sso/staff/login?prompt=select_account');
     expect(load(store)).not.toHaveBeenCalled();
   });
 

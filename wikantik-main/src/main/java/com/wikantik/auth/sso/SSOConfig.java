@@ -311,6 +311,21 @@ public class SSOConfig {
     }
 
     /**
+     * Ties the browser session of a sign-in that has just been completed to the provider's.
+     *
+     * @return false when the provider has ended it already
+     */
+    public boolean bindSignIn( final HttpServletRequest request, final String login ) {
+        return sessions().bindSignIn( request, login, staff == null ? null : staff::isIssuer );
+    }
+
+    /** The check of the sign-out calls of whoever calls itself by that name; empty for a stranger. */
+    Optional< LogoutTokenSource > logoutTokensOf( final String issuer ) {
+        return staff().filter( s -> s.isIssuer( issuer ) ).flatMap( StaffRealm::logoutTokens )
+                .or( () -> Optional.ofNullable( logoutTokens() ) );
+    }
+
+    /**
      * Until when the sign-in that this request completes, or restores from a remember-me record, may administer. Empty when
      * it is not limited: administrators have no provider of their own, or a password was used.
      */
@@ -318,8 +333,12 @@ public class SSOConfig {
         if( staff == null || remembered && request.getAttribute( CookieAuthenticationLoginModule.PASSWORD_LOGIN ) != null ) {
             return Optional.empty();
         }
-        return Optional.of( remembered ? AdministrationLimit.withheld()
-                : staff.administrationLimit( SsoSignOut.idToken( request ).orElse( null ) ) );
+        if( remembered ) {
+            return Optional.of( AdministrationLimit.withheld() );
+        }
+        final AdministrationLimit limit = staff.administrationLimit( SsoSignOut.idToken( request ).orElse( null ) );
+        sessions().holdAdministration( request, limit );
+        return Optional.of( limit );
     }
 
     /** The claim that joins a person from the staff provider to their account; empty for any other issuer. */

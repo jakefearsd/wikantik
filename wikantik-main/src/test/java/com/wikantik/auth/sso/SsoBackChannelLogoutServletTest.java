@@ -82,7 +82,7 @@ class SsoBackChannelLogoutServletTest {
         when( config.isEnabled() ).thenReturn( true );
         when( config.hasOidcClient() ).thenReturn( true );
         when( config.sessions() ).thenReturn( sessions );
-        when( config.logoutTokens() ).thenReturn( source );
+        when( config.logoutTokensOf( any() ) ).thenReturn( Optional.of( source ) );
         when( source.get() ).thenReturn( Optional.of( tokens ) );
         SSOConfigHolder.setConfig( engine, config );
         request = mock( HttpServletRequest.class );

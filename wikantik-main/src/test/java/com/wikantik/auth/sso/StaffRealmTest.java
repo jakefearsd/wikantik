@@ -195,6 +195,116 @@ class StaffRealmTest {
         assertNull( SsoTestBrowser.query( browser.login( Map.of( "return", admin ) ).getRedirectedUrl() ).get( "max_age" ), "readers are not asked" );
     }
 
+    private void staffSignIn() {
+        browser.staffCallback( internal.approve( browser.staffLogin( Map.of() ).getRedirectedUrl() ) );
+    }
+
+    private void readerSignIn() {
+        browser.callback( "GET", accounts.approve( browser.login( Map.of() ).getRedirectedUrl() ) );
+    }
+
+    /** The sign-out at the staff provider, checked; returns the value it has to send back. */
+    private String stateOfStaffSignOut( final String address ) {
+        assertTrue( address.startsWith( internal.issuer + "/logout?" ), address );
+        final Map< String, String > sent = SsoTestBrowser.query( address );
+        assertEquals( WIKI + "/sso/staff/signed-out", sent.get( "post_logout_redirect_uri" ) );
+        assertEquals( OidcTestProvider.CLIENT, sent.get( "client_id" ) );
+        assertEquals( internal.issuer, issuerOf( sent.get( "id_token_hint" ) ) );
+        return sent.get( "state" );
+    }
+
+    private static String issuerOf( final String token ) {
+        try {
+            return com.nimbusds.jwt.JWTParser.parse( token ).getJWTClaimsSet().getIssuer();
+        } catch( final java.text.ParseException e ) {
+            throw new IllegalStateException( e );
+        }
+    }
+
+    @Test
+    void signingOutEndsTheStaffSessionAndThenTheReadersOne() {
+        browser( settings() );
+        readerSignIn();
+        staffSignIn();
+        final String state = stateOfStaffSignOut( browser.signOut().orElseThrow() );
+
+        final String next = browser.staffSignedOut( Map.of( "state", state ) ).getRedirectedUrl();
+        assertTrue( next.startsWith( accounts.issuer + "/logout?" ), next );
+        assertEquals( WIKI + "/", SsoTestBrowser.query( next ).get( "post_logout_redirect_uri" ) );
+        assertEquals( accounts.issuer, issuerOf( SsoTestBrowser.query( next ).get( "id_token_hint" ) ) );
+
+        assertEquals( SsoTestBrowser.CONTEXT + "/", browser.staffSignedOut( Map.of( "state", state ) ).getRedirectedUrl(), "it works once" );
+    }
+
+    /** A reader's sign-in over a staff one takes the rights away, but the staff provider still has its session. */
+    @Test
+    void theStaffSessionIsNotForgottenWhenTheReaderSignsInAfterIt() {
+        browser( settings() );
+        staffSignIn();
+        readerSignIn();
+        final String state = stateOfStaffSignOut( browser.signOut().orElseThrow() );
+        assertTrue( browser.staffSignedOut( Map.of( "state", state ) ).getRedirectedUrl().startsWith( accounts.issuer + "/logout?" ) );
+    }
+
+    @Test
+    void whoOnlySignedInAsStaffComesBackToTheFrontPage() {
+        browser( settings() );
+        staffSignIn();
+        final String state = stateOfStaffSignOut( browser.signOut().orElseThrow() );
+        assertEquals( SsoTestBrowser.CONTEXT + "/",
+                browser.staffSignedOut( state == null ? Map.of() : Map.of( "state", state ) ).getRedirectedUrl() );
+        assertEquals( SsoTestBrowser.CONTEXT + "/", browser.staffSignedOut( Map.of( "state", "https://evil.example" ) ).getRedirectedUrl() );
+    }
+
+    @Test
+    void aStaffProviderWithoutASignOutAddressDoesNotStopTheReadersSignOut() {
+        internal.metadata.put( "end_session_endpoint", null );
+        browser( settings() );
+        readerSignIn();
+        staffSignIn();
+        assertTrue( browser.signOut().orElseThrow().startsWith( accounts.issuer + "/logout?" ) );
+    }
+
+    @Test
+    void withoutTheSettingThereIsNoPlaceToComeBackTo() {
+        final Properties settings = settings();
+        settings.remove( StaffRealm.PROP_ENABLED );
+        browser( settings );
+        assertEquals( 404, browser.staffSignedOut( Map.of() ).getStatus() );
+    }
+
+    private static String logoutToken( final OidcTestProvider provider, final String issuer, final String sid ) {
+        final java.time.Instant now = java.time.Instant.now();
+        return provider.sign( new com.nimbusds.jwt.JWTClaimsSet.Builder().issuer( issuer ).audience( OidcTestProvider.CLIENT )
+                .subject( "alice-sub" ).jwtID( java.util.UUID.randomUUID().toString() ).issueTime( java.util.Date.from( now ) )
+                .expirationTime( java.util.Date.from( now.plusSeconds( 60 ) ) ).claim( "sid", sid )
+                .claim( "events", Map.of( "http://schemas.openid.net/event/backchannel-logout", Map.of() ) ).build() );
+    }
+
+    @Test
+    void eitherProviderEndsTheSessionsItMadeAndOnlyThose() {
+        final SSOConfig config = new SSOConfig( settings(), WIKI + SSOConfig.CALLBACK_PATH );
+        browser = new SsoTestBrowser( config, Map.of() );
+        final var reader = new org.springframework.mock.web.MockHttpSession();
+        final var staff = new org.springframework.mock.web.MockHttpSession();
+        // The same session id at both: they number their sessions on their own.
+        config.sessions().bind( reader, new com.wikantik.auth.login.ProviderSession( accounts.issuer, "7", "a", java.time.Instant.now() ) );
+        config.sessions().bind( staff, new com.wikantik.auth.login.ProviderSession( internal.issuer, "7", "b", java.time.Instant.now() ) );
+
+        internal.signingKey = OidcTestProvider.STRANGERS_KEY;
+        assertEquals( 400, browser.backChannel( logoutToken( internal, internal.issuer, "7" ) ), "not signed by the provider" );
+        internal.signingKey = OidcTestProvider.KEY;
+        assertEquals( 400, browser.backChannel( logoutToken( internal, "https://elsewhere.example", "7" ) ) );
+        assertEquals( 400, browser.backChannel( "junk" ) );
+        assertFalse( staff.isInvalid() || reader.isInvalid() );
+
+        assertEquals( 200, browser.backChannel( logoutToken( internal, internal.issuer, "7" ) ) );
+        assertTrue( staff.isInvalid() );
+        assertFalse( reader.isInvalid() );
+        assertEquals( 200, browser.backChannel( logoutToken( accounts, accounts.issuer, "7" ) ) );
+        assertTrue( reader.isInvalid() );
+    }
+
     private void assertRefused( final MockHttpServletResponse response, final String from ) {
         assertEquals( SsoTestBrowser.CONTEXT + "/login?error=sso_callback_failed" + from, response.getRedirectedUrl() );
         assertNull( browser.signedInAs );

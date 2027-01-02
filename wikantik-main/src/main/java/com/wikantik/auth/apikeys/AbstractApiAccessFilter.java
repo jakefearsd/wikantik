@@ -29,11 +29,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import java.io.IOException;
-import java.net.InetAddress;
-import java.net.UnknownHostException;
 import java.time.Clock;
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -74,7 +70,7 @@ public abstract class AbstractApiAccessFilter implements Filter {
     private static final String BEARER = "Bearer ";
 
     private final Surface surface;
-    private final List< CidrEntry > cidrEntries;
+    private final CidrAllowlist allowlist;
     private final boolean unrestricted;
     private final boolean failClosed;
     private final Predicate< String > rateLimiter;
@@ -82,9 +78,6 @@ public abstract class AbstractApiAccessFilter implements Filter {
     private final java.util.function.ToLongFunction< String > retryAfterMs;
     private final ApiKeyService apiKeyService;
     private final LegacyScopeUseLog legacyScopeUseLog = new LegacyScopeUseLog( Clock.systemUTC() );
-
-    /** One parsed CIDR allowlist entry (network bytes + prefix length). */
-    public record CidrEntry( byte[] network, int prefixLen ) { }
 
     /**
      * Surface-specific wording and policy knobs.
@@ -107,17 +100,20 @@ public abstract class AbstractApiAccessFilter implements Filter {
      */
     public sealed interface Outcome permits Outcome.Allowed, Outcome.Denied {
 
-        record Allowed( String clientId, HttpServletRequest effectiveReq ) implements Outcome { }
+        /** The verified key the request came with, also when its scope was refused; null when there is none. */
+        ApiKeyService.Record caller();
+
+        record Allowed( String clientId, HttpServletRequest effectiveReq, ApiKeyService.Record caller ) implements Outcome { }
 
         /** Header pair to be added to the response before writing the body. */
         record Header( String name, String value ) { }
 
-        record Denied( int status, String body, List< Header > headers ) implements Outcome {
+        record Denied( int status, String body, List< Header > headers, ApiKeyService.Record caller ) implements Outcome {
             public static Denied of( final int status, final String body ) {
-                return new Denied( status, body, List.of() );
+                return new Denied( status, body, List.of(), null );
             }
             public static Denied of( final int status, final String body, final Header... headers ) {
-                return new Denied( status, body, List.of( headers ) );
+                return new Denied( status, body, List.of( headers ), null );
             }
         }
     }
@@ -134,9 +130,9 @@ public abstract class AbstractApiAccessFilter implements Filter {
                                        final ApiKeyService apiKeyService ) {
         this.retryAfterMs = retryAfterMs;
         this.surface = surface;
-        this.cidrEntries = parseCidrs( allowedCidrs, log );
+        this.allowlist = new CidrAllowlist( allowedCidrs, log );
         final boolean hasDbKeys = apiKeyService != null;
-        final boolean hasCidr = !cidrEntries.isEmpty();
+        final boolean hasCidr = !allowlist.entries().isEmpty();
         this.unrestricted = !hasCidr && allowUnrestricted;
         this.failClosed = !hasCidr && !hasDbKeys && !allowUnrestricted;
         this.rateLimiter = rateLimiter;
@@ -155,7 +151,7 @@ public abstract class AbstractApiAccessFilter implements Filter {
                     + "Every {} request is treated as a superuser call. Only use this in trusted environments.",
                     surface.name(), surface.propertyPrefix(), surface.name() );
         } else {
-            log.info( "{} access filter: dbKeys={}, CIDRs={}", surface.name(), hasDbKeys, cidrEntries.size() );
+            log.info( "{} access filter: dbKeys={}, CIDRs={}", surface.name(), hasDbKeys, allowlist.entries().size() );
         }
     }
 
@@ -164,9 +160,25 @@ public abstract class AbstractApiAccessFilter implements Filter {
                           final FilterChain chain ) throws IOException, ServletException {
         final HttpServletRequest httpReq = ( HttpServletRequest ) request;
         final HttpServletResponse httpResp = ( HttpServletResponse ) response;
-        final String remoteAddr = httpReq.getRemoteAddr();
-
         final Outcome outcome = authorize( httpReq );
+        if ( outcome.caller() == null || route( httpReq ) == null ) {
+            answer( outcome, httpReq, httpResp, chain );
+        } else {
+            ApiCallEvent.around( outcome.caller(), this::route, httpReq, httpResp,
+                    () -> answer( outcome, httpReq, httpResp, chain ) );
+        }
+    }
+
+    /**
+     * The request's route as a pattern, for the {@code api_called} event each call with a known key then writes. Null,
+     * the default, writes none: an MCP endpoint has an event of its own.
+     */
+    protected String route( final HttpServletRequest request ) {
+        return null;
+    }
+
+    private void answer( final Outcome outcome, final HttpServletRequest httpReq, final HttpServletResponse httpResp,
+                         final FilterChain chain ) throws IOException, ServletException {
         if ( outcome instanceof Outcome.Denied d ) {
             writeDenied( httpResp, d );
             return;
@@ -174,7 +186,8 @@ public abstract class AbstractApiAccessFilter implements Filter {
 
         final Outcome.Allowed allowed = ( Outcome.Allowed ) outcome;
         if ( !rateLimiter.test( allowed.clientId() ) ) {
-            SECURITY.warn( "{} rate limit exceeded: client={}, ip={}", surface.name(), allowed.clientId(), remoteAddr );
+            SECURITY.warn( "{} rate limit exceeded: client={}, ip={}", surface.name(), allowed.clientId(),
+                    httpReq.getRemoteAddr() );
             final long waitMs = Math.max( 1L, retryAfterMs.applyAsLong( allowed.clientId() ) );
             writeDenied( httpResp, Outcome.Denied.of( SC_TOO_MANY_REQUESTS,
                     "{\"error\":\"Rate limit exceeded\",\"retryAfterMs\":" + waitMs + "}",
@@ -182,7 +195,7 @@ public abstract class AbstractApiAccessFilter implements Filter {
             return;
         }
 
-        chain.doFilter( allowed.effectiveReq(), response );
+        chain.doFilter( allowed.effectiveReq(), httpResp );
     }
 
     /**
@@ -204,7 +217,7 @@ public abstract class AbstractApiAccessFilter implements Filter {
         }
 
         if ( unrestricted ) {
-            return new Outcome.Allowed( "ip:" + remoteAddr, httpReq );
+            return new Outcome.Allowed( "ip:" + remoteAddr, httpReq, null );
         }
 
         final String authHeader = httpReq.getHeader( "Authorization" );
@@ -226,15 +239,15 @@ public abstract class AbstractApiAccessFilter implements Filter {
                 SECURITY.warn( "{} access denied: key id={} scope={} does not cover {}, ip={}",
                         surface.name(), record.id(), record.scope().wire(),
                         surface.name().toLowerCase( Locale.ROOT ), remoteAddr );
-                return Outcome.Denied.of( HttpServletResponse.SC_FORBIDDEN, surface.scopeDeniedBody() );
+                return new Outcome.Denied( HttpServletResponse.SC_FORBIDDEN, surface.scopeDeniedBody(), List.of(), record );
             }
             final ApiKeyPrincipalRequest wrapper = new ApiKeyPrincipalRequest( httpReq, record.principalLogin() );
             wrapper.setAttribute( ApiKeyPrincipalRequest.ATTR_API_KEY_RECORD, record );
-            return new Outcome.Allowed( "key:" + record.id(), wrapper );
+            return new Outcome.Allowed( "key:" + record.id(), wrapper, record );
         }
 
-        if ( checkIp( httpReq ) ) {
-            return new Outcome.Allowed( "ip:" + remoteAddr, httpReq );
+        if ( allowlist.admits( httpReq ) ) {
+            return new Outcome.Allowed( "ip:" + remoteAddr, httpReq, null );
         }
 
         final boolean authHeaderPresent = httpReq.getHeader( "Authorization" ) != null;
@@ -257,87 +270,5 @@ public abstract class AbstractApiAccessFilter implements Filter {
             return Optional.empty();
         }
         return apiKeyService.verify( bearer );
-    }
-
-    private boolean checkIp( final HttpServletRequest request ) {
-        if ( cidrEntries.isEmpty() ) {
-            return false;
-        }
-        final String remoteAddr = request.getRemoteAddr();
-        final byte[] addr;
-        try {
-            addr = InetAddress.getByName( remoteAddr ).getAddress();
-        } catch ( final UnknownHostException e ) {
-            log.warn( "Could not resolve remote address '{}': {}", remoteAddr, e.getMessage() );
-            return false;
-        }
-        for ( final CidrEntry cidr : cidrEntries ) {
-            if ( matches( addr, cidr ) ) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /** True when {@code addr} (raw IPv4 or IPv6 bytes) lies inside {@code cidr}; an address of the other family never matches. */
-    public static boolean matches( final byte[] addr, final CidrEntry cidr ) {
-        if ( addr.length != cidr.network().length ) {
-            return false;
-        }
-        final int fullBytes = cidr.prefixLen() / 8;
-        final int remainingBits = cidr.prefixLen() % 8;
-        for ( int i = 0; i < fullBytes; i++ ) {
-            if ( addr[ i ] != cidr.network()[ i ] ) {
-                return false;
-            }
-        }
-        if ( remainingBits > 0 ) {
-            final int mask = 0xFF << ( 8 - remainingBits );
-            if ( ( addr[ fullBytes ] & mask ) != ( cidr.network()[ fullBytes ] & mask ) ) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    /**
-     * Parses a comma-separated list of {@code address/prefix} entries. A malformed entry is logged and skipped, never
-     * fatal, so a typo narrows the allowlist rather than widening it.
-     *
-     * @return the parsed entries (unmodifiable); empty for a null or blank property
-     */
-    public static List< CidrEntry > parseCidrs( final String cidrsProperty ) {
-        return parseCidrs( cidrsProperty, LogManager.getLogger( AbstractApiAccessFilter.class ) );
-    }
-
-    private static List< CidrEntry > parseCidrs( final String cidrsProperty, final Logger log ) {
-        if ( cidrsProperty == null || cidrsProperty.isBlank() ) {
-            return Collections.emptyList();
-        }
-        final List< CidrEntry > result = new ArrayList<>();
-        for ( final String entry : cidrsProperty.split( "," ) ) {
-            final String trimmed = entry.strip();
-            if ( trimmed.isEmpty() ) {
-                continue;
-            }
-            try {
-                final String[] parts = trimmed.split( "/" );
-                if ( parts.length != 2 ) {
-                    log.warn( "Malformed CIDR entry (missing prefix length): '{}'", trimmed );
-                    continue;
-                }
-                final byte[] network = InetAddress.getByName( parts[ 0 ].strip() ).getAddress();
-                final int prefixLen = Integer.parseInt( parts[ 1 ].strip() );
-                final int maxPrefix = network.length * 8;
-                if ( prefixLen < 0 || prefixLen > maxPrefix ) {
-                    log.warn( "Malformed CIDR entry (prefix out of range): '{}'", trimmed );
-                    continue;
-                }
-                result.add( new CidrEntry( network, prefixLen ) );
-            } catch ( final UnknownHostException | NumberFormatException e ) {
-                log.warn( "Malformed CIDR entry '{}': {}", trimmed, e.getMessage() );
-            }
-        }
-        return Collections.unmodifiableList( result );
     }
 }

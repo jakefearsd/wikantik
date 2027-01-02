@@ -20,8 +20,10 @@ package com.wikantik.tools;
 
 import com.wikantik.http.ratelimit.SlidingWindowRateLimiter;
 import com.wikantik.auth.apikeys.AbstractApiAccessFilter;
+import com.wikantik.auth.apikeys.ApiCallEvent;
 import com.wikantik.auth.apikeys.ApiKeyService;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 /**
@@ -58,5 +60,14 @@ public class ToolsAccessFilter extends AbstractApiAccessFilter {
                               final ApiKeyService apiKeyService ) {
         super( SURFACE, config.allowedCidrs(), config.allowUnrestricted(),
                 rateLimiter::tryAcquire, rateLimiter::retryAfterMs, apiKeyService );
+    }
+
+    @Override
+    protected String route( final HttpServletRequest request ) {
+        final String tool = ApiCallEvent.pathAfter( request, "/tools/" );
+        if ( "search_wiki".equals( tool ) || "openapi.json".equals( tool ) ) {
+            return "/tools/" + tool;
+        }
+        return tool.startsWith( "page/" ) ? "/tools/page/{name}" : "/tools/{other}";
     }
 }

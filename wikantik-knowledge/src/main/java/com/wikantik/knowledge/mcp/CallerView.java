@@ -19,6 +19,7 @@
 package com.wikantik.knowledge.mcp;
 
 import com.wikantik.auth.apikeys.ApiKeyService;
+import com.wikantik.mcp.McpCallContext;
 import io.modelcontextprotocol.server.McpSyncServerExchange;
 
 /** Whose eyes a {@code /knowledge-mcp} call reads the wiki with; decided per call, from the caller's key alone. */
@@ -34,7 +35,7 @@ enum CallerView {
      * otherwise (a narrower key, no key, an address admitted without one) {@link #GUEST}.
      */
     static CallerView of( final McpSyncServerExchange exchange ) {
-        final ApiKeyService.Record key = FileAgentReportTool.keyOf( exchange );
+        final ApiKeyService.Record key = McpCallContext.keyOf( exchange );
         return key != null && key.scope().matches( ApiKeyService.Scope.MCP_AGENT ) ? AGENT : GUEST;
     }
 }

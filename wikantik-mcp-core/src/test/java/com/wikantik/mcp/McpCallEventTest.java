@@ -87,8 +87,7 @@ class McpCallEventTest {
 
     @Test
     void successEventCarriesTopLevelFields() {
-        final List< JsonObject > out = rendered( () -> McpCallEvent.emit( "knowledge", "get_page", "claude-code",
-                "abc123def456", true, 18_400_000L, 512L, null ) );
+        final List< JsonObject > out = rendered( () -> McpCallEvent.emit( "knowledge", "get_page", caller( "claude-code", "abc123def456" ), true, 18_400_000L, 512L, null ) );
         assertEquals( 1, out.size(), out.toString() );
         final JsonObject j = out.get( 0 );
         assertEquals( "mcp_tool_called", str( j, "event.action" ), j.toString() );
@@ -105,22 +104,20 @@ class McpCallEventTest {
 
     @Test
     void failureEventCarriesErrorType() {
-        final JsonObject j = rendered( () -> McpCallEvent.emit( "admin", "update_page", "x", "none", false, 5L, 0L,
-                "IllegalStateException" ) ).get( 0 );
+        final JsonObject j = rendered( () -> McpCallEvent.emit( "admin", "update_page", caller( "x", "none" ), false, 5L, 0L, "IllegalStateException" ) ).get( 0 );
         assertEquals( "failure", str( j, "event.outcome" ) );
         assertEquals( "IllegalStateException", str( j, "error.type" ) );
     }
 
     @Test
     void clientNameIsCutToSixtyFourChars() {
-        final JsonObject j = rendered( () -> McpCallEvent.emit( "tools", "t", "n".repeat( 65 ), "none", true, 1L, 0L,
-                null ) ).get( 0 );
+        final JsonObject j = rendered( () -> McpCallEvent.emit( "tools", "t", caller( "n".repeat( 65 ), "none" ), true, 1L, 0L, null ) ).get( 0 );
         assertEquals( "n".repeat( 64 ), str( j, "mcp.client.name" ) );
     }
 
     @Test
     void threadContextIsCleanAfterEmit() {
-        McpCallEvent.emit( "tools", "t", "c", "none", true, 1L, 0L, null );
+        McpCallEvent.emit( "tools", "t", caller( "c", "none" ), true, 1L, 0L, null );
         for ( final String k : List.of( "event.action", "event.outcome", "event.duration", "mcp.server", "mcp.tool",
                 "mcp.client.name", "mcp.session.hash", "mcp.response.bytes", "error.type" ) ) {
             assertFalse( ThreadContext.containsKey( k ), k );
@@ -144,7 +141,7 @@ class McpCallEventTest {
     }
 
     private static String clientNameEmittedFor( final String client ) {
-        return str( rendered( () -> McpCallEvent.emit( "admin", "t", client, "none", true, 1L, 0L, null ) ).get( 0 ),
+        return str( rendered( () -> McpCallEvent.emit( "admin", "t", caller( client, "none" ), true, 1L, 0L, null ) ).get( 0 ),
                 "mcp.client.name" );
     }
 
@@ -169,8 +166,8 @@ class McpCallEventTest {
         final SimpleMeterRegistry registry = new SimpleMeterRegistry();
         MeterRegistryHolder.set( registry );
         try {
-            McpCallEvent.emit( "knowledge", "get_page", "c", "none", true, 18_400_000L, 1L, null );
-            McpCallEvent.emit( "knowledge", "get_page", "c", "none", false, 2_000_000L, 0L, "IllegalStateException" );
+            McpCallEvent.emit( "knowledge", "get_page", caller( "c", "none" ), true, 18_400_000L, 1L, null );
+            McpCallEvent.emit( "knowledge", "get_page", caller( "c", "none" ), false, 2_000_000L, 0L, "IllegalStateException" );
             final Timer ok = registry.find( McpCallEvent.TOOL_TIMER ).tags( "server", "knowledge", "tool", "get_page",
                     "outcome", "success" ).timer();
             assertNotNull( ok, registry.getMetersAsString() );
@@ -188,6 +185,10 @@ class McpCallEventTest {
     @Test
     void noRegistryMeansTheEventStillLogs() {
         MeterRegistryHolder.clear();
-        assertEquals( 1, rendered( () -> McpCallEvent.emit( "tools", "get_item", "c", "none", true, 1L, 0L, null ) ).size() );
+        assertEquals( 1, rendered( () -> McpCallEvent.emit( "tools", "get_item", caller( "c", "none" ), true, 1L, 0L, null ) ).size() );
+    }
+
+    private static McpCallEvent.Caller caller( final String client, final String session ) {
+        return new McpCallEvent.Caller( client, session, java.util.Map.of() );
     }
 }

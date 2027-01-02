@@ -18,7 +18,9 @@
  */
 package com.wikantik.rest;
 
+import com.wikantik.auth.apikeys.ApiCallEvent;
 import com.wikantik.auth.apikeys.ApiKeyService;
+import jakarta.servlet.http.HttpServletRequest;
 
 import java.util.function.Supplier;
 
@@ -38,5 +40,13 @@ public class AttachmentApiKeyFilter extends BearerScopeFilter {
 
     AttachmentApiKeyFilter( final Supplier< ApiKeyService > keys ) {
         super( "Attachment", ApiKeyService.Scope.MCP_ADMIN, SCOPE_BODY, keys );
+    }
+
+    /** As {@code AttachmentUploadRules.parsePath} reads the path: a last segment with a dot is a file. */
+    @Override
+    String route( final HttpServletRequest request ) {
+        final String target = ApiCallEvent.pathAfter( request, "/api/attachments/" );
+        final int slash = target.lastIndexOf( '/' );
+        return slash >= 0 && target.indexOf( '.', slash ) >= 0 ? "/api/attachments/{page}/{file}" : "/api/attachments/{page}";
     }
 }

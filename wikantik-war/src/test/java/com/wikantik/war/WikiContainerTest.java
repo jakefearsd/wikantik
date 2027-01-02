@@ -51,6 +51,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class WikiContainerTest {
 
     private static final String HEADER = "wikantik.proxy.remoteIpHeader";
+    private static final String PROXY = "wikantik.proxy.address";
 
     @TempDir
     static Path base;
@@ -117,6 +118,26 @@ class WikiContainerTest {
             final String seen = send( plain, "GET", "/probe", "X-Forwarded-For", "203.0.113.9", "X-Forwarded-Proto", "https" ).body();
             assertTrue( seen.startsWith( "127.0.0.1 http " ), seen );
         }
+    }
+
+    /** @return the address and scheme the wiki sees for a request that says it was forwarded */
+    private static String seenWithProxy( final Path other, final String proxy ) throws Exception {
+        System.setProperty( HEADER, "CF-Connecting-IP" );
+        System.setProperty( PROXY, proxy );
+        try ( BareContainer behind = BareContainer.start( other ) ) {
+            return send( behind, "GET", "/probe", "CF-Connecting-IP", "203.0.113.9", "X-Forwarded-Proto", "https" ).body();
+        } finally {
+            System.clearProperty( HEADER );
+            System.clearProperty( PROXY );
+        }
+    }
+
+    /** ICL-05: with the proxy named, a caller beside it on the private network cannot name its own address. */
+    @Test
+    void onlyTheNamedProxyIsBelieved( @TempDir final Path other ) throws Exception {
+        assertTrue( seenWithProxy( other.resolve( "a" ), "192.0.2.1" ).startsWith( "127.0.0.1 http unknown-forwarder " ), "another host is the proxy" );
+        assertTrue( seenWithProxy( other.resolve( "b" ), "no-such-host.invalid" ).startsWith( "127.0.0.1 http unknown-forwarder " ), "the proxy is not found" );
+        assertTrue( seenWithProxy( other.resolve( "c" ), "192.0.2.1, localhost" ).startsWith( "203.0.113.9 https UTF-8" ), "a host name, in a list" );
     }
 
     @Test

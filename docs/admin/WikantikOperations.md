@@ -120,7 +120,8 @@ curl http://localhost:8080/api/health | jq
 loopback (`127.0.0.0/8`, `::1`) and the RFC 1918 ranges (`10.0.0.0/8`, `172.16.0.0/12`,
 `192.168.0.0/16`); any other client gets 403 with `{"error":"Forbidden"}`. The check uses
 `request.getRemoteAddr()`, which in the container is the real client address after
-`RemoteIpValve` has applied `PROXY_REMOTE_IP_HEADER`. The backpressure filter exempts both
+the client-address valve has applied `PROXY_REMOTE_IP_HEADER` (from the proxy named in
+`PROXY_ADDRESS` only, when it is set). The backpressure filter exempts both
 paths and the rate limiter exempts `/api/health`, so monitoring never sees a false outage.
 
 ```bash
@@ -142,7 +143,9 @@ scanner traffic cannot mint series.
 `traceparent`, else `X-Correlation-Id`, else 32 freshly minted hex characters; returned as the
 `X-Correlation-Id` response header), `transaction.id` (an incoming `X-Request-Id` or a generated UUID;
 returned as `X-Request-Id`), `http.request.method`, `url.path`, `client.ip` and `user_agent.original`.
-Calls to Umami carry `traceparent` and `X-Correlation-Id` onward. In the container, the console
+Calls to Umami, the only product of the suite this wiki calls, carry `traceparent` and
+`X-Correlation-Id` onward (with a new id when background work makes the call); calls to anyone else
+carry neither. In the container, the console
 appender (`docker/config/log4j2-docker.xml`) writes ECS JSON with `service.name=wikantik`, which is
 what the jakemon agent collects. Find one request's lines in Loki with
 `{service_instance="wiki-prod"} | json | trace_id="<id>"`.
@@ -151,6 +154,18 @@ what the jakemon agent collects. Find one request's lines in Loki with
 (`search.query`, `search.results`, `search.surface` = `spa` or `api`; submitted searches only, not
 search-as-you-type) and `page_not_found` (`wiki.page`, `url.path`, `http.request.referrer`; a page that
 does not exist, not one the reader may not see).
+
+**Caller events** (SA-114). `mcp_tool_called` (logger `com.wikantik.mcp.events`; one per MCP tool call, on
+both MCP endpoints) always has `trace.id`, the one of the HTTP request that made the call, and says who
+called: `caller.kind` is `agent` for an API key, with `caller.id` (the key's row id), `caller.name` (its
+label) and `caller.owner` (the login it acts for), or `none`, with no other `caller` field, for a call let
+in by address range or unrestricted mode. `api_called` (logger `com.wikantik.events.api`) is written for
+each request to the key-authenticated REST paths (`/api/briefing`, `/api/pins/*`, `/api/attestations`,
+attachments) and `/tools/*` that carries a known key: the same `caller` fields, `http.request.method`,
+`http.route` (a template, never the path as sent), `http.response.status_code`, `event.outcome`,
+`event.duration` (ns) and `trace.id`. A request with HTTP Basic, a session, or an unknown or revoked key
+writes none, and neither does one the rate limiter refused first. One caller's calls in Loki:
+`{service_instance="wiki-prod"} | json | caller_name="<label>"`.
 
 The cross-product telemetry contract (metric prefix, ECS log fields, `trace.id`) is documented on the
 live wiki page `SimpleAgilityTelemetryContract`; check a running instance against it with:
@@ -203,8 +218,8 @@ A two-tier per-IP sliding-window limiter (algorithm in `wikantik-http`'s
 single-host box from compute-amplification abuse. It is distinct from
 backpressure: backpressure sheds by *concurrency* (in-flight threads); this sheds
 by *rate* (requests/second per client IP). The client IP is the real caller —
-the server's `RemoteIpValve` resolves it from the header named by
-`wikantik.proxy.remoteIpHeader` (`CF-Connecting-IP` behind Cloudflare). Default-on;
+the server resolves it from the header named by `wikantik.proxy.remoteIpHeader`
+(`CF-Connecting-IP` behind Cloudflare), sent by the proxy in `wikantik.proxy.address`. Default-on;
 it disables itself only when **all three** limits (default per-client, expensive
 per-client and expensive global) are set ≤ 0.
 
@@ -716,6 +731,18 @@ Stage D turns lease mode (§1.16) into a deployment topology. **A host stays in 
 **Access log.** The proxy writes one JSON line per request (except `/api/health*`), whichever slot answered, as logger `http.log.access.wiki` (shape fixed by SA-41 W1) to its stdout, which jakemon collects, and to `/var/log/caddy/access.log` on the `wikantik-proxy-logs` volume, so it outlives slot recreation (each slot's own access log, `/opt/wikantik/logs/access.<date>.log`, lives in its container layer and is lost at every release). The health checker logs only warnings and errors. Each line carries the reader's address (`request.client_ip`, from `CF-Connecting-IP`), method, URI with query string, status, `duration` in seconds, size, the request headers `User-Agent`, `Referer`, `Cf-Ipcountry`, `Cf-Ray` (joins the line to Cloudflare's logs) and `X-Request-Id` (the audit `correlationId`, joins it to its `/admin/audit` row), and `upstream` (`wikantik-blue:8080` or `wikantik-green:8080`). Response headers and the other request headers (cookies and credentials among them) are not logged: a field filter in `docker/proxy/Caddyfile` deletes them (before, a line was about 1.6 KB, mostly response headers such as the CSP). Rolled at 100 MiB, gzipped, kept 30 days. Tail it on the host with `docker exec $(docker ps -qf name=proxy) tail -F /var/log/caddy/access.log`, or `| jq -c '{ts,status,upstream,uri:.request.uri}'` for a short form. Caddy runs with `admin off`, so a Caddyfile change takes effect only when the proxy container is recreated (`docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.bluegreen.yml up -d proxy`, about a second without a front door; requests in flight fail).
 
 `bin/bluegreen.sh` owns the topology and runs on the deployment host, in the compose project folder. `bin/remote.sh` ships it and calls it over ssh, so you rarely run it by hand. `bin/container.sh -e prod` reads the same `.topology` file: the service name `wikantik` given to `logs`, `shell`, `restart`, `migrate` or `ps` then means the active slot, `up` becomes `up --no-recreate`, and `down` stops everything. `up wikantik` and `up --force-recreate` are refused (exit 2): the first would start a single-mode writer beside the slots; use `bin/bluegreen.sh` (`release IMAGE`) instead.
+
+**Whose word counts for the reader's address.** The proxy believes `CF-Connecting-IP` and `X-Forwarded-*`
+only from the tunnel connector, `WIKANTIK_TUNNEL_CONNECTOR` in the project `.env` (the address `cloudflared`
+has as the proxy sees it; several separated by spaces), and passes everyone else on under the address they
+connect from. A slot believes only the proxy (`PROXY_ADDRESS: proxy` in the overlay, which wins over `.env`).
+Without `WIKANTIK_TUNNEL_CONNECTOR` the proxy believes every private address, so a caller on the local network
+can name any address as its own. A wrong address is worse than none: every reader then counts as the
+connector (one rate limit for all, and inside every address range) and arrives as plain `http`. So read it from the access log first:
+`docker exec $(docker ps -qf name=proxy) tail -n 500 /var/log/caddy/access.log | jq -r 'select(.request.headers["Cf-Ray"]) | .request.remote_ip' | sort | uniq -c`.
+Setting it takes effect when the proxy container is recreated (the `up -d proxy` above). Check afterwards, from
+another machine on the network, that a request with a made-up `CF-Connecting-IP` is logged with that machine's
+address as `request.client_ip`, and that a request through the public address is logged with the reader's.
 
 **Production's `JAVA_OPTS` is kept.** Each slot's `JAVA_OPTS` is the project `.env`'s `JAVA_OPTS` (private clusters, noindex, gone pages and collab flags) followed by the slot's lease options, so a flag set in `.env` behaves the same in single and blue/green mode. With no `JAVA_OPTS` in `.env` the slot gets the lease options alone. Compose reads it from the `.env` beside `docker-compose.yml`, so run compose from the project folder (as `bin/bluegreen.sh` does).
 

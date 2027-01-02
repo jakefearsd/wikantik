@@ -18,6 +18,7 @@
  */
 package com.wikantik.observability;
 
+import com.wikantik.util.HttpUtil;
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.FilterConfig;
@@ -74,10 +75,11 @@ public class InternalNetworkFilter implements Filter {
             throws IOException, ServletException {
         final String remoteAddr = request.getRemoteAddr();
 
-        if ( isAllowed( remoteAddr ) ) {
+        if ( isAllowed( remoteAddr ) && !HttpUtil.isForwardedByUnknown( request ) ) {
             chain.doFilter( request, response );
         } else {
-            LOG.warn( "Blocked access to observability endpoint from external IP: {}", remoteAddr );
+            LOG.warn( "Blocked access to observability endpoint from external IP: {}{}", remoteAddr,
+                    HttpUtil.isForwardedByUnknown( request ) ? " (forwarded by a proxy that wikantik.proxy.address does not name)" : "" );
             final HttpServletResponse httpResponse = (HttpServletResponse) response;
             httpResponse.setStatus( HttpServletResponse.SC_FORBIDDEN );
             httpResponse.setContentType( "application/json" );

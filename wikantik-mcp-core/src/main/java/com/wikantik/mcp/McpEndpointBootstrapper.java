@@ -23,13 +23,11 @@ import com.wikantik.api.core.Engine;
 import com.wikantik.core.subsystem.CoreSubsystemBridge;
 import com.wikantik.auth.apikeys.ApiKeyService;
 import com.wikantik.auth.apikeys.ApiKeyServiceHolder;
-import io.modelcontextprotocol.server.McpTransportContextExtractor;
 import io.modelcontextprotocol.server.transport.HttpServletStreamableServerTransportProvider;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.FilterRegistration;
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.ServletRegistration;
-import jakarta.servlet.http.HttpServletRequest;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -118,28 +116,15 @@ public final class McpEndpointBootstrapper {
      * Creates the streamable HTTP transport provider and registers it as a
      * servlet at {@link #endpointPath} on the supplied {@link ServletContext}.
      * Returns the provider so the caller can hand it to
-     * {@code McpServer.sync(...)} when building the server.
+     * {@code McpServer.sync(...)} when building the server. Each HTTP request's key and trace id reach its tool calls
+     * through {@link McpCallContext}.
      */
     public HttpServletStreamableServerTransportProvider registerTransport( final ServletContext servletContext ) {
-        return registerTransport( servletContext, null );
-    }
-
-    /**
-     * As {@link #registerTransport(ServletContext)}, with a {@code contextExtractor} the SDK calls once per HTTP
-     * request (not once per MCP session) to build the {@code McpTransportContext} that reaches that request's tool
-     * calls. {@code null} keeps the SDK's default (an empty context).
-     */
-    public HttpServletStreamableServerTransportProvider registerTransport(
-            final ServletContext servletContext,
-            final McpTransportContextExtractor< HttpServletRequest > contextExtractor ) {
         // The transport starts a non-daemon session sweeper; record it so contextDestroyed can dispose it.
         SdkSessionSweepers.track();
-        final HttpServletStreamableServerTransportProvider.Builder transportBuilder =
-                HttpServletStreamableServerTransportProvider.builder().mcpEndpoint( endpointPath );
-        if ( contextExtractor != null ) {
-            transportBuilder.contextExtractor( contextExtractor );
-        }
-        final HttpServletStreamableServerTransportProvider transportProvider = transportBuilder.build();
+        final HttpServletStreamableServerTransportProvider transportProvider =
+                HttpServletStreamableServerTransportProvider.builder().mcpEndpoint( endpointPath )
+                        .contextExtractor( McpCallContext::of ).build();
         final ServletRegistration.Dynamic registration =
                 servletContext.addServlet( servletName, new McpProtocolGuardServlet( transportProvider ) );
         registration.addMapping( endpointPath );

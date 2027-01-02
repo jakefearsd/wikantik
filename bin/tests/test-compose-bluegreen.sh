@@ -52,7 +52,7 @@ ok "wikantik is profile single with the overlay"
 # (a) each slot equals prod wikantik after removing the allowed differences.
 strip='del(.image, .build, .ports, .expose, .profiles, .container_name)
        | .volumes |= map(select(.target | IN("/var/wikantik/work", "/var/wikantik/logs", "/var/wikantik/profiling") | not))
-       | .environment |= del(.JAVA_OPTS, .WIKANTIK_MIGRATIONS)
+       | .environment |= del(.JAVA_OPTS, .WIKANTIK_MIGRATIONS, .PROXY_ADDRESS)
        | .volumes |= sort_by(.target)'
 prod_norm="$(jq -S ".services.wikantik | ${strip}" <<<"${base_json}")"
 for slot in blue green; do
@@ -68,6 +68,8 @@ for slot in blue green; do
         == "-Dwikantik.ha.mode=lease -Dwikantik.ha.holderId=${slot}" ]] || fail "${svc} JAVA_OPTS wrong"
     [[ "$(jq -r --arg s "${svc}" '.services[$s].environment.WIKANTIK_MIGRATIONS' <<<"${bg_json}")" == check ]] \
         || fail "${svc} WIKANTIK_MIGRATIONS must be check"
+    [[ "$(jq -r --arg s "${svc}" '.services[$s].environment.PROXY_ADDRESS' <<<"${bg_json}")" == proxy ]] \
+        || fail "${svc} must believe the proxy service only (PROXY_ADDRESS)"
     [[ "$(jq -r --arg s "${svc}" '.services[$s].image' <<<"${bg_json}")" == "wikantik:${slot}" ]] \
         || fail "${svc} image wrong"
     [[ "$(jq -r --arg s "${svc}" '.services[$s] | has("build")' <<<"${bg_json}")" == false ]] || fail "${svc} must not build"
@@ -108,6 +110,14 @@ alt="$(WIKANTIK_HOST_PORT=18080 render "${BG[@]}")"
 [[ "$(jq -r '.services.proxy.ports[0].published' <<<"${alt}")" == 18080 ]] || fail "proxy must honour WIKANTIK_HOST_PORT"
 ok "only proxy publishes the app port; WIKANTIK_HOST_PORT honoured"
 
+# (e0) who may name the reader: the tunnel connector of .env; without the setting, as before it existed.
+[[ "$(jq -r '.services.proxy.environment.WIKANTIK_TUNNEL_CONNECTOR' <<<"${bg_json}")" == private_ranges ]] \
+    || fail "without WIKANTIK_TUNNEL_CONNECTOR the proxy must get private_ranges"
+con="$(WIKANTIK_TUNNEL_CONNECTOR=192.0.2.50 render "${BG[@]}")"
+[[ "$(jq -r '.services.proxy.environment.WIKANTIK_TUNNEL_CONNECTOR' <<<"${con}")" == 192.0.2.50 ]] \
+    || fail "proxy must get WIKANTIK_TUNNEL_CONNECTOR"
+ok "the proxy gets the tunnel connector's address"
+
 # (e) proxy image pinned by tag and digest.
 img="$(jq -r '.services.proxy.image' <<<"${bg_json}")"
 [[ "${img}" =~ ^caddy:2\.[0-9]+\.[0-9]+-alpine@sha256:[0-9a-f]{64}$ ]] || fail "proxy image not pinned by tag and digest: ${img}"
@@ -124,7 +134,7 @@ ok "Dockerfile carries the lease label"
 # (g) Caddyfile directives.
 CF=docker/proxy/Caddyfile
 [[ -f "${CF}" ]] || fail "${CF} missing"
-for d in 'admin off' 'auto_https off' 'trusted_proxies static private_ranges' ':8080 {' \
+for d in 'admin off' 'auto_https off' 'trusted_proxies static {$WIKANTIK_TUNNEL_CONNECTOR:private_ranges}' 'header_up CF-Connecting-IP {client_ip}' ':8080 {' \
          'reverse_proxy wikantik-blue:8080 wikantik-green:8080' 'lb_policy first' 'health_uri /api/health/ready' \
          'health_interval 500ms' 'health_timeout 1s' 'health_fails 2' 'health_passes 2' 'health_status 200' 'lb_try_duration 60s' \
          'lb_try_interval 250ms' 'flush_interval -1' 'output file /var/log/caddy/access.log' 'format filter {' 'wrap json' \

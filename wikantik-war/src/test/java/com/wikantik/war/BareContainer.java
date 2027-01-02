@@ -18,6 +18,7 @@
  */
 package com.wikantik.war;
 
+import com.wikantik.util.HttpUtil;
 import com.wikantik.auth.JndiDataSources;
 import com.wikantik.boot.WikantikApplication;
 import jakarta.servlet.ServletContext;
@@ -217,7 +218,8 @@ final class BareContainer implements AutoCloseable {
             request.getSession();
             response.addCookie( new Cookie( "probe", "1" ) );
             response.setContentType( "text/plain" );
-            response.getWriter().print( request.getRemoteAddr() + " " + request.getScheme() + " " + request.getCharacterEncoding() );
+            response.getWriter().print( request.getRemoteAddr() + " " + request.getScheme() + " "
+                    + ( request.getAttribute( HttpUtil.UNKNOWN_FORWARDER ) == null ? "" : "unknown-forwarder " ) + request.getCharacterEncoding() );
         }
     }
 

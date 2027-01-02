@@ -71,6 +71,9 @@ final class WikiContainer extends TomcatServletWebServerFactory {
     /** Names the header in which the reverse proxy passes the client's address; without it no proxy header counts. */
     private static final String REMOTE_IP_HEADER = "wikantik.proxy.remoteIpHeader";
 
+    /** The proxy whose headers count, by host name or address; blank believes every private address. */
+    private static final String PROXY_ADDRESS = "wikantik.proxy.address";
+
     /** Answers in JSON, also for what Tomcat refuses before any servlet runs, such as an encoded slash in the path. */
     private static final String JSON_ERRORS = "/api-error";
 
@@ -87,7 +90,12 @@ final class WikiContainer extends TomcatServletWebServerFactory {
                 new ErrorPage( HttpStatus.INTERNAL_SERVER_ERROR, JSON_ERRORS ) );
         final String header = System.getProperty( REMOTE_IP_HEADER, "" ).trim();
         if ( !header.isEmpty() ) {
-            final RemoteIpValve clientAddress = new RemoteIpValve();
+            final String proxy = System.getProperty( PROXY_ADDRESS, "" ).trim();
+            if ( proxy.isEmpty() ) {
+                LOG.warn( "{} is believed from every private address, so a caller on the local network can name any address as "
+                        + "its own; name the proxy in {} (PROXY_ADDRESS in the container image)", header, PROXY_ADDRESS );
+            }
+            final RemoteIpValve clientAddress = proxy.isEmpty() ? new RemoteIpValve() : new ProxyHeadersValve( new NamedProxy( proxy ) );
             clientAddress.setRemoteIpHeader( header );
             clientAddress.setProtocolHeader( "X-Forwarded-Proto" );
             addEngineValves( clientAddress );

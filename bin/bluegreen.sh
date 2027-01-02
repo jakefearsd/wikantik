@@ -1033,6 +1033,8 @@ cmd_status() {
             put "lease: unreadable (is the db up?)"
         fi
         put "proxy: ${proxy_state}"
+        grep -qs '^WIKANTIK_TUNNEL_CONNECTOR=.' .env \
+            || put "note: WIKANTIK_TUNNEL_CONNECTOR is not set in .env: any host on the private network can name its own address (WikantikOperations 1.17)."
     fi
     if (( two )); then
         err "both slots answer readiness 200 (two writers). Any other subcommand removes the one that does not hold the lease."

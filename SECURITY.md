@@ -90,8 +90,8 @@ For reference, current production defaults include:
 - Tomcat serves plain HTTP on port 8080; terminate TLS at a reverse proxy
   (or Cloudflare) in front of it. The proxy must overwrite the header that
   carries the client address (`PROXY_REMOTE_IP_HEADER`, default
-  `CF-Connecting-IP`), or rate limits and the address allowlists see the wrong
-  caller ([`docs/admin/Security.md`](docs/admin/Security.md)).
+  `CF-Connecting-IP`), and `PROXY_ADDRESS` must name the proxy, or rate limits
+  and the address allowlists see the wrong caller ([`docs/admin/Security.md`](docs/admin/Security.md)).
 - `<CookieProcessor sameSiteCookies="lax"/>` on the JSESSIONID cookie (Lax,
   not Strict, so the SSO cross-site return to `/sso/callback` keeps the session;
   cross-site POSTs are still cookie-withheld and CSRF-token-guarded).

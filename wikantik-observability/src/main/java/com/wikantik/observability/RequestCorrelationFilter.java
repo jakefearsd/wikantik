@@ -29,6 +29,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.ThreadContext;
 
+import com.wikantik.api.observability.TraceHeaders;
 import com.wikantik.audit.RequestContextKeys;
 
 import java.io.IOException;
@@ -154,22 +155,10 @@ public class RequestCorrelationFilter implements Filter {
                 return trimmed;
             }
         }
-        return mintTraceId();
+        return TraceHeaders.newTraceId();
     }
 
     private static boolean isAllZeros( final String hex ) {
         return hex.chars().allMatch( c -> c == '0' );
     }
-
-    private static String mintTraceId() {
-        final ThreadLocalRandom rnd = ThreadLocalRandom.current();
-        long hi;
-        long lo;
-        do {
-            hi = rnd.nextLong();
-            lo = rnd.nextLong();
-        } while ( hi == 0L && lo == 0L );
-        return String.format( "%016x%016x", hi, lo );
-    }
-
 }

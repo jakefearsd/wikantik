@@ -247,4 +247,28 @@ class ToolsAccessFilterTest {
         verify( response ).setStatus( HttpServletResponse.SC_FORBIDDEN );
         verify( mockLimiter, never() ).tryAcquire( anyString() );
     }
+
+    /** Every call with a key writes {@code api_called} with its route as a pattern (SA-114). */
+    @Test
+    void aCallWithAKeyIsLoggedWithItsRoute() throws Exception {
+        final ApiKeyService svc = mock( ApiKeyService.class );
+        when( svc.verify( "wkk_good" ) ).thenReturn( Optional.of( dbRecord( 1, "alice", ApiKeyService.Scope.TOOLS ) ) );
+        final ToolsAccessFilter filter = new ToolsAccessFilter(
+                new ToolsConfig( new Properties() ), new SlidingWindowRateLimiter( 0, 0 ), svc );
+        when( request.getHeader( "Authorization" ) ).thenReturn( "Bearer wkk_good" );
+        when( request.getRemoteAddr() ).thenReturn( "10.0.0.1" );
+        when( request.getMethod() ).thenReturn( "GET" );
+        final java.util.Map< String, String > routes = java.util.Map.of(
+                "/tools/search_wiki", "/tools/search_wiki", "/tools/openapi.json", "/tools/openapi.json",
+                "/tools/page/SecretPlans", "/tools/page/{name}", "/tools/wkk_pasted", "/tools/{other}" );
+        for ( final var route : routes.entrySet() ) {
+            when( request.getRequestURI() ).thenReturn( route.getKey() );
+            try ( com.wikantik.testing.LogCapture log = new com.wikantik.testing.LogCapture(
+                    com.wikantik.auth.apikeys.ApiCallEvent.LOGGER_NAME, org.apache.logging.log4j.Level.INFO ) ) {
+                filter.doFilter( request, response, chain );
+                assertEquals( 1, log.events().size(), route.getKey() );
+                assertEquals( route.getValue(), log.events().get( 0 ).getContextData().getValue( "http.route" ) );
+            }
+        }
+    }
 }

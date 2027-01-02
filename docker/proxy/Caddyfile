@@ -4,9 +4,12 @@
 	admin off
 	auto_https off
 	servers {
-		# Keep X-Forwarded-Proto from the Cloudflare tunnel connector on the LAN.
-		trusted_proxies static private_ranges
-		# The reader's address for the access log (request.client_ip), from the Cloudflare tunnel (SA-41 W1).
+		# Who may say for whom a request is and by which scheme it came (X-Forwarded-*): the Cloudflare tunnel
+		# connector, one or more addresses or ranges separated by spaces (WIKANTIK_TUNNEL_CONNECTOR in .env; ICL-05).
+		# Unset: private_ranges, which believes everybody on the local network. The default is repeated here for a
+		# proxy container older than the setting that restarts with this file.
+		trusted_proxies static {$WIKANTIK_TUNNEL_CONNECTOR:private_ranges}
+		# The reader's address, from the tunnel: for the access log (request.client_ip, SA-41 W1) and the slots.
 		client_ip_headers CF-Connecting-IP
 	}
 	# Access log, shape fixed by SA-41 W1: one JSON line per request (but /api/health*), logger
@@ -127,6 +130,9 @@
 	# Which slot answered, so a log line can be tied to blue or green.
 	log_append upstream {http.reverse_proxy.upstream.hostport}
 	reverse_proxy wikantik-blue:8080 wikantik-green:8080 {
+		# Always set here: the connector's value when it sent the request, else the caller's own address. A caller's
+		# own header never reaches a slot, and a slot believes no one but this proxy (PROXY_ADDRESS).
+		header_up CF-Connecting-IP {client_ip}
 		lb_policy first
 		health_uri /api/health/ready
 		# Checked every 500 ms so a handover reaches the new active within half a second of its readiness

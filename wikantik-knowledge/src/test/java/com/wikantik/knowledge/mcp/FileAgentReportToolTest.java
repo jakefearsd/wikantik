@@ -47,7 +47,7 @@ class FileAgentReportToolTest {
         when( ex.getClientInfo() ).thenReturn( new McpSchema.Implementation( client, "1" ) );
         when( ex.sessionId() ).thenReturn( "sess-1" );
         when( ex.transportContext() ).thenReturn( key == null ? McpTransportContext.EMPTY
-                : McpTransportContext.create( Map.of( FileAgentReportTool.KEY_RECORD, key ) ) );
+                : McpTransportContext.create( Map.of( com.wikantik.mcp.McpCallContext.KEY, key ) ) );
         return ex;
     }
 
@@ -155,14 +155,6 @@ class FileAgentReportToolTest {
     }
 
     @Test
-    void extractorCarriesTheKeyRecordAndNothingElse() {
-        final HttpServletRequest req = mock( HttpServletRequest.class );
-        when( req.getAttribute( FileAgentReportTool.KEY_RECORD ) ).thenReturn( key( "jake" ) );
-        assertTrue( FileAgentReportTool.extract( req ).get( FileAgentReportTool.KEY_RECORD ) instanceof ApiKeyService.Record );
-        assertEquals( McpTransportContext.EMPTY, FileAgentReportTool.extract( mock( HttpServletRequest.class ) ) );
-    }
-
-    @Test
     void sessionlessExecuteIsRefused() {
         assertTrue( Boolean.TRUE.equals( tool.execute( args() ).isError() ) );
     }
@@ -186,7 +178,7 @@ class FileAgentReportToolTest {
                 .effectiveReq();
 
         final McpSyncServerExchange ex = mock( McpSyncServerExchange.class );
-        final McpTransportContext carried = FileAgentReportTool.extract( forwarded );
+        final McpTransportContext carried = com.wikantik.mcp.McpCallContext.of( forwarded );
         when( ex.transportContext() ).thenReturn( carried );
         when( service.file( any(), any() ) ).thenReturn( new FileResult.Filed( 9 ) );
         tool.execute( args(), ex );

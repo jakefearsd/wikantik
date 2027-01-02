@@ -18,6 +18,7 @@
  */
 package com.wikantik.observability;
 
+import com.wikantik.util.HttpUtil;
 import com.github.benmanes.caffeine.cache.Ticker;
 import com.wikantik.api.observability.MeterRegistryHolder;
 import com.wikantik.http.ratelimit.SlidingWindowRateLimiter;
@@ -177,6 +178,30 @@ public class RateLimitFilter implements Filter {
         }
 
         /**
+         * Loopback callers (IPv4 and IPv6) are always exempt; additional IPv4 CIDRs
+         * come from configuration. Malformed/unresolvable addresses are NOT exempt,
+         * and neither is a proxy the wiki does not know: its address is not its reader's.
+         */
+        boolean exempts( final ServletRequest request ) {
+            final String ip = request.getRemoteAddr();
+            if ( ip == null || ip.isBlank() || HttpUtil.isForwardedByUnknown( request ) ) return false;
+            try {
+                final InetAddress addr = InetAddress.getByName( ip );
+                if ( addr.isLoopbackAddress() ) return true;
+                final byte[] bytes = addr.getAddress();
+                if ( bytes.length == 4 ) {
+                    for ( final InternalNetworkFilter.CidrRange range : exemptRanges ) {
+                        if ( range.contains( bytes ) ) return true;
+                    }
+                }
+            } catch ( final UnknownHostException e ) {
+                LOG.warn( "Rate limiter could not parse remote address '{}' — treating as non-exempt: {}",
+                        ip, e.getMessage() );
+            }
+            return false;
+        }
+
+        /**
          * Session-path prefixes from the raw {@link #ENV_SESSION_PATHS} value: {@code null}
          * (unset) means {@link #DEFAULT_SESSION_PATHS}; a blank value disables session paths.
          */
@@ -326,7 +351,7 @@ public class RateLimitFilter implements Filter {
         final String path = classificationPath( httpReq );
         final String rawUri = httpReq.getRequestURI();   // for logging only
         final String ip = httpReq.getRemoteAddr();
-        if ( EXEMPT_EXACT_PATHS.contains( path ) || isExemptAddress( ip ) ) {
+        if ( EXEMPT_EXACT_PATHS.contains( path ) || config.exempts( request ) ) {
             chain.doFilter( request, response );
             return;
         }
@@ -409,28 +434,6 @@ public class RateLimitFilter implements Filter {
         }
         final String pathInfo = req.getPathInfo();
         return pathInfo == null ? servletPath : servletPath + pathInfo;
-    }
-
-    /**
-     * Loopback callers (IPv4 and IPv6) are always exempt; additional IPv4 CIDRs
-     * come from configuration. Malformed/unresolvable addresses are NOT exempt.
-     */
-    private boolean isExemptAddress( final String ip ) {
-        if ( ip == null || ip.isBlank() ) return false;
-        try {
-            final InetAddress addr = InetAddress.getByName( ip );
-            if ( addr.isLoopbackAddress() ) return true;
-            final byte[] bytes = addr.getAddress();
-            if ( bytes.length == 4 ) {
-                for ( final InternalNetworkFilter.CidrRange range : config.exemptRanges() ) {
-                    if ( range.contains( bytes ) ) return true;
-                }
-            }
-        } catch ( final UnknownHostException e ) {
-            LOG.warn( "Rate limiter could not parse remote address '{}' — treating as non-exempt: {}",
-                    ip, e.getMessage() );
-        }
-        return false;
     }
 
     private static void sendRateLimited( final HttpServletResponse res, final long retryAfterMs ) throws IOException {

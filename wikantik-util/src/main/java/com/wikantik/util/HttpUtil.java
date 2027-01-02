@@ -18,8 +18,8 @@
  */
 package com.wikantik.util;
 
-import org.apache.commons.lang3.StringUtils;
 
+import jakarta.servlet.ServletRequest;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -39,24 +39,25 @@ public final class HttpUtil {
     }
     
     /**
-     * returns the remote address by looking into {@code x-forwarded-for} header or, if unavailable, 
-     * into {@link HttpServletRequest#getRemoteAddr()}. With a comma-separated {@code X-Forwarded-For} the first
-     * (client-most) entry is used. The header is taken at face value, so it is only as trustworthy as the proxy
-     * in front of the wiki; do not use the result for access control unless that proxy overwrites the header.
-     * 
+     * Request attribute set when somebody other than the known reverse proxy sent the forwarding header: it may be a
+     * proxy passing on a reader from outside, so the address it connects from says nothing about that reader.
+     */
+    public static final String UNKNOWN_FORWARDER = "com.wikantik.unknownForwarder";
+
+    /** Whether {@link #UNKNOWN_FORWARDER} is set; such a request must not pass as one from inside. */
+    public static boolean isForwardedByUnknown( final ServletRequest req ) {
+        return req.getAttribute( UNKNOWN_FORWARDER ) != null;
+    }
+
+    /**
+     * The caller's address. Behind a proxy the container has already taken it from the header the operator named
+     * ({@code wikantik.proxy.remoteIpHeader}); a forwarding header is never read here, since a caller can send one.
+     *
      * @param req http request
      * @return remote address associated to the request.
      */
     public static String getRemoteAddress( final HttpServletRequest req ) {
-        String realIP = StringUtils.isNotEmpty ( req.getHeader( "X-Forwarded-For" ) ) ? req.getHeader( "X-Forwarded-For" ) :
-                                                                                          req.getRemoteAddr();
-        // can be a comma-separated list of IPs
-        if( realIP.contains( "," ) ) {
-            realIP = realIP.substring( 0, realIP.indexOf( ',' ) ).trim();
-        }
-
-        return realIP;
-	
+        return req.getRemoteAddr();
     }
 
     /**
@@ -66,9 +67,13 @@ public final class HttpUtil {
      * @param req http request
      * @param ipOrRange IP address (compared as text) or, when it contains a {@code /}, a CIDR range such as {@code 10.0.0.0/8}
      * @since 3.0.0
-     * @return {@code true} if the request's {@linkplain #getRemoteAddress remote address} equals or lies within {@code ipOrRange}
+     * @return {@code true} if the request's {@linkplain #getRemoteAddress remote address} equals or lies within {@code ipOrRange};
+     *         never for a request {@linkplain #isForwardedByUnknown forwarded by an unknown proxy}
      */
     public static boolean ipIsInRange(final HttpServletRequest req, final String ipOrRange) {
+        if ( isForwardedByUnknown( req ) ) {
+            return false;
+        }
         String requestIP = getRemoteAddress(req);
         if (ipOrRange.contains("/")) {
             SubnetUtils subnet = new SubnetUtils(ipOrRange);

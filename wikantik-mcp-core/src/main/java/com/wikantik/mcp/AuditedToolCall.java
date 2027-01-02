@@ -18,10 +18,12 @@
  */
 package com.wikantik.mcp;
 
+import com.wikantik.api.observability.TraceHeaders;
 import com.wikantik.mcp.tools.McpTool;
 import com.wikantik.mcp.tools.McpToolUtils;
 import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpSchema;
+import org.apache.logging.log4j.CloseableThreadContext;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -41,7 +43,8 @@ public final class AuditedToolCall {
     }
 
     /**
-     * Runs {@code call} and writes the audit line.
+     * Runs {@code call} and writes the audit line. The request's {@code trace.id} is in the log context throughout, so
+     * also on the lines the tool logs and the calls it makes.
      *
      * @param logTag         line prefix, e.g. {@code "MCP"} or {@code "Knowledge MCP"}
      * @param server         the {@code mcp.server} value of the {@code mcp_tool_called} event: {@code "admin"}
@@ -59,6 +62,17 @@ public final class AuditedToolCall {
                                                 final McpSyncServerExchange exchange,
                                                 final String surfaceOrNull,
                                                 final Supplier< McpSchema.CallToolResult > call ) {
+        try ( CloseableThreadContext.Instance ignored =
+                      CloseableThreadContext.put( TraceHeaders.TRACE_ID_KEY, McpCallContext.traceIdOf( exchange ) ) ) {
+            return runInTrace( logTag, server, tool, exchange, surfaceOrNull, call );
+        }
+    }
+
+    private static McpSchema.CallToolResult runInTrace( final String logTag, final String server,
+                                                        final McpTool tool,
+                                                        final McpSyncServerExchange exchange,
+                                                        final String surfaceOrNull,
+                                                        final Supplier< McpSchema.CallToolResult > call ) {
         final long t0 = System.nanoTime();
         McpSchema.CallToolResult result = null;
         Throwable thrown = null;
@@ -81,10 +95,11 @@ public final class AuditedToolCall {
             throw err;
         } finally {
             final long ms = ( System.nanoTime() - t0 ) / 1_000_000L;
-            final String client = McpCallEvent.clientName( exchange );
+            final McpCallEvent.Caller caller = McpCallEvent.Caller.of( exchange );
+            final String client = caller.clientName();
             final String surface = surfaceOrNull == null ? "" : " surface=" + surfaceOrNull;
             final boolean isError = result != null && Boolean.TRUE.equals( result.isError() );
-            McpCallEvent.emit( server, tool.name(), client, McpCallEvent.sessionHash( exchange ),
+            McpCallEvent.emit( server, tool.name(), caller,
                     thrown == null && !isError,
                     System.nanoTime() - t0, McpCallEvent.responseBytes( result ),
                     thrown != null ? thrown.getClass().getSimpleName() : isError ? "tool_error" : null );

@@ -4,7 +4,7 @@
 # Compose cannot inherit across files, so each slot repeats the prod `wikantik`
 # service's keys; bin/tests/test-compose-bluegreen.sh fails if they drift apart.
 # Allowed differences: image/build, ports/expose, profiles, the per-slot work, logs
-# and profiling volumes, and JAVA_OPTS / WIKANTIK_MIGRATIONS. The pages bind mount is shared.
+# and profiling volumes, and JAVA_OPTS / WIKANTIK_MIGRATIONS / PROXY_ADDRESS (the slots' proxy is the one below). The pages bind mount is shared.
 # JAVA_OPTS: a service `environment:` value beats the same key from env_file, so each slot restates
 # it as the project's .env JAVA_OPTS (read by Compose interpolation, which needs the project directory's
 # .env; bin/bluegreen.sh and bin/remote.sh run from there) followed by its lease options. Production's
@@ -38,6 +38,7 @@ services:
       WIKANTIK_JVM_MAX_RAM_PERCENTAGE: "50"
       JAVA_OPTS: "${JAVA_OPTS:+${JAVA_OPTS} }-Dwikantik.ha.mode=lease -Dwikantik.ha.holderId=blue"
       WIKANTIK_MIGRATIONS: check
+      PROXY_ADDRESS: proxy
     extra_hosts:
       - "host.docker.internal:host-gateway"
     expose:
@@ -73,6 +74,7 @@ services:
       WIKANTIK_JVM_MAX_RAM_PERCENTAGE: "50"
       JAVA_OPTS: "${JAVA_OPTS:+${JAVA_OPTS} }-Dwikantik.ha.mode=lease -Dwikantik.ha.holderId=green"
       WIKANTIK_MIGRATIONS: check
+      PROXY_ADDRESS: proxy
     extra_hosts:
       - "host.docker.internal:host-gateway"
     expose:
@@ -100,6 +102,9 @@ services:
     image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     restart: always
     logging: *default-logging
+    environment:
+      # The only peer whose CF-Connecting-IP and X-Forwarded-* are believed (docker/proxy/Caddyfile).
+      WIKANTIK_TUNNEL_CONNECTOR: "${WIKANTIK_TUNNEL_CONNECTOR:-private_ranges}"
     ports:
       - "${WIKANTIK_HOST_PORT:-8080}:8080"
     volumes:

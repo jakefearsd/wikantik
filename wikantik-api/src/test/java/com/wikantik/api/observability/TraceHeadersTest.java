@@ -33,9 +33,15 @@ class TraceHeadersTest {
         ThreadContext.remove( "trace.id" );
     }
 
+    /** Work with no request behind it makes a trace id of its own (ICL-20). */
     @Test
-    void emptyWhenNoTraceId() {
-        assertTrue( TraceHeaders.outbound().isEmpty() );
+    void withoutATraceIdInScopeOneIsMade() {
+        final Map< String, String > h = TraceHeaders.outbound();
+        final String id = h.get( "X-Correlation-Id" );
+        assertTrue( id.matches( "[0-9a-f]{32}" ), id );
+        assertTrue( h.get( "traceparent" ).startsWith( "00-" + id + "-" ), h.toString() );
+        assertNotEquals( id, TraceHeaders.outbound().get( "X-Correlation-Id" ) );
+        assertNull( ThreadContext.get( "trace.id" ), "the caller's log context is left alone" );
     }
 
     @Test

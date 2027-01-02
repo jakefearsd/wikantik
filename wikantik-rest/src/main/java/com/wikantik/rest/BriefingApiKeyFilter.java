@@ -19,6 +19,7 @@
 package com.wikantik.rest;
 
 import com.wikantik.auth.apikeys.ApiKeyService;
+import jakarta.servlet.http.HttpServletRequest;
 
 import java.util.function.Supplier;
 
@@ -37,5 +38,10 @@ public class BriefingApiKeyFilter extends BearerScopeFilter {
 
     BriefingApiKeyFilter( final Supplier< ApiKeyService > keys ) {
         super( "Briefing", ApiKeyService.Scope.MCP_AGENT, SCOPE_BODY, keys );
+    }
+
+    @Override
+    String route( final HttpServletRequest request ) {
+        return "/api/briefing";
     }
 }

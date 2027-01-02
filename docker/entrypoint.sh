@@ -140,6 +140,11 @@
 #                                it the wiki trusts no proxy header at all. Must match
 #                                [A-Za-z0-9-]+ (a valid HTTP header-name token); the script
 #                                refuses to boot (exit 1) on a violating value.
+#   PROXY_ADDRESS                the reverse proxy whose headers count: host names or addresses in
+#                                a private range, separated by commas. Blue/green sets "proxy".
+#                                Unset: every private address is believed, so a caller on the local
+#                                network can name any address as its own (a WARN at start says so).
+#                                Passed on as -Dwikantik.proxy.address; must match [A-Za-z0-9.:,-]+.
 #   WIKANTIK_JVM_MAX_RAM_PERCENTAGE  Java heap share of the container memory limit (1-99,
 #                                decimals allowed). Overrides the image default of 70 by
 #                                appending -XX:MaxRAMPercentage=... to CATALINA_OPTS; set it
@@ -514,6 +519,13 @@ case "${PROXY_REMOTE_IP_HEADER_VALUE}" in
     ;;
 esac
 export CATALINA_OPTS="${CATALINA_OPTS:-} -Dwikantik.proxy.remoteIpHeader=${PROXY_REMOTE_IP_HEADER_VALUE}"
+case "${PROXY_ADDRESS:-}" in
+  *[!A-Za-z0-9.:,-]*)
+    echo "ERROR: PROXY_ADDRESS ('${PROXY_ADDRESS}') may hold only host names and addresses, separated by commas without spaces." >&2
+    exit 1
+    ;;
+esac
+export CATALINA_OPTS="${CATALINA_OPTS}${PROXY_ADDRESS:+ -Dwikantik.proxy.address=${PROXY_ADDRESS}}"
 
 # Optional: JVM heap share of the container memory limit.
 #   WIKANTIK_JVM_MAX_RAM_PERCENTAGE — replaces the image default (-XX:MaxRAMPercentage=70.0 in

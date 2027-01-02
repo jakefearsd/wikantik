@@ -316,8 +316,9 @@ minute after the first start, while the index is built.
 The server speaks plain HTTP on port 8080. For HTTPS, put a reverse proxy in
 front of it and add to `JAVA_OPTS`
 `-Dwikantik.proxy.remoteIpHeader=X-Forwarded-For` (or the header your proxy
-sets). Only with this property does the wiki believe the proxy's client address
-and `X-Forwarded-Proto`. Set `wikantik.baseURL` to the public URL.
+sets) and `-Dwikantik.proxy.address=` with the proxy's host name or address. Only
+with the first does the wiki believe a client address and `X-Forwarded-Proto` it is
+sent; without the second it believes them from every private address. Set `wikantik.baseURL` to the public URL.
 
 ### Upgrade
 
@@ -349,7 +350,7 @@ that two wikis never run on the same data.
 | `lib/wikantik-custom.properties`, `lib/wikantik-mcp.properties` | the settings folder |
 | `lib/log4j2.xml` | the settings folder; replace `${sys:catalina.base}` with `${sys:server.tomcat.basedir}` |
 | `bin/setenv.sh`, `CATALINA_OPTS` | `JAVA_OPTS` (`CATALINA_OPTS` is still read) |
-| `server.xml`: `RemoteIpValve` | `-Dwikantik.proxy.remoteIpHeader=<header>` |
+| `server.xml`: `RemoteIpValve` | `-Dwikantik.proxy.remoteIpHeader=<header>` and `-Dwikantik.proxy.address=<proxy>` |
 | `server.xml`: connector port | `-Dserver.port=<port>` |
 | `server.xml`: `maxThreads`, `acceptCount` | `-Dserver.tomcat.threads.max=`, `-Dserver.tomcat.accept-count=` (defaults 400 and 200) |
 | `server.xml`: HTTPS connector | a reverse proxy in front of the wiki |

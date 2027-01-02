@@ -18,7 +18,7 @@
  */
 package com.wikantik.auth.apikeys;
 
-import com.wikantik.auth.apikeys.AbstractApiAccessFilter.CidrEntry;
+import com.wikantik.auth.apikeys.CidrAllowlist.CidrEntry;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -38,9 +38,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class CidrAllowlistTest {
 
     private static boolean admits( final String cidr, final String address ) throws UnknownHostException {
-        final List< CidrEntry > entries = AbstractApiAccessFilter.parseCidrs( cidr );
+        final List< CidrEntry > entries = CidrAllowlist.parse( cidr );
         assertEquals( 1, entries.size(), "entry should parse: " + cidr );
-        return AbstractApiAccessFilter.matches( InetAddress.getByName( address ).getAddress(), entries.get( 0 ) );
+        return CidrAllowlist.matches( InetAddress.getByName( address ).getAddress(), entries.get( 0 ) );
     }
 
     @ParameterizedTest( name = "{0} admits {1}: {2}" )
@@ -95,20 +95,20 @@ class CidrAllowlistTest {
         "no-such-host.invalid/8" // unresolvable network
     } )
     void aMalformedEntryIsDroppedNeverWidenedIntoAnAllowEverythingEntry( final String cidr ) {
-        assertTrue( AbstractApiAccessFilter.parseCidrs( cidr ).isEmpty(), cidr );
+        assertTrue( CidrAllowlist.parse( cidr ).isEmpty(), cidr );
     }
 
     @Test
     void theLargestPrefixLengthOfEachFamilyIsAccepted() {
-        assertEquals( 1, AbstractApiAccessFilter.parseCidrs( "10.0.0.1/32" ).size() );
-        assertEquals( 1, AbstractApiAccessFilter.parseCidrs( "::1/128" ).size() );
-        assertEquals( 1, AbstractApiAccessFilter.parseCidrs( "10.0.0.0/0" ).size() );
+        assertEquals( 1, CidrAllowlist.parse( "10.0.0.1/32" ).size() );
+        assertEquals( 1, CidrAllowlist.parse( "::1/128" ).size() );
+        assertEquals( 1, CidrAllowlist.parse( "10.0.0.0/0" ).size() );
     }
 
     @Test
     void aListKeepsEveryValidEntryInOrderSkipsBlanksAndTrimsWhitespace() {
         final List< CidrEntry > entries =
-                AbstractApiAccessFilter.parseCidrs( " 10.0.0.0/8 , ,192.168.0.0/16,, bogus , 172.16.0.0 / 12 " );
+                CidrAllowlist.parse( " 10.0.0.0/8 , ,192.168.0.0/16,, bogus , 172.16.0.0 / 12 " );
 
         assertEquals( 3, entries.size() );
         assertEquals( 8, entries.get( 0 ).prefixLen() );
@@ -119,15 +119,15 @@ class CidrAllowlistTest {
 
     @Test
     void nullBlankAndCommaOnlyPropertiesYieldAnEmptyList() {
-        assertTrue( AbstractApiAccessFilter.parseCidrs( null ).isEmpty() );
-        assertTrue( AbstractApiAccessFilter.parseCidrs( "" ).isEmpty() );
-        assertTrue( AbstractApiAccessFilter.parseCidrs( "   " ).isEmpty() );
-        assertTrue( AbstractApiAccessFilter.parseCidrs( " , ,, " ).isEmpty() );
+        assertTrue( CidrAllowlist.parse( null ).isEmpty() );
+        assertTrue( CidrAllowlist.parse( "" ).isEmpty() );
+        assertTrue( CidrAllowlist.parse( "   " ).isEmpty() );
+        assertTrue( CidrAllowlist.parse( " , ,, " ).isEmpty() );
     }
 
     @Test
     void theParsedListCannotBeModified() {
-        final List< CidrEntry > entries = AbstractApiAccessFilter.parseCidrs( "10.0.0.0/8" );
+        final List< CidrEntry > entries = CidrAllowlist.parse( "10.0.0.0/8" );
 
         org.junit.jupiter.api.Assertions.assertThrows( UnsupportedOperationException.class,
                 () -> entries.add( new CidrEntry( new byte[ 4 ], 0 ) ) );

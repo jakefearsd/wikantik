@@ -116,6 +116,7 @@
             <it.ha.dir>${it.ha.dir}</it.ha.dir>
             <it.ha.webapp>${project.build.directory}/${project.build.finalName}</it.ha.webapp>
             <it.ha.run>${project.basedir}/../../bin/wikantik-run.sh</it.ha.run>
+            <it.ha.ecsLog>${project.basedir}/src/test/config/it-log4j2-ecs.xml</it.ha.ecsLog>
             <it.ha.cascade>${project.basedir}/src/test/config/it-ha-cascade.properties</it.ha.cascade>
           </systemPropertyVariables>
         </configuration>

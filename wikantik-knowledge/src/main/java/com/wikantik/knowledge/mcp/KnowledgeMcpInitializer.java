@@ -127,7 +127,7 @@ public class KnowledgeMcpInitializer implements ServletContextListener {
         final HttpServletStreamableServerTransportProvider transportProvider = StartupPhase.call( LOG,
                 "Knowledge MCP startup failed during transport servlet registration — " +
                         "access filter was registered but endpoint has no servlet: {}",
-                () -> bootstrapper.registerTransport( servletContext, FileAgentReportTool::extract ) );
+                () -> bootstrapper.registerTransport( servletContext ) );
         if ( transportProvider == null ) {
             return;
         }

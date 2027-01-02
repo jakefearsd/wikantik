@@ -20,6 +20,7 @@ package com.wikantik.rest;
 
 import com.wikantik.api.core.Engine;
 import com.wikantik.api.spi.Wiki;
+import com.wikantik.auth.apikeys.ApiCallEvent;
 import com.wikantik.auth.apikeys.ApiKeyService;
 import com.wikantik.auth.apikeys.ApiKeyServiceHolder;
 import jakarta.servlet.Filter;
@@ -51,7 +52,7 @@ import java.util.function.Supplier;
  * </ul>
  *
  * A key that is present but no good is always refused, never ignored: a caller who sent one must not be answered as if
- * it had not. Denials go to the {@code SecurityLog} logger (key id and scope only, never the token).
+ * it had not. Every call with a known key writes one {@link ApiCallEvent}. Denials go to the {@code SecurityLog} logger (key id and scope only, never the token).
  */
 abstract class BearerScopeFilter implements Filter {
 
@@ -82,6 +83,9 @@ abstract class BearerScopeFilter implements Filter {
     String invalidKeyBody() {
         return ApiKeyRequests.INVALID_KEY_BODY;
     }
+
+    /** The request's route as a pattern, for the {@code api_called} event; never a name or id from the path. */
+    abstract String route( HttpServletRequest request );
 
     @Override
     public void init( final FilterConfig filterConfig ) {
@@ -117,12 +121,17 @@ abstract class BearerScopeFilter implements Filter {
             return;
         }
         final ApiKeyService.Record record = found.get();
+        ApiCallEvent.around( record, this::route, req, resp, () -> answer( record, req, resp, chain ) );
+    }
+
+    private void answer( final ApiKeyService.Record record, final HttpServletRequest req, final HttpServletResponse resp,
+                         final FilterChain chain ) throws IOException, ServletException {
         if ( !record.scope().matches( required ) ) {
             SECURITY.warn( "{} API access denied: key id={} scope={} does not cover {}, ip={}",
                 surface, record.id(), record.scope().wire(), required.wire(), req.getRemoteAddr() );
             ApiKeyRequests.deny( resp, HttpServletResponse.SC_FORBIDDEN, scopeBody );
             return;
         }
-        chain.doFilter( new ApiKeyRequests.KeyRequest( req, record ), response );
+        chain.doFilter( new ApiKeyRequests.KeyRequest( req, record ), resp );
     }
 }

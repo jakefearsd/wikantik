@@ -67,6 +67,7 @@ There are no `jspwiki_*` environment variables any more. Compose passes `.env` t
 | `WIKANTIK_MAX_INFLIGHT_REQUESTS` | `390` | Concurrency cap; excess requests get 503 with `Retry-After: 1` |
 | `WIKANTIK_JVM_MAX_RAM_PERCENTAGE` | image default 70 | Heap share of the container memory limit (the production overlay sets 50 with a 3G limit) |
 | `PROXY_REMOTE_IP_HEADER` | `CF-Connecting-IP` | Header carrying the real client IP; use `X-Forwarded-For` behind Caddy, nginx or a cloud load balancer |
+| `PROXY_ADDRESS` | (blank) | The reverse proxy whose headers count (host names or private addresses, separated by commas); blank believes every private address |
 | `MAIL_SMTP_HOST` (and `MAIL_SMTP_PORT`, `MAIL_SMTP_ACCOUNT`, `MAIL_SMTP_PASSWORD`, `MAIL_FROM`) | empty | Email is off until the host is set |
 | `WIKANTIK_SCIM_TOKEN` | unset | SCIM bearer token; SCIM denies everything without it |
 | `WIKANTIK_SEED_DEV_USERS` | `false` | Seeds the default admin; never set it in production |

@@ -23,6 +23,7 @@ import com.wikantik.api.core.Engine;
 import com.wikantik.api.managers.PageManager;
 import com.wikantik.api.spi.Wiki;
 import com.wikantik.attestation.AttestationWiring;
+import com.wikantik.auth.apikeys.ApiCallEvent;
 import com.wikantik.auth.apikeys.ApiKeyService;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.FilterConfig;
@@ -33,6 +34,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.IOException;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -48,6 +50,9 @@ public class PinsApiKeyFilter extends BearerScopeFilter {
     private static final String SCOPE_BODY =
             "{\"error\":true,\"status\":403,\"message\":\"The key does not hold the attest scope\",\"reason\":\"scope\"}";
     private static final String NO_KEY_BODY = "{\"error\":true,\"status\":401,\"message\":\"Invalid API key\"}";
+
+    /** The calls of {@link PinsResource} whose path holds no id. */
+    private static final Set< String > CALLS = Set.of( "check", "changes", "pages" );
 
     private boolean enabled;
 
@@ -86,5 +91,16 @@ public class PinsApiKeyFilter extends BearerScopeFilter {
         } else {
             super.doFilter( request, response, chain );
         }
+    }
+
+    @Override
+    String route( final HttpServletRequest request ) {
+        final String call = ApiCallEvent.pathAfter( request, "/api/pins/" );
+        if ( call.isEmpty() ) {
+            return "/api/attestations";
+        } else if ( CALLS.contains( call ) ) {
+            return "/api/pins/" + call;
+        }
+        return call.startsWith( "pages/" ) ? "/api/pins/pages/{id}" : "/api/pins/{other}";
     }
 }

@@ -103,7 +103,7 @@ class AnalyticsBeaconsTest {
     }
 
     @Test
-    void upstreamRequestCarriesTraceHeadersWhenATraceIdIsInScope() {
+    void upstreamRequestCarriesTheTraceIdInScopeOrANewOne() {
         final String id = "4bf92f3577b34da6a3ce929d0e0e4736";
         org.apache.logging.log4j.ThreadContext.put( "trace.id", id );
         try {
@@ -113,6 +113,7 @@ class AnalyticsBeaconsTest {
         } finally {
             org.apache.logging.log4j.ThreadContext.remove( "trace.id" );
         }
-        assertTrue( build( req( "application/json", "UA/1", null ) ).headers().firstValue( "X-Correlation-Id" ).isEmpty() );
+        final String made = build( req( "application/json", "UA/1", null ) ).headers().firstValue( "X-Correlation-Id" ).orElseThrow();
+        assertTrue( made.matches( "[0-9a-f]{32}" ) && !made.equals( id ), "work outside a request makes its own id (SA-114): " + made );
     }
 }

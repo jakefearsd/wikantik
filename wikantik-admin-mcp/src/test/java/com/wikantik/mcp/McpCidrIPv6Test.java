@@ -18,6 +18,7 @@
  */
 package com.wikantik.mcp;
 
+import com.wikantik.auth.apikeys.CidrAllowlist;
 import org.junit.jupiter.api.Test;
 
 import java.net.InetAddress;
@@ -38,14 +39,14 @@ public class McpCidrIPv6Test {
 
     @Test
     void exactHost128MatchesItself() throws Exception {
-        final var cidrs = McpAccessFilter.parseCidrs( "::1/128" );
+        final var cidrs = CidrAllowlist.parse( "::1/128" );
         assertTrue( matches( cidrs, "::1" ) );
         assertFalse( matches( cidrs, "::2" ) );
     }
 
     @Test
     void prefix32MatchesAddressesInRange() throws Exception {
-        final var cidrs = McpAccessFilter.parseCidrs( "2001:db8::/32" );
+        final var cidrs = CidrAllowlist.parse( "2001:db8::/32" );
         assertTrue( matches( cidrs, "2001:db8::1" ) );
         assertTrue( matches( cidrs, "2001:db8:abcd:ef01::42" ) );
         assertFalse( matches( cidrs, "2001:db9::1" ) );
@@ -54,7 +55,7 @@ public class McpCidrIPv6Test {
 
     @Test
     void linkLocalPrefix10Matches() throws Exception {
-        final var cidrs = McpAccessFilter.parseCidrs( "fe80::/10" );
+        final var cidrs = CidrAllowlist.parse( "fe80::/10" );
         assertTrue( matches( cidrs, "fe80::1" ) );
         assertTrue( matches( cidrs, "febf:ffff:ffff:ffff::1" ) );
         assertFalse( matches( cidrs, "fec0::1" ) );
@@ -63,7 +64,7 @@ public class McpCidrIPv6Test {
 
     @Test
     void prefix0MatchesEverythingForItsFamily() throws Exception {
-        final var v6All = McpAccessFilter.parseCidrs( "::/0" );
+        final var v6All = CidrAllowlist.parse( "::/0" );
         assertTrue( matches( v6All, "::1" ) );
         assertTrue( matches( v6All, "2001:db8::42" ) );
         assertFalse( matches( v6All, "10.0.0.1" ) );
@@ -71,7 +72,7 @@ public class McpCidrIPv6Test {
 
     @Test
     void prefix127IsPenultimateBoundary() throws Exception {
-        final var cidrs = McpAccessFilter.parseCidrs( "2001:db8::/127" );
+        final var cidrs = CidrAllowlist.parse( "2001:db8::/127" );
         assertTrue( matches( cidrs, "2001:db8::0" ) );
         assertTrue( matches( cidrs, "2001:db8::1" ) );
         assertFalse( matches( cidrs, "2001:db8::2" ) );
@@ -79,7 +80,7 @@ public class McpCidrIPv6Test {
 
     @Test
     void mixedV4AndV6AllowlistRoutesByFamily() throws Exception {
-        final var cidrs = McpAccessFilter.parseCidrs( "10.0.0.0/8, 2001:db8::/32" );
+        final var cidrs = CidrAllowlist.parse( "10.0.0.0/8, 2001:db8::/32" );
         assertTrue( matches( cidrs, "10.5.5.5" ) );
         assertTrue( matches( cidrs, "2001:db8::1" ) );
         assertFalse( matches( cidrs, "192.168.1.1" ) );
@@ -88,14 +89,14 @@ public class McpCidrIPv6Test {
 
     @Test
     void v4CallerAgainstV6CidrDoesNotMatch() throws Exception {
-        final var cidrs = McpAccessFilter.parseCidrs( "::/0" );
+        final var cidrs = CidrAllowlist.parse( "::/0" );
         assertFalse( matches( cidrs, "10.0.0.1" ),
                 "/0 IPv6 must not silently match a 4-byte IPv4 address" );
     }
 
     @Test
     void v6CallerAgainstV4CidrDoesNotMatch() throws Exception {
-        final var cidrs = McpAccessFilter.parseCidrs( "0.0.0.0/0" );
+        final var cidrs = CidrAllowlist.parse( "0.0.0.0/0" );
         assertFalse( matches( cidrs, "::1" ),
                 "/0 IPv4 must not silently match a 16-byte IPv6 address" );
     }
@@ -108,33 +109,33 @@ public class McpCidrIPv6Test {
     @Test
     void parseCidrsRejectsIpv6PrefixAbove128() {
         // 2001:db8::/129 exceeds the 128-bit ceiling for IPv6.
-        assertTrue( McpAccessFilter.parseCidrs( "2001:db8::/129" ).isEmpty(),
+        assertTrue( CidrAllowlist.parse( "2001:db8::/129" ).isEmpty(),
                 "/129 must be rejected — IPv6 ceiling is 128 bits" );
     }
 
     @Test
     void parseCidrsRejectsNegativePrefix() {
-        assertTrue( McpAccessFilter.parseCidrs( "10.0.0.0/-1" ).isEmpty(),
+        assertTrue( CidrAllowlist.parse( "10.0.0.0/-1" ).isEmpty(),
                 "negative prefix must be rejected" );
     }
 
     @Test
     void parseCidrsRejectsMissingSlash() {
-        assertTrue( McpAccessFilter.parseCidrs( "10.0.0.0" ).isEmpty(),
+        assertTrue( CidrAllowlist.parse( "10.0.0.0" ).isEmpty(),
                 "missing '/<prefix>' must be rejected, not treated as host-only" );
     }
 
     @Test
     void parseCidrsRejectsNonNumericPrefix() {
-        assertTrue( McpAccessFilter.parseCidrs( "10.0.0.0/abc" ).isEmpty(),
+        assertTrue( CidrAllowlist.parse( "10.0.0.0/abc" ).isEmpty(),
                 "non-numeric prefix must be rejected" );
     }
 
-    private static boolean matches( final List< McpAccessFilter.CidrEntry > cidrs,
+    private static boolean matches( final List< CidrAllowlist.CidrEntry > cidrs,
                                     final String addr ) throws Exception {
         final byte[] bytes = InetAddress.getByName( addr ).getAddress();
         for ( final var c : cidrs ) {
-            if ( McpAccessFilter.matches( bytes, c ) ) return true;
+            if ( CidrAllowlist.matches( bytes, c ) ) return true;
         }
         return false;
     }

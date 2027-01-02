@@ -22,15 +22,14 @@ import com.wikantik.agentreports.AgentReportService;
 import com.wikantik.agentreports.FileResult;
 import com.wikantik.agentreports.Filer;
 import com.wikantik.agentreports.ReportStoreException;
-import com.wikantik.auth.apikeys.ApiKeyPrincipalRequest;
 import com.wikantik.auth.apikeys.ApiKeyService;
+import com.wikantik.mcp.McpCallContext;
 import com.wikantik.mcp.McpCallEvent;
 import com.wikantik.mcp.tools.ExchangeAwareMcpTool;
 import com.wikantik.mcp.tools.McpToolUtils;
-import io.modelcontextprotocol.common.McpTransportContext;
+
 import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpSchema;
-import jakarta.servlet.http.HttpServletRequest;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -50,9 +49,6 @@ public final class FileAgentReportTool implements ExchangeAwareMcpTool {
 
     public static final String TOOL_NAME = "file_agent_report";
 
-    /** The {@link McpTransportContext} key under which the request's verified API key record travels. */
-    static final String KEY_RECORD = ApiKeyPrincipalRequest.ATTR_API_KEY_RECORD;
-
     private static final String DESCRIPTION =
             "File a short field report about the work you just finished: what you did, what context helped, what was "
             + "missing, and where tools got in your way. This is the endpoint's only write, and it stores to the "
@@ -70,20 +66,6 @@ public final class FileAgentReportTool implements ExchangeAwareMcpTool {
     /** @param service resolved on each call; may return null while the report store is not configured */
     public FileAgentReportTool( final Supplier< AgentReportService > service ) {
         this.service = service;
-    }
-
-    /** The context extractor the knowledge endpoint's transport uses so tools and {@link CallerView} can see the caller's key. */
-    static McpTransportContext extract( final HttpServletRequest request ) {
-        final Object record = request.getAttribute( KEY_RECORD );
-        return record instanceof ApiKeyService.Record
-                ? McpTransportContext.create( Map.of( KEY_RECORD, record ) )
-                : McpTransportContext.EMPTY;
-    }
-
-    /** The verified key the call behind {@code exchange} came with (see {@link #extract}), or null. */
-    static ApiKeyService.Record keyOf( final McpSyncServerExchange exchange ) {
-        final McpTransportContext ctx = exchange == null ? null : exchange.transportContext();
-        return ctx != null && ctx.get( KEY_RECORD ) instanceof ApiKeyService.Record key ? key : null;
     }
 
     @Override public String name() { return TOOL_NAME; }
@@ -180,7 +162,7 @@ public final class FileAgentReportTool implements ExchangeAwareMcpTool {
 
     /** The login that owns the verified API key of this call, or null when there is none. */
     private static String owner( final McpSyncServerExchange exchange ) {
-        final ApiKeyService.Record key = keyOf( exchange );
+        final ApiKeyService.Record key = McpCallContext.keyOf( exchange );
         if ( key != null ) {
             final String login = key.principalLogin();
             return login == null || login.isBlank() ? null : login;

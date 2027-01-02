@@ -258,6 +258,8 @@ the `cloudflared` profile keeps the `CF-Connecting-IP` default. Both
 Terraform modules set the right value automatically from `var.ingress`; if
 you're hand-rolling `.env` for the compose overlay directly, set
 `PROXY_REMOTE_IP_HEADER=X-Forwarded-For` yourself when using `caddy`.
+Also set `PROXY_ADDRESS` to the ingress service, `caddy` or `cloudflared`: then only that
+container's headers are believed, not those of every private address.
 See [DockerDeployment.md](DockerDeployment.md) for the full entrypoint
 env-var reference.
 

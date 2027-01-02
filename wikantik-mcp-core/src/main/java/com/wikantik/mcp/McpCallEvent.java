@@ -20,6 +20,7 @@ package com.wikantik.mcp;
 
 import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpSchema;
+import com.wikantik.auth.apikeys.CallerFields;
 import com.wikantik.api.observability.LatencyBuckets;
 import com.wikantik.api.observability.MeterRegistryHolder;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -54,21 +55,39 @@ public final class McpCallEvent {
     private static final Logger LOG = LogManager.getLogger( McpCallEvent.class );
     private static final int MAX_CLIENT_NAME = 64;
 
+    /**
+     * Who made the call.
+     *
+     * @param clientName  the client's self-reported name
+     * @param sessionHash the MCP session, hashed
+     * @param fields      the {@code caller.*} fields, from {@link CallerFields}
+     */
+    public record Caller( String clientName, String sessionHash, Map< String, String > fields ) {
+
+        static Caller of( final McpSyncServerExchange exchange ) {
+            return new Caller( McpCallEvent.clientName( exchange ), McpCallEvent.sessionHash( exchange ),
+                    CallerFields.of( McpCallContext.keyOf( exchange ) ) );
+        }
+    }
+
     private McpCallEvent() {
     }
 
-    /** Emits one {@code mcp_tool_called} event and records the call on {@link #TOOL_TIMER}; never throws. */
-    public static void emit( final String server, final String tool, final String clientName,
-                             final String sessionHash, final boolean success, final long durationNanos,
+    /**
+     * Emits one {@code mcp_tool_called} event and records the call on {@link #TOOL_TIMER}; never throws. The
+     * {@code trace.id} is the one in the thread context, which {@link AuditedToolCall} sets.
+     */
+    public static void emit( final String server, final String tool, final Caller caller,
+                             final boolean success, final long durationNanos,
                              final long responseBytes, final String errorTypeOrNull ) {
-        final Map< String, String > fields = new HashMap<>();
+        final Map< String, String > fields = new HashMap<>( caller.fields() );
         fields.put( "event.action", "mcp_tool_called" );
         fields.put( "event.outcome", success ? "success" : "failure" );
         fields.put( "event.duration", Long.toString( durationNanos ) );
         fields.put( "mcp.server", server );
         fields.put( "mcp.tool", tool );
-        fields.put( "mcp.client.name", cut( clientName ) );
-        fields.put( "mcp.session.hash", sessionHash );
+        fields.put( "mcp.client.name", cut( caller.clientName() ) );
+        fields.put( "mcp.session.hash", caller.sessionHash() );
         fields.put( "mcp.response.bytes", Long.toString( responseBytes ) );
         if ( errorTypeOrNull != null ) {
             fields.put( "error.type", errorTypeOrNull );

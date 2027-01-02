@@ -18,10 +18,13 @@
  */
 package com.wikantik.its.ha;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.net.URI;
@@ -29,6 +32,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 
 import static com.wikantik.its.ha.TwoNodeHarness.BLUE;
@@ -53,7 +57,8 @@ class ProductionContainerIT {
     static void startOneNode() throws Exception {
         client = HttpClient.newBuilder().followRedirects( HttpClient.Redirect.NEVER ).build();
         ha = TwoNodeHarness.fromSystemProperties();
-        ha.start( BLUE, Map.of( "wikantik.ha.mode", "single" ) );
+        ha.start( BLUE, Map.of( "wikantik.ha.mode", "single", "wikantik.proxy.address", "localhost",
+                "wikantik.use.external.logconfig", "true", "log4j2.configurationFile", System.getProperty( "it.ha.ecsLog" ) ) );
         final long deadline = System.nanoTime() + BOOT.toNanos();
         while ( ha.readyStatus( BLUE ) != 200 ) {
             assertTrue( System.nanoTime() < deadline, "the node is not ready after " + BOOT + ", see " + ha.log( BLUE ) );
@@ -111,6 +116,87 @@ class ProductionContainerIT {
                 .POST( HttpRequest.BodyPublishers.ofString( "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}" ) ).build(),
                 HttpResponse.BodyHandlers.ofString() );
         assertEquals( 403, answer.statusCode(), path + ": " + answer.body() );
+    }
+
+    private static HttpResponse< String > mcp( final String endpoint, final String key, final String session, final String trace,
+                                               final String message ) throws Exception {
+        final HttpRequest.Builder b = HttpRequest.newBuilder( URI.create( "http://127.0.0.1:" + ha.port( BLUE ) + endpoint ) )
+                .header( "Authorization", "Bearer " + key ).header( "Content-Type", "application/json" )
+                .header( "Accept", "application/json, text/event-stream" ).header( "traceparent", "00-" + trace + "-00f067aa0ba902b7-01" )
+                .POST( HttpRequest.BodyPublishers.ofString( message ) );
+        if ( session != null ) {
+            b.header( "Mcp-Session-Id", session );
+        }
+        final HttpResponse< String > answer = client.send( b.build(), HttpResponse.BodyHandlers.ofString() );
+        assertTrue( answer.statusCode() / 100 == 2, endpoint + ": " + answer.statusCode() + " " + answer.body() );
+        return answer;
+    }
+
+    /** The one event of {@code action} that carries {@code trace}, as the plane receives it: a JSON object on one line. */
+    private static JsonObject event( final String action, final String trace ) throws Exception {
+        final long deadline = System.nanoTime() + Duration.ofSeconds( 10 ).toNanos();
+        List< JsonObject > found = List.of();
+        while ( found.isEmpty() && System.nanoTime() < deadline ) {
+            found = ha.logSince( BLUE, 0 ).lines().filter( l -> l.startsWith( "{" ) && l.endsWith( "}" ) && l.contains( trace ) )
+                    .map( l -> JsonParser.parseString( l ).getAsJsonObject() )
+                    .filter( e -> e.has( "event.action" ) && action.equals( e.get( "event.action" ).getAsString() ) ).toList();
+            Thread.sleep( 50 );
+        }
+        assertEquals( 1, found.size(), action + " with trace.id " + trace + ", see " + ha.log( BLUE ) );
+        assertEquals( trace, found.get( 0 ).get( "trace.id" ).getAsString() );
+        return found.get( 0 );
+    }
+
+    private static JsonObject newKey( final String label ) throws Exception {
+        final String owner = System.getProperty( "it-wikantik.login.janne.username" );
+        final HttpResponse< String > made = ha.send( BLUE, "POST", "/admin/apikeys",
+                "{\"principalLogin\":\"" + owner + "\",\"label\":\"" + label + "\",\"scope\":\"all\"}" );
+        assertEquals( 201, made.statusCode(), made.body() );
+        return JsonParser.parseString( made.body() ).getAsJsonObject();
+    }
+
+    private static void assertNames( final JsonObject key, final JsonObject event ) {
+        assertEquals( "agent", event.get( "caller.kind" ).getAsString(), event.toString() );
+        assertEquals( key.get( "id" ).getAsString(), event.get( "caller.id" ).getAsString(), event.toString() );
+        assertEquals( key.get( "label" ).getAsString(), event.get( "caller.name" ).getAsString(), event.toString() );
+        assertEquals( key.get( "principalLogin" ).getAsString(), event.get( "caller.owner" ).getAsString(), event.toString() );
+    }
+
+    /** SA-114: the tool runs on another thread than the request; its event still has the request's trace and the key. */
+    @ParameterizedTest
+    @CsvSource( { "/knowledge-mcp, list_clusters, a", "/wikantik-admin-mcp, get_wiki_stats, b" } )
+    void anMcpCallsEventHasTheCallersTraceAndNamesItsKey( final String endpoint, final String tool, final String digit ) throws Exception {
+        final JsonObject key = newKey( "trace-it-" + digit );
+        final String token = key.get( "token" ).getAsString();
+        final String trace = digit.repeat( 32 );
+        final String session = mcp( endpoint, token, null, "c".repeat( 32 ), "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\","
+                + "\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"it\",\"version\":\"1\"}}}" )
+                .headers().firstValue( "Mcp-Session-Id" ).orElseThrow();
+        mcp( endpoint, token, session, "c".repeat( 32 ), "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}" );
+        mcp( endpoint, token, session, trace, "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"" + tool
+                + "\",\"arguments\":{}}}" );
+
+        final JsonObject event = event( "mcp_tool_called", trace );
+        assertEquals( tool, event.get( "mcp.tool" ).getAsString() );
+        assertNames( key, event );
+    }
+
+    @ParameterizedTest
+    @CsvSource( { "/tools/page/CallerIT, /tools/page/{name}, d", "/api/briefing?clusters=none, /api/briefing, e" } )
+    void aRestCallWithAKeyIsLoggedByRoute( final String path, final String route, final String digit ) throws Exception {
+        final HttpResponse< String > saved = ha.send( BLUE, "PUT", "/api/pages/CallerIT", "{\"content\":\"A page.\"}" );
+        assertTrue( saved.statusCode() / 100 == 2, saved.statusCode() + " " + saved.body() );
+        final JsonObject key = newKey( "trace-it-" + digit );
+        final String trace = digit.repeat( 32 );
+        final int status = get( path, "Authorization", "Bearer " + key.get( "token" ).getAsString(), "traceparent", "00-" + trace
+                + "-00f067aa0ba902b7-01" ).statusCode();
+
+        assertEquals( 200, status, path );
+        final JsonObject event = event( "api_called", trace );
+        assertEquals( route, event.get( "http.route" ).getAsString() );
+        assertEquals( status, event.get( "http.response.status_code" ).getAsInt() );
+        assertFalse( event.has( "url.path" ), event.toString() );
+        assertNames( key, event );
     }
 
     /** A malformed URL never reaches the application, so the container writes this answer itself. */

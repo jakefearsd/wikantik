@@ -539,7 +539,7 @@ Key differences from production:
 
 Two settings of the embedded Tomcat matter when running behind Cloudflare:
 
-1. **`RemoteIpValve`** — Added by the wiki when `wikantik.proxy.remoteIpHeader` is set, which the entrypoint always does. It extracts the real client IP from the header named by `PROXY_REMOTE_IP_HEADER` (default `CF-Connecting-IP`; use `X-Forwarded-For` behind Caddy, nginx or a cloud load balancer). Without this, all requests appear to come from the proxy's IPs, which also breaks per-client rate limiting and audit logging.
+1. **`RemoteIpValve`** — Added by the wiki when `wikantik.proxy.remoteIpHeader` is set, which the entrypoint always does. It extracts the real client IP from the header named by `PROXY_REMOTE_IP_HEADER` (default `CF-Connecting-IP`; use `X-Forwarded-For` behind Caddy, nginx or a cloud load balancer), and only from the proxy that `PROXY_ADDRESS` names, when it is set. Without this, all requests appear to come from the proxy's IPs, which also breaks per-client rate limiting and audit logging.
 
 2. **Access log** — `/opt/wikantik/logs/access.<date>.log` records the `CF-IPCountry` header for geographic insight.
 

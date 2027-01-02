@@ -1149,7 +1149,17 @@ t_status_human() {
     expect_out 'wikantik-green .*standby'
     expect_out 'lease: .*holder blue-'
     expect_out '^proxy: running'
+    expect_out '^note: WIKANTIK_TUNNEL_CONNECTOR is not set'
     expect_no_events
+}
+
+t_status_human_with_the_tunnel_connector_named() {
+    bg_world
+    echo 'WIKANTIK_TUNNEL_CONNECTOR=192.0.2.50' >> "${PROJ}/.env"
+    run_bg status
+    expect_rc 0
+    expect_out '^proxy: running'
+    if grep -q 'WIKANTIK_TUNNEL_CONNECTOR' <<<"${OUT}"; then fail "a note about a setting that is there: ${OUT}"; fi
 }
 
 # ======================= lock =======================

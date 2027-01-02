@@ -86,6 +86,9 @@ for want in -Dwikantik.access.privateClusters=a,b '-Dwikantik.seo.x=two words' -
     grep -qxF -- "${want}" "${TMP}/cmd/args" || fail "lost on the way to java: ${want}"
 done
 run_cmd; grep -qxF -- '-Dwikantik.proxy.remoteIpHeader=CF-Connecting-IP' "${TMP}/cmd/args" || fail "no proxy header by default"
+grep -q 'wikantik.proxy.address' "${TMP}/cmd/args" && fail "a proxy is named although PROXY_ADDRESS is unset"
+run_cmd PROXY_ADDRESS=proxy,192.0.2.5; grep -qxF -- '-Dwikantik.proxy.address=proxy,192.0.2.5' "${TMP}/cmd/args" || fail "PROXY_ADDRESS did not arrive"
+run_cmd 'PROXY_ADDRESS=a -Dx=y'; [[ ${CMD_RC} == 1 ]] || fail "a PROXY_ADDRESS with a space must refuse to start"
 ok "every JAVA_OPTS and CATALINA_OPTS option arrives at java"
 
 # A blue/green slot that lost half its options would start as a single wiki beside the active one.

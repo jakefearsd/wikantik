@@ -45,7 +45,8 @@ matching marker fails closed. Configuration detail is in [SingleSignOn.md](Singl
   idle minutes (`application.properties`). `Secure` is deliberately not fixed: it
   follows the request's scheme. The server speaks plain HTTP, so put a
   TLS-terminating proxy in front that sends `X-Forwarded-Proto: https`, and set
-  `-Dwikantik.proxy.remoteIpHeader` to the proxy's client-address header. Only then
+  `-Dwikantik.proxy.remoteIpHeader` to the proxy's client-address header and
+  `-Dwikantik.proxy.address` to the proxy's host name or address. Only then
   does the server read `X-Forwarded-Proto`; without it the session cookie is issued
   without `Secure`.
 - `wikantik.cookieAuthentication` (default `false`) turns on remember-me. A successful
@@ -495,8 +496,14 @@ Exempt from limiting: loopback callers (IPv4 and IPv6), any IPv4 CIDR in the exe
 list, and the exact path `/api/health`. The client IP is `getRemoteAddr()`, which is
 the real client only when `-Dwikantik.proxy.remoteIpHeader` names the header your
 proxy sets (`CF-Connecting-IP` behind Cloudflare). Without the property no proxy header
-is believed. Docker deployments set it with `PROXY_REMOTE_IP_HEADER` (see
-[DockerDeployment.md](DockerDeployment.md)). A rejected request gets `429` with `Retry-After: 1`, a `SecurityLog`
+is believed. With it, name the proxy in `-Dwikantik.proxy.address` (host names or private
+addresses, separated by commas): only its headers are then believed. Left blank, every
+private address is believed, so any host on the local network can name the address it is
+limited, allowed and audited by; the wiki logs a WARN at start. A request that a proxy
+the wiki does not know forwarded keeps that proxy's address but never counts as internal:
+`/metrics`, `/api/health`, address allowlists and rate-limit exemptions refuse it. So 403
+there and one rate limit for everybody point to a wrong `wikantik.proxy.address`. Docker deployments set the
+two with `PROXY_REMOTE_IP_HEADER` and `PROXY_ADDRESS` (see [DockerDeployment.md](DockerDeployment.md)). A rejected request gets `429` with `Retry-After: 1`, a `SecurityLog`
 line, and an increment of `wikantik_ratelimit.rejected_total{tier=default|expensive|session}`.
 
 Configure it with environment variables, read once at startup. A limit of `0` disables

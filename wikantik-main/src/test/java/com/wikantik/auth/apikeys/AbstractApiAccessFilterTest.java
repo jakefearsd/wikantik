@@ -18,6 +18,7 @@
  */
 package com.wikantik.auth.apikeys;
 
+import com.wikantik.util.HttpUtil;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -227,6 +228,15 @@ class AbstractApiAccessFilterTest {
     }
 
     @Test
+    void anUnknownForwarderInsideTheCidrAllowlistIsDenied() {
+        final TestAccessFilter filter = new TestAccessFilter( "172.16.0.0/12", false, ALWAYS_ALLOW, null );
+        final HttpServletRequest req = mock( HttpServletRequest.class );
+        when( req.getRemoteAddr() ).thenReturn( "172.18.0.3" );
+        when( req.getAttribute( HttpUtil.UNKNOWN_FORWARDER ) ).thenReturn( true );
+        assertInstanceOf( AbstractApiAccessFilter.Outcome.Denied.class, filter.authorize( req ) );
+    }
+
+    @Test
     void ipv4OutsideCidrAllowlistIsDenied() {
         final TestAccessFilter filter = new TestAccessFilter( "10.0.0.0/8", false, ALWAYS_ALLOW, null );
         final HttpServletRequest req = mock( HttpServletRequest.class );
@@ -400,21 +410,21 @@ class AbstractApiAccessFilterTest {
 
     @Test
     void oneArgParseCidrsMatchesTwoArgBehavior() {
-        final List< AbstractApiAccessFilter.CidrEntry > entries = AbstractApiAccessFilter.parseCidrs( "10.0.0.0/8" );
+        final List< CidrAllowlist.CidrEntry > entries = CidrAllowlist.parse( "10.0.0.0/8" );
         assertEquals( 1, entries.size() );
         assertEquals( 8, entries.get( 0 ).prefixLen() );
     }
 
     @Test
     void parseCidrsReturnsEmptyForNullOrBlank() {
-        assertTrue( AbstractApiAccessFilter.parseCidrs( null ).isEmpty() );
-        assertTrue( AbstractApiAccessFilter.parseCidrs( "   " ).isEmpty() );
+        assertTrue( CidrAllowlist.parse( null ).isEmpty() );
+        assertTrue( CidrAllowlist.parse( "   " ).isEmpty() );
     }
 
     @Test
     void parseCidrsSkipsMalformedEntriesButKeepsValidOnes() {
-        final List< AbstractApiAccessFilter.CidrEntry > entries =
-                AbstractApiAccessFilter.parseCidrs( "not-a-cidr, 10.0.0.0/8, 10.0.0.0/abc, 10.0.0.0/999, , 10.0.0.0" );
+        final List< CidrAllowlist.CidrEntry > entries =
+                CidrAllowlist.parse( "not-a-cidr, 10.0.0.0/8, 10.0.0.0/abc, 10.0.0.0/999, , 10.0.0.0" );
         assertEquals( 1, entries.size() );
         assertEquals( 8, entries.get( 0 ).prefixLen() );
     }
@@ -422,17 +432,17 @@ class AbstractApiAccessFilterTest {
     @Test
     void matchesStaticRejectsMismatchedAddressLength() throws Exception {
         final byte[] v4 = InetAddress.getByName( "10.0.0.1" ).getAddress();
-        final AbstractApiAccessFilter.CidrEntry v6Cidr =
-                AbstractApiAccessFilter.parseCidrs( "::/0" ).get( 0 );
-        assertFalse( AbstractApiAccessFilter.matches( v4, v6Cidr ) );
+        final CidrAllowlist.CidrEntry v6Cidr =
+                CidrAllowlist.parse( "::/0" ).get( 0 );
+        assertFalse( CidrAllowlist.matches( v4, v6Cidr ) );
     }
 
     @Test
     void matchesStaticHandlesExactPrefixBoundary() throws Exception {
-        final AbstractApiAccessFilter.CidrEntry cidr = AbstractApiAccessFilter.parseCidrs( "10.0.0.0/24" ).get( 0 );
-        assertTrue( AbstractApiAccessFilter.matches(
+        final CidrAllowlist.CidrEntry cidr = CidrAllowlist.parse( "10.0.0.0/24" ).get( 0 );
+        assertTrue( CidrAllowlist.matches(
                 InetAddress.getByName( "10.0.0.255" ).getAddress(), cidr ) );
-        assertFalse( AbstractApiAccessFilter.matches(
+        assertFalse( CidrAllowlist.matches(
                 InetAddress.getByName( "10.0.1.0" ).getAddress(), cidr ) );
     }
 }

@@ -37,22 +37,33 @@ public final class TraceHeaders {
     private TraceHeaders() {}
 
     /**
-     * Headers to add to an outbound call; empty when no trace id is in scope. The trace id travels as
-     * {@link #HEADER_CORRELATION_ID}; when it is 32 lower-case hex digits it also yields a W3C {@link #HEADER_TRACEPARENT}
+     * Headers to add to a call to another product of the suite, and to nothing else: a vendor or a crawled site must
+     * not see the suite's trace ids (ICL-20). Work with no request behind it, so no trace id in scope, makes one. The
+     * trace id travels as {@link #HEADER_CORRELATION_ID}; when it is 32 lower-case hex digits it also yields a W3C {@link #HEADER_TRACEPARENT}
      * (sampled flag set) with a fresh random span id on each call.
      *
-     * @return an immutable map, possibly empty
+     * @return an immutable map
      */
     public static Map< String, String > outbound() {
-        final String id = ThreadContext.get( TRACE_ID_KEY );
-        if ( id == null || id.isEmpty() ) {
-            return Map.of();
-        }
+        final String inScope = ThreadContext.get( TRACE_ID_KEY );
+        final String id = inScope == null || inScope.isEmpty() ? newTraceId() : inScope;
         if ( id.length() == 32 && isLowerHex( id ) ) {
             return Map.of( HEADER_CORRELATION_ID, id,
                     HEADER_TRACEPARENT, "00-" + id + "-" + randomSpanId() + "-01" );
         }
         return Map.of( HEADER_CORRELATION_ID, id );
+    }
+
+    /** A new random W3C trace id: 32 lower-case hex digits, never all zeros. */
+    public static String newTraceId() {
+        final ThreadLocalRandom rnd = ThreadLocalRandom.current();
+        long hi;
+        long lo;
+        do {
+            hi = rnd.nextLong();
+            lo = rnd.nextLong();
+        } while ( hi == 0L && lo == 0L );
+        return String.format( "%016x%016x", hi, lo );
     }
 
     private static boolean isLowerHex( final String s ) {

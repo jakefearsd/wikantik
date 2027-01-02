@@ -296,13 +296,6 @@ public class HttpUtilTest {
         assertEquals( "192.168.1.1", HttpUtil.getRemoteAddress( req ) );
     }
 
-    @Test
-    public void testGetRemoteAddressWithForwardedHeader() {
-        HttpServletRequest req = mock( HttpServletRequest.class );
-        when( req.getHeader( "X-Forwarded-For" ) ).thenReturn( "10.0.0.1" );
-        assertEquals( "10.0.0.1", HttpUtil.getRemoteAddress( req ) );
-    }
-
     // --- clearCookie tests ---
 
     @Test
@@ -332,6 +325,14 @@ public class HttpUtilTest {
     }
 
     @Test
+    void ipIsInRangeRefusesAnUnknownForwarder() {
+        final HttpServletRequest req = requestFrom( "10.1.2.3" );
+        when( req.getAttribute( HttpUtil.UNKNOWN_FORWARDER ) ).thenReturn( true );
+        assertFalse( HttpUtil.ipIsInRange( req, "10.1.0.0/16" ) );
+        assertFalse( HttpUtil.ipIsInRange( req, "10.1.2.3" ) );
+    }
+
+    @Test
     void ipIsInRangeComparesAPlainAddressForEquality() {
         assertTrue( HttpUtil.ipIsInRange( requestFrom( "192.168.1.5" ), "192.168.1.5" ) );
         assertFalse( HttpUtil.ipIsInRange( requestFrom( "192.168.1.6" ), "192.168.1.5" ) );
@@ -339,11 +340,12 @@ public class HttpUtilTest {
 
     // ---- getRemoteAddress
 
+    /** The container has already taken the address from the proxy's header; what a caller adds is not believed (ICL-05). */
     @Test
-    void getRemoteAddressTakesTheFirstAddressOfAForwardedList() {
-        final HttpServletRequest req = requestFrom( "127.0.0.1" );
-        when( req.getHeader( "X-Forwarded-For" ) ).thenReturn( "1.2.3.4, 5.6.7.8" );
-        assertEquals( "1.2.3.4", HttpUtil.getRemoteAddress( req ) );
+    void getRemoteAddressIgnoresAForwardedForHeaderTheCallerSent() {
+        final HttpServletRequest req = requestFrom( "203.0.113.9" );
+        when( req.getHeader( "X-Forwarded-For" ) ).thenReturn( "127.0.0.1, 5.6.7.8" );
+        assertEquals( "203.0.113.9", HttpUtil.getRemoteAddress( req ) );
     }
 
     // ---- ETag and conditional GET

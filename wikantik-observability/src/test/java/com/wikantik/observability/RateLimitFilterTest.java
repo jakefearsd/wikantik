@@ -18,6 +18,7 @@
  */
 package com.wikantik.observability;
 
+import com.wikantik.util.HttpUtil;
 import com.github.benmanes.caffeine.cache.Ticker;
 import com.wikantik.api.observability.MeterRegistryHolder;
 
@@ -285,6 +286,21 @@ class RateLimitFilterTest {
         final HttpServletResponse blocked = response();
         f.doFilter( request( "/api/bundle", "8.8.8.8" ), blocked, chain );
         verify( blocked ).setStatus( 429 );
+    }
+
+    @Test
+    void anUnknownForwarderIsNotExemptByItsAddress() throws Exception {
+        final RateLimitFilter f = new RateLimitFilter( config( 1, 1, 0, List.of( "172.16.0.0/12" ), ticker ) );
+        f.init( null );
+        final FilterChain chain = mock( FilterChain.class );
+        for ( final String ip : List.of( "172.18.0.3", "127.0.0.1" ) ) {
+            for ( int i = 0; i < 3; i++ ) {
+                final HttpServletRequest req = request( "/api/pages", ip );
+                when( req.getAttribute( HttpUtil.UNKNOWN_FORWARDER ) ).thenReturn( true );
+                f.doFilter( req, response(), chain );
+            }
+        }
+        verify( chain, times( 2 ) ).doFilter( org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any() );
     }
 
     @Test

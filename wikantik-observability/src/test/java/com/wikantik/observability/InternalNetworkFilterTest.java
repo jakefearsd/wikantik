@@ -18,6 +18,7 @@
  */
 package com.wikantik.observability;
 
+import com.wikantik.util.HttpUtil;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -49,6 +50,19 @@ class InternalNetworkFilterTest {
     void setUp() throws Exception {
         filter = new InternalNetworkFilter();
         filter.init( null );
+    }
+
+    /** A proxy the wiki does not know may be passing on a reader from outside, so its own private address proves nothing. */
+    @Test
+    void refusesAPrivateAddressThatForwardedForSomebody() throws Exception {
+        when( request.getRemoteAddr() ).thenReturn( "172.18.0.3" );
+        when( request.getAttribute( HttpUtil.UNKNOWN_FORWARDER ) ).thenReturn( true );
+        when( response.getWriter() ).thenReturn( new java.io.PrintWriter( new java.io.StringWriter() ) );
+
+        filter.doFilter( request, response, chain );
+
+        verify( response ).setStatus( HttpServletResponse.SC_FORBIDDEN );
+        verify( chain, never() ).doFilter( any(), any() );
     }
 
     // --- Allowed IPs: should pass through to chain ---

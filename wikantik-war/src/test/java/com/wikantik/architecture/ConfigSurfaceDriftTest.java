@@ -90,6 +90,7 @@ class ConfigSurfaceDriftTest {
         Map.entry( "mcp.response.bytes", "log-event field name (McpCallEvent)" ),
         // HaDrainServlet.TOKEN_PROPERTY: a JVM system property the Tomcat stop listener sets to a random token at start
         Map.entry( "wikantik.ha.drainToken", "JVM system property set at start, not a wikantik.properties key" ),
+        Map.entry( "wikantik.proxy.address", "JVM system property set at start, not a wikantik.properties key" ),
         Map.entry( "wikantik.proxy.remoteIpHeader", "JVM system property set at start, not a wikantik.properties key" )
     );
 

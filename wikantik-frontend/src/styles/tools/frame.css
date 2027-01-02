@@ -35,7 +35,7 @@
 /* The place of the person keeps its width while it is not known who reads, so that the search beside it stays put. */
 .site-person { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: var(--space-xs); min-width: 12rem; }
 .site-person .ui-identity-name { max-width: 9rem; }
-:is(.site-bar, .site-nav, .site-footer) :is(a, button):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+:is(.site-bar, .site-nav, .site-footer) :is(a, button):not(.ui-identity-item):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 
 /* ---- What stands below it ---- */
 .app-layout:has(> .site-bar) { padding-top: var(--frame-bar); min-height: 100vh; box-sizing: border-box; }

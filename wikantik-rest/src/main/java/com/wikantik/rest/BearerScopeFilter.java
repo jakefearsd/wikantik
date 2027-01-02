@@ -52,7 +52,7 @@ import java.util.function.Supplier;
  * </ul>
  *
  * A key that is present but no good is always refused, never ignored: a caller who sent one must not be answered as if
- * it had not. Every call with a known key writes one {@link ApiCallEvent}. Denials go to the {@code SecurityLog} logger (key id and scope only, never the token).
+ * it had not. Every writing call with a known key writes one {@link ApiCallEvent}. Denials go to the {@code SecurityLog} logger (key id and scope only, never the token).
  */
 abstract class BearerScopeFilter implements Filter {
 

@@ -27,13 +27,14 @@ import org.apache.logging.log4j.Logger;
 import org.apache.logging.log4j.ThreadContext;
 
 import java.io.IOException;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 
 /**
- * The {@code api_called} event (SA-114): one line for each HTTP request made with a known API key, reads and refusals
- * included, after the answer is known. An MCP endpoint writes {@code mcp_tool_called} instead. Fields ride the thread
+ * The {@code api_called} event (SA-114): one line for each HTTP request made with a known API key that changes
+ * something, refusals included, after the answer is known. A read writes none (SA-127). An MCP endpoint writes {@code mcp_tool_called} instead. Fields ride the thread
  * context so the production JSON layout writes them as top-level keys. Never holds a token, a body, a query value or
  * the path as sent.
  */
@@ -45,6 +46,8 @@ public final class ApiCallEvent {
     private static final Logger EVENTS = LogManager.getLogger( LOGGER_NAME );
     private static final Logger LOG = LogManager.getLogger( ApiCallEvent.class );
     private static final int MAX_USER_AGENT = 256;
+
+    private static final List< String > READS = Arrays.asList( "GET", "HEAD", "OPTIONS" );
 
     private ApiCallEvent() {
     }
@@ -63,7 +66,7 @@ public final class ApiCallEvent {
     }
 
     /**
-     * Runs {@code answer} and logs the call, also when it throws.
+     * Runs {@code answer} and logs the call, also when it throws; a read is not logged.
      *
      * @param caller the key the request came with
      * @param route  the request's route as a pattern, such as {@code /tools/page/{name}}
@@ -71,6 +74,10 @@ public final class ApiCallEvent {
     public static void around( final ApiKeyService.Record caller, final Function< HttpServletRequest, String > route,
                                final HttpServletRequest request, final HttpServletResponse response, final Answer answer )
             throws IOException, ServletException {
+        if ( READS.contains( request.getMethod() ) ) {
+            answer.run();
+            return;
+        }
         final long start = System.nanoTime();
         boolean answered = false;
         try {

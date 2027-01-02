@@ -160,10 +160,10 @@ both MCP endpoints) always has `trace.id`, the one of the HTTP request that made
 called: `caller.kind` is `agent` for an API key, with `caller.id` (the key's row id), `caller.name` (its
 label) and `caller.owner` (the login it acts for), or `none`, with no other `caller` field, for a call let
 in by address range or unrestricted mode. `api_called` (logger `com.wikantik.events.api`) is written for
-each request to the key-authenticated REST paths (`/api/briefing`, `/api/pins/*`, `/api/attestations`,
+each request that changes something (any method but `GET`, `HEAD` and `OPTIONS`; SA-127) on the key-authenticated REST paths (`/api/briefing`, `/api/pins/*`, `/api/attestations`,
 attachments) and `/tools/*` that carries a known key: the same `caller` fields, `http.request.method`,
 `http.route` (a template, never the path as sent), `http.response.status_code`, `event.outcome`,
-`event.duration` (ns) and `trace.id`. A request with HTTP Basic, a session, or an unknown or revoked key
+`event.duration` (ns) and `trace.id`. A read, or a request with HTTP Basic, a session, or an unknown or revoked key
 writes none, and neither does one the rate limiter refused first. One caller's calls in Loki:
 `{service_instance="wiki-prod"} | json | caller_name="<label>"`.
 

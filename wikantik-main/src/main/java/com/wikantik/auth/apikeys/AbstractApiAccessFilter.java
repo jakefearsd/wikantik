@@ -170,7 +170,7 @@ public abstract class AbstractApiAccessFilter implements Filter {
     }
 
     /**
-     * The request's route as a pattern, for the {@code api_called} event each call with a known key then writes. Null,
+     * The request's route as a pattern, for the {@code api_called} event each writing call with a known key then writes. Null,
      * the default, writes none: an MCP endpoint has an event of its own.
      */
     protected String route( final HttpServletRequest request ) {

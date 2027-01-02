@@ -248,7 +248,7 @@ class ToolsAccessFilterTest {
         verify( mockLimiter, never() ).tryAcquire( anyString() );
     }
 
-    /** Every call with a key writes {@code api_called} with its route as a pattern (SA-114). */
+    /** A writing call with a key writes {@code api_called} with its route as a pattern (SA-114, SA-127). */
     @Test
     void aCallWithAKeyIsLoggedWithItsRoute() throws Exception {
         final ApiKeyService svc = mock( ApiKeyService.class );
@@ -257,7 +257,7 @@ class ToolsAccessFilterTest {
                 new ToolsConfig( new Properties() ), new SlidingWindowRateLimiter( 0, 0 ), svc );
         when( request.getHeader( "Authorization" ) ).thenReturn( "Bearer wkk_good" );
         when( request.getRemoteAddr() ).thenReturn( "10.0.0.1" );
-        when( request.getMethod() ).thenReturn( "GET" );
+        when( request.getMethod() ).thenReturn( "POST" );
         final java.util.Map< String, String > routes = java.util.Map.of(
                 "/tools/search_wiki", "/tools/search_wiki", "/tools/openapi.json", "/tools/openapi.json",
                 "/tools/page/SecretPlans", "/tools/page/{name}", "/tools/wkk_pasted", "/tools/{other}" );

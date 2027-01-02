@@ -181,22 +181,29 @@ class ProductionContainerIT {
         assertNames( key, event );
     }
 
-    @ParameterizedTest
-    @CsvSource( { "/tools/page/CallerIT, /tools/page/{name}, d", "/api/briefing?clusters=none, /api/briefing, e" } )
-    void aRestCallWithAKeyIsLoggedByRoute( final String path, final String route, final String digit ) throws Exception {
+    /** SA-127: a program's write is logged, whatever its answer; its reads are not. */
+    @Test
+    void aWriteWithAKeyIsLoggedByRouteAndAReadIsNot() throws Exception {
         final HttpResponse< String > saved = ha.send( BLUE, "PUT", "/api/pages/CallerIT", "{\"content\":\"A page.\"}" );
         assertTrue( saved.statusCode() / 100 == 2, saved.statusCode() + " " + saved.body() );
-        final JsonObject key = newKey( "trace-it-" + digit );
-        final String trace = digit.repeat( 32 );
-        final int status = get( path, "Authorization", "Bearer " + key.get( "token" ).getAsString(), "traceparent", "00-" + trace
-                + "-00f067aa0ba902b7-01" ).statusCode();
+        final JsonObject key = newKey( "trace-it-d" );
+        final String bearer = "Bearer " + key.get( "token" ).getAsString();
+        final String read = "e".repeat( 32 );
+        for ( final String path : List.of( "/tools/page/CallerIT", "/api/briefing?clusters=none" ) ) {
+            assertEquals( 200, get( path, "Authorization", bearer, "traceparent", "00-" + read + "-00f067aa0ba902b7-01" ).statusCode(), path );
+        }
+        final String trace = "d".repeat( 32 );
+        final int status = client.send( HttpRequest.newBuilder( URI.create( "http://127.0.0.1:" + ha.port( BLUE )
+                        + "/api/attachments/CallerIT/none.txt" ) ).header( "Authorization", bearer )
+                .header( "traceparent", "00-" + trace + "-00f067aa0ba902b7-01" ).DELETE().build(),
+                HttpResponse.BodyHandlers.ofString() ).statusCode();
 
-        assertEquals( 200, status, path );
         final JsonObject event = event( "api_called", trace );
-        assertEquals( route, event.get( "http.route" ).getAsString() );
+        assertEquals( "/api/attachments/{page}/{file}", event.get( "http.route" ).getAsString() );
         assertEquals( status, event.get( "http.response.status_code" ).getAsInt() );
         assertFalse( event.has( "url.path" ), event.toString() );
         assertNames( key, event );
+        assertEquals( List.of(), ha.logSince( BLUE, 0 ).lines().filter( l -> l.contains( read ) && l.contains( "\"api_called\"" ) ).toList() );
     }
 
     /** A malformed URL never reaches the application, so the container writes this answer itself. */

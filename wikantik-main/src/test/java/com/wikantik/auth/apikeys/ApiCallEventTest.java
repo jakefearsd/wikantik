@@ -30,6 +30,8 @@ import org.apache.logging.log4j.core.LogEvent;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.time.Instant;
 import java.util.List;
@@ -61,7 +63,7 @@ class ApiCallEventTest {
         ThreadContext.put( "trace.id", TRACE );
         ThreadContext.put( "url.path", "/tools/page/SecretPlans" );
         ThreadContext.put( "user_agent.original", "deploy/1.0" );
-        when( request.getMethod() ).thenReturn( "GET" );
+        when( request.getMethod() ).thenReturn( "POST" );
         when( response.getStatus() ).thenReturn( 200 );
     }
 
@@ -94,7 +96,7 @@ class ApiCallEventTest {
         assertEquals( "api_called", e.get( "event.action" ) );
         assertEquals( "success", e.get( "event.outcome" ) );
         assertTrue( Long.parseLong( e.get( "event.duration" ) ) > 0 );
-        assertEquals( "GET", e.get( "http.request.method" ) );
+        assertEquals( "POST", e.get( "http.request.method" ) );
         assertEquals( "/tools/page/{name}", e.get( "http.route" ) );
         assertEquals( "200", e.get( "http.response.status_code" ) );
         assertEquals( "agent", e.get( "caller.kind" ) );
@@ -103,6 +105,23 @@ class ApiCallEventTest {
         assertEquals( "alice", e.get( "caller.owner" ) );
         assertEquals( "deploy/1.0", e.get( "user_agent.original" ) );
         assertEquals( TRACE, e.get( "trace.id" ) );
+    }
+
+    /** SA-127: who changed what is worth a line; who read what would be most of the log. */
+    @ParameterizedTest
+    @ValueSource( strings = { "GET", "HEAD", "OPTIONS" } )
+    void aReadIsAnsweredAndNotLogged( final String method ) throws Exception {
+        when( request.getMethod() ).thenReturn( method );
+        final boolean[] answered = { false };
+        assertEquals( List.of(), events( () -> ApiCallEvent.around( key( "k" ), r -> "/x", request, response, () -> answered[ 0 ] = true ) ) );
+        assertTrue( answered[ 0 ] );
+    }
+
+    @ParameterizedTest
+    @ValueSource( strings = { "POST", "PUT", "PATCH", "DELETE" } )
+    void everyOtherMethodIsLogged( final String method ) throws Exception {
+        when( request.getMethod() ).thenReturn( method );
+        assertEquals( method, called( key( "k" ) ).get( "http.request.method" ) );
     }
 
     @Test

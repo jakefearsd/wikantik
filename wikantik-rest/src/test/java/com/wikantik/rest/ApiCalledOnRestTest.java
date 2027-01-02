@@ -53,11 +53,16 @@ class ApiCalledOnRestTest {
     /** @param scope the scope of the key sent; null for a key nobody knows */
     private static List< Map< String, String > > call( final String path, final String authorization, final Scope scope )
             throws Exception {
+        return call( "POST", path, authorization, scope );
+    }
+
+    private static List< Map< String, String > > call( final String method, final String path, final String authorization,
+                                                       final Scope scope ) throws Exception {
         final ApiKeyService keys = mock( ApiKeyService.class );
         when( keys.verify( "wkk_x" ) ).thenReturn( scope == null ? Optional.empty() : Optional.of( new ApiKeyService.Record(
                 5, "h", "alice", "label", scope, Instant.now(), "admin", null, null, null, false ) ) );
         final HttpServletRequest request = mock( HttpServletRequest.class );
-        when( request.getMethod() ).thenReturn( "GET" );
+        when( request.getMethod() ).thenReturn( method );
         when( request.getRequestURI() ).thenReturn( path );
         when( request.getHeader( "Authorization" ) ).thenReturn( authorization );
         final HttpServletResponse response = mock( HttpServletResponse.class );
@@ -94,6 +99,14 @@ class ApiCalledOnRestTest {
         final Map< String, String > e = call( "/api/briefing", "Bearer wkk_x", Scope.TOOLS ).get( 0 );
         assertEquals( "403", e.get( "http.response.status_code" ) );
         assertEquals( "failure", e.get( "event.outcome" ) );
+    }
+
+    /** SA-127, refused reads included. */
+    @Test
+    void aReadWithAKeyWritesNothing() throws Exception {
+        assertEquals( List.of(), call( "GET", "/api/briefing", "Bearer wkk_x", Scope.MCP_AGENT ) );
+        assertEquals( List.of(), call( "GET", "/api/briefing", "Bearer wkk_x", Scope.TOOLS ) );
+        assertEquals( List.of(), call( "GET", "/api/attachments/P/plan.pdf", "Bearer wkk_x", Scope.MCP_ADMIN ) );
     }
 
     @Test

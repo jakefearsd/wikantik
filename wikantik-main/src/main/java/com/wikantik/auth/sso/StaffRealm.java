@@ -50,6 +50,7 @@ final class StaffRealm {
     static final String PROP_SCOPE = "wikantik.sso.staff.scope";
     static final String PROP_ADMINISTRATION_HOURS = "wikantik.sso.staff.administrationHours";
     static final int DEFAULT_ADMINISTRATION_HOURS = 10;
+    static final String PROP_LINK_CLAIM = "wikantik.sso.staff.accountLinkClaim";
 
     private static final String PATH = "/sso/staff/";
     static final String CALLBACK_PATH = PATH + "callback";
@@ -64,9 +65,11 @@ final class StaffRealm {
 
     private final Parts parts;
     private final Duration administration;
+    private final String linkClaim;
 
-    private StaffRealm( final Parts parts, final Duration administration ) {
+    private StaffRealm( final Parts parts, final Duration administration, final String linkClaim ) {
         this.parts = parts;
+        this.linkClaim = linkClaim;
         this.administration = administration;
     }
 
@@ -79,7 +82,8 @@ final class StaffRealm {
     static Optional< StaffRealm > from( final Properties props, final String baseUrl, final String readersDiscoveryUri ) {
         return TextUtil.getBooleanProperty( props, PROP_ENABLED, false )
                 ? Optional.of( new StaffRealm( parts( props, baseUrl, readersDiscoveryUri ),
-                    Duration.ofHours( TextUtil.getIntegerProperty( props, PROP_ADMINISTRATION_HOURS, DEFAULT_ADMINISTRATION_HOURS ) ) ) )
+                    Duration.ofHours( TextUtil.getIntegerProperty( props, PROP_ADMINISTRATION_HOURS, DEFAULT_ADMINISTRATION_HOURS ) ),
+                    props.getProperty( PROP_LINK_CLAIM, "google_sub" ) ) )
                 : Optional.empty();
     }
 
@@ -180,6 +184,11 @@ final class StaffRealm {
             LOG.warn( "A staff sign-in without administration: its ID token cannot be read: {}", e.getMessage() );
             return AdministrationLimit.withheld();
         }
+    }
+
+    /** The claim with the id a person's account is joined by, as the readers' provider has it; blank: the subject itself. */
+    String linkClaim() {
+        return linkClaim;
     }
 
     /** True when this provider, and no other, vouches under that name. */

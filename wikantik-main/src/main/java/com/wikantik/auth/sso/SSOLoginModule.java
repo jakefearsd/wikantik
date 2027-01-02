@@ -20,6 +20,7 @@ package com.wikantik.auth.sso;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import com.wikantik.api.core.Engine;
 import com.wikantik.auth.WikiPrincipal;
 import com.wikantik.auth.login.AbstractLoginModule;
 import com.wikantik.auth.login.HttpRequestCallback;
@@ -33,6 +34,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.util.Collection;
+import java.util.Optional;
 
 /**
  * <p>
@@ -106,7 +108,7 @@ public class SSOLoginModule extends AbstractLoginModule {
             handler.handle( callbacks );
             final SsoAssertion assertion = requireSessionAssertion( rcb.getRequest() );
 
-            final String loginName = new SsoAccounts( ecb.getEngine() ).signIn( readClaims( assertion ), assertion );
+            final String loginName = new SsoAccounts( ecb.getEngine() ).signIn( readClaims( assertion, ecb.getEngine() ), assertion );
             LOG.debug( "SSO login succeeded for user: {}", loginName );
             principals.add( new WikiPrincipal( loginName, WikiPrincipal.LOGIN_NAME ) );
             return true;
@@ -146,13 +148,15 @@ public class SSOLoginModule extends AbstractLoginModule {
      * Reads the person from the assertion. Without the identity claim the login name stands in for the subject, and
      * then there is no lasting identity to remember: an account linked to a real subject still never matches it.
      */
-    private SsoClaims readClaims( final SsoAssertion assertion ) {
+    private SsoClaims readClaims( final SsoAssertion assertion, final Engine engine ) {
         final String loginName = resolveLoginName( assertion );
         final String asserted = firstScalar( assertion.attribute( getOption( OPTION_IDENTITY_CLAIM, "sub" ) ) );
         final String subject = asserted != null ? asserted : loginName;
         final String issuer = asserted != null && assertion.openIdConnect()
                 ? firstScalar( assertion.attribute( "iss" ) ) : null;
-        final String linkClaim = getOption( OPTION_LINK_CLAIM, "" ).trim();
+        final SSOConfig config = engine == null ? null : SSOConfigHolder.getConfig( engine );
+        final String linkClaim = ( config == null ? Optional.< String >empty() : config.staffLinkClaim( issuer ) )
+                .orElseGet( () -> getOption( OPTION_LINK_CLAIM, "" ) ).trim();
         // The broker is the OIDC provider; a SAML assertion never carries its link claim.
         final boolean brokered = !linkClaim.isEmpty() && assertion.openIdConnect();
         final String linkSubject = brokered ? firstScalar( assertion.attribute( linkClaim ) ) : subject;

@@ -322,6 +322,11 @@ public class SSOConfig {
                 : staff.administrationLimit( SsoSignOut.idToken( request ).orElse( null ) ) );
     }
 
+    /** The claim that joins a person from the staff provider to their account; empty for any other issuer. */
+    Optional< String > staffLinkClaim( final String issuer ) {
+        return staff().filter( s -> s.isIssuer( issuer ) ).map( StaffRealm::linkClaim );
+    }
+
     /** True when staff can sign in through a provider of their own. */
     public boolean hasStaffSignIn() {
         return staff().flatMap( StaffRealm::client ).isPresent();

@@ -100,7 +100,8 @@
 #   WIKANTIK_SSO_AUTO_PROVISION  "true" to auto-create profiles (default true)
 #   WIKANTIK_SSO_STAFF_ENABLED   "true" for a provider of their own for staff (default off), with
 #                                WIKANTIK_SSO_STAFF_DISCOVERY_URI, _CLIENT_ID (default wikantik),
-#                                _CLIENT_SECRET (sensitive), _SCOPE and
+#                                _CLIENT_SECRET (sensitive), _SCOPE,
+#                                _ACCOUNT_LINK_CLAIM (default google_sub) and
 #                                _ADMINISTRATION_HOURS (default 10)
 #   WIKANTIK_SSO_CLAIM_LOGIN_NAME IdP claim mapped to wiki login name
 #                                (default preferred_username; Google sends none,
@@ -593,6 +594,7 @@ wikantik.sso.staff.discoveryUri = ${WIKANTIK_SSO_STAFF_DISCOVERY_URI:-}
 wikantik.sso.staff.clientId = ${WIKANTIK_SSO_STAFF_CLIENT_ID:-wikantik}
 wikantik.sso.staff.clientSecret = ${WIKANTIK_SSO_STAFF_CLIENT_SECRET:-}
 wikantik.sso.staff.scope = ${WIKANTIK_SSO_STAFF_SCOPE:-openid profile email}
+wikantik.sso.staff.accountLinkClaim = ${WIKANTIK_SSO_STAFF_ACCOUNT_LINK_CLAIM:-google_sub}
 wikantik.sso.staff.administrationHours = ${WIKANTIK_SSO_STAFF_ADMINISTRATION_HOURS:-10}
 EOF
   fi

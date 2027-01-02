@@ -343,4 +343,64 @@ class SsoAccountLookupTest extends AbstractJdbcUsersEngineTest {
         assertEquals( SsoRefusal.UNAVAILABLE, refused.refusal() );
         assertTrue( store.find( KEYCLOAK, "kc-ann" ).isPresent() );
     }
+
+    // ---- staff, through a provider of their own
+
+    private static final String INTERNAL = "https://auth.example/realms/internal";
+
+    /** @param staffLinkClaim null: as it comes */
+    private void withStaff( final String staffLinkClaim ) {
+        final Properties sso = new Properties();
+        sso.setProperty( SSOConfig.PROP_SSO_ENABLED, "true" );
+        sso.setProperty( SSOConfig.PREFIX_CLAIM_MAPPING + "loginName", "email" );
+        sso.setProperty( StaffRealm.PROP_ENABLED, "true" );
+        sso.setProperty( StaffRealm.PROP_DISCOVERY_URI, INTERNAL + "/.well-known/openid-configuration" );
+        sso.setProperty( StaffRealm.PROP_CLIENT_SECRET, "x" );
+        if( staffLinkClaim != null ) {
+            sso.setProperty( StaffRealm.PROP_LINK_CLAIM, staffLinkClaim );
+        }
+        SSOConfigHolder.setConfig( engine, new SSOConfig( sso, "http://localhost/sso/callback" ) );
+    }
+
+    /** Whatever the readers' provider calls that id, and whether or not it is a broker. */
+    @Test
+    void staffReachTheAccountTheyReadWith() throws Exception {
+        withStaff( null );
+        assertEquals( "eve@lookup.test", signIn( assertion( KEYCLOAK, "kc-eve", "g-eve", "eve@lookup.test" ), BROKER_OPTIONS ) );
+        assertEquals( "eve@lookup.test", signIn( assertion( INTERNAL, "in-eve", "g-eve", "eve@work.lookup.test" ), BROKER_OPTIONS ) );
+        assertEquals( "eve@lookup.test", signIn( assertion( INTERNAL, "in-eve", "g-eve", "eve@work.lookup.test" ), DIRECT_OPTIONS ) );
+        assertEquals( "eve@lookup.test", signIn( assertion( KEYCLOAK, "kc-eve", "g-eve", "eve@lookup.test" ), BROKER_OPTIONS ) );
+
+        assertEquals( "fay@lookup.test", signIn( assertion( GOOGLE, "g-fay", null, "fay@lookup.test" ), DIRECT_OPTIONS ) );
+        assertEquals( "fay@lookup.test", signIn( assertion( INTERNAL, "in-fay", "g-fay", "fay@work.lookup.test" ), DIRECT_OPTIONS ) );
+    }
+
+    @Test
+    void staffAreNeverJoinedByTheirAddress() throws Exception {
+        withStaff( null );
+        account( "password@lookup.test", null );
+        account( "other@lookup.test", "g-other" );
+        for( final String address : new String[] { "password@lookup.test", "other@lookup.test" } ) {
+            assertRefused( assertion( INTERNAL, "in-x", null, address ), BROKER_OPTIONS, SsoRefusal.ACCOUNT_EXISTS );
+            assertRefused( assertion( INTERNAL, "in-x", "g-x", address ), BROKER_OPTIONS, SsoRefusal.ACCOUNT_EXISTS );
+        }
+    }
+
+    /** The two realms number their people on their own: the same number is not the same person. */
+    @Test
+    void theSameSubjectInTheOtherRealmIsSomebodyElse() throws Exception {
+        withStaff( null );
+        assertEquals( "one@lookup.test", signIn( assertion( KEYCLOAK, "same", "g-one", "one@lookup.test" ), BROKER_OPTIONS ) );
+        assertEquals( "two@lookup.test", signIn( assertion( INTERNAL, "same", "g-two", "two@lookup.test" ), BROKER_OPTIONS ) );
+        assertEquals( "one@lookup.test", signIn( assertion( KEYCLOAK, "same", "g-one", "one@lookup.test" ), BROKER_OPTIONS ) );
+    }
+
+    @Test
+    void theClaimThatJoinsStaffIsASetting() throws Exception {
+        withStaff( "employee" );
+        account( "gil@lookup.test", "e-7" );
+        final AssertionBuilder staff = assertion( INTERNAL, "in-gil", "g-gil", "gil@work.lookup.test" );
+        staff.addAttribute( "employee", "e-7" );
+        assertEquals( "gil@lookup.test", signIn( staff, BROKER_OPTIONS ) );
+    }
 }

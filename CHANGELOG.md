@@ -19,7 +19,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Fixed: formulas are drawn in their own fonts when the wiki runs under a context path. The style sheets named font files from the server's root, where they are not.
 - Fixed: under a context path, browsers keep the frontend's files as long as they do at the root, and do not keep the page that names them.
 - Security: with a staff provider switched on, administrator rights come only from a sign-in through it, for `wikantik.sso.staff.administrationHours` (10) from the moment it asked who the person is, or from a password. The same account signed in as a reader has a reader's rights, and cannot change its email address or delete itself (SA-119).
-- Added: staff can sign in through an OpenID Connect provider of their own, such as a second Keycloak realm, at `/sso/staff/login`, while readers go on through the first (`wikantik.sso.staff.*`, `WIKANTIK_SSO_STAFF_*`; off by default; SA-119).
+- Added: staff can sign in through an OpenID Connect provider of their own, such as a second Keycloak realm, at `/sso/staff/login`, while readers go on through the first, and reach the account they read with by its Google id, never by name or address (`wikantik.sso.staff.*`, `WIKANTIK_SSO_STAFF_*`; off by default; SA-119).
 - Security: the spam filter and the names of anonymous authors use the connection's address; before, they took the first `X-Forwarded-For` value, which any caller could send.
 
 ## [2.12.0] - 2027-01-01

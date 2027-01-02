@@ -133,6 +133,15 @@ wikantik.sso.staff.clientSecret = <the secret of that client>
 - With the switch on and a setting missing, nobody can sign in as staff and the log says why. Readers are not affected.
 - The claim mappings, `identityClaim` and `autoProvision` apply to both.
 
+### Which account
+
+A person has one account for both ways in. `wikantik.sso.staff.accountLinkClaim` (default `google_sub`) names the claim in
+which the staff provider passes on the id the account was made with; the wiki looks for the account with that
+`sso.subject`. The name and the email address are never used: if they belong to an account that is not linked to the
+person, the sign-in is refused. Without the claim a person gets a new account, tied to the staff provider alone.
+
+**Only administrators of the staff provider may edit that claim.** Whoever can set it can sign in to another account.
+
 ### Who may administer
 
 With the switch on, administrator rights come with the way a person signed in, not only with their account:
@@ -375,7 +384,7 @@ In Docker deployments, the entrypoint injects SSO properties from
 | `WIKANTIK_SSO_IDENTITY_CLAIM` | `wikantik.sso.identityClaim` |
 | `WIKANTIK_SSO_OIDC_IDP_HINT` | `wikantik.sso.oidc.idpHint` |
 | `WIKANTIK_SSO_ACCOUNT_LINK_CLAIM` | `wikantik.sso.accountLinkClaim` |
-| `WIKANTIK_SSO_STAFF_ENABLED`, `_DISCOVERY_URI`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_SCOPE`, `_ADMINISTRATION_HOURS` | `wikantik.sso.staff.enabled`, `.discoveryUri`, `.clientId`, `.clientSecret`, `.scope`, `.administrationHours` |
+| `WIKANTIK_SSO_STAFF_ENABLED`, `_DISCOVERY_URI`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_SCOPE`, `_ACCOUNT_LINK_CLAIM`, `_ADMINISTRATION_HOURS` | `wikantik.sso.staff.enabled`, `.discoveryUri`, `.clientId`, `.clientSecret`, `.scope`, `.accountLinkClaim`, `.administrationHours` |
 | `WIKANTIK_SSO_AUTO_PROVISION` | `wikantik.sso.autoProvision` |
 | `WIKANTIK_SSO_CLAIM_LOGIN_NAME` | `wikantik.sso.claimMapping.loginName` |
 | `WIKANTIK_SSO_CLAIM_FULL_NAME` | `wikantik.sso.claimMapping.fullName` |

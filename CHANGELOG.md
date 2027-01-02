@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.14.1] - 2027-01-02
+
 - Fixed: a search result no longer shows the search engine's own score as a percentage ("2458% match"); the order of the results already says it. The staff sign-in button on `/admin` has room above it.
 
 ## [2.14.0] - 2027-01-02

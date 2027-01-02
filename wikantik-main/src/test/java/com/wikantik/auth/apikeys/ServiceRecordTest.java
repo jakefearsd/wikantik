@@ -114,6 +114,14 @@ class ServiceRecordTest {
     }
 
     @Test
+    void anIdentityTooLongToStoreIsTheCallersMistake() {
+        assertThrows( IllegalArgumentException.class, () -> keys.registerService( new ServiceIdentity( "https://auth.example.com", "s".repeat( 256 ) ),
+                "svc-x", "alice", Scope.MCP_READ, "admin" ) );
+        assertThrows( IllegalArgumentException.class, () -> keys.registerService( new ServiceIdentity( "https://auth.example.com", "sub" ),
+                "n".repeat( 201 ), "alice", Scope.MCP_READ, "admin" ) );
+    }
+
+    @Test
     void theLogSaysServiceForIt() {
         final Map< String, String > fields = CallerFields.of( register() );
         assertEquals( "service", fields.get( "caller.kind" ) );

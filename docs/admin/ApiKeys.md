@@ -249,8 +249,8 @@ record shuts the program out at once on the container that revokes it, and withi
 | 503 | the provider's keys have never been read and cannot be read now, or the key store is down; try again |
 
 Once read, the provider's keys stay in use while it is down. A program's record is not among the owner's own keys at
-`/api/self/apikeys`. Log events name the program with `caller.kind=service`, and a read of a page with read auditing
-is recorded under the record's id.
+`/api/self/apikeys`. Its reads write no `api_called` event, as no read does; a read of a page with read auditing is
+recorded under the record's id.
 
 ## REST endpoint reference
 

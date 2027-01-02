@@ -20,7 +20,6 @@ package com.wikantik.rest;
 
 import com.wikantik.api.core.Engine;
 import com.wikantik.api.spi.Wiki;
-import com.wikantik.auth.apikeys.ApiCallEvent;
 import com.wikantik.auth.apikeys.ApiKeyService;
 import com.wikantik.auth.apikeys.ApiKeyServiceHolder;
 import com.wikantik.auth.apikeys.ServiceTokens;
@@ -122,14 +121,18 @@ public class ServiceTokenFilter implements Filter {
         }
     }
 
-    /** A page by its name, not one of the things below it: an encoded slash would name one of those. */
+    /**
+     * The list, or a page by its name and not one of the things below it. Judged on the path the container chose the
+     * endpoint by: on the address as sent, another spelling of it would let a bad token through as a guest.
+     */
     private static boolean isCovered( final HttpServletRequest request ) {
         if ( !"GET".equals( request.getMethod() ) && !"HEAD".equals( request.getMethod() ) ) {
             return false;
         }
-        final String name = ApiCallEvent.pathAfter( request, PAGES );
-        return name.isEmpty() ? request.getRequestURI().endsWith( STRUCTURE )
-                : !name.contains( "/" ) && !StringUtils.containsIgnoreCase( name, "%2f" );
+        final String path = request.getServletPath() + StringUtils.defaultString( request.getPathInfo() );
+        final String name = StringUtils.removeStart( path, PAGES );
+        return STRUCTURE.equals( path ) || path.startsWith( PAGES ) && !name.isEmpty() && !name.contains( "/" )
+                && !StringUtils.containsIgnoreCase( name, "%2f" );
     }
 
     private static void refuse( final HttpServletRequest request, final HttpServletResponse response, final int status,

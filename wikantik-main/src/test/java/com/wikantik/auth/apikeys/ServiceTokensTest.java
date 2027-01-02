@@ -178,7 +178,9 @@ class ServiceTokensTest {
         final ServiceTokens tokens = tokens();
         final String token = signed( b -> { } );
         provider.stop( 0 );
-        assertThrows( ServiceTokens.KeysUnavailableException.class, () -> tokens.check( token ) );
+        for ( int call = 1; call < 6; call++ ) { // also when asking again so soon is not allowed
+            assertThrows( ServiceTokens.KeysUnavailableException.class, () -> tokens.check( token ) );
+        }
     }
 
     @Test

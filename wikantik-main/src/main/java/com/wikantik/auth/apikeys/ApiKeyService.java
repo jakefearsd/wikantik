@@ -373,6 +373,9 @@ public class ApiKeyService {
         if ( scope != Scope.MCP_READ && scope != Scope.MCP_AGENT ) {
             throw new IllegalArgumentException( "A calling program may hold mcp_read or mcp_agent" );
         }
+        if ( caller.issuer().length() > 300 || caller.subject().length() > 255 || name.length() > 200 ) {
+            throw new IllegalArgumentException( "The issuer, the subject or the name of the program is too long" );
+        }
         final Instant createdAt = Instant.now();
         try {
             final int id = jdbc.insertReturningKey( "INSERT INTO " + TABLE

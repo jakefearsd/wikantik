@@ -4,12 +4,16 @@
 -- subject instead of a key hash, and the same owner, scope, label and revocation as a key. label is the client's name.
 -- One active row for each issuer and subject. Existing rows are not touched.
 --
--- An older container lists such a row without a fingerprint and can revoke it; no bearer key ever matches it. Every row
--- it writes has a key_hash, so the check never refuses one. 2.9.20 is the first release that reads the scope mcp_agent,
+-- An older container lists such a row without a fingerprint, among its owner's own keys too, and can revoke it; no bearer
+-- key ever matches it. Should the owner "rotate" it there, the program's record is revoked and the owner gets a key of the
+-- same scope, if they may have one. Every row it writes has a key_hash, so the check never refuses one. 2.9.20 is the first release that reads the scope mcp_agent,
 -- which such a row may hold.
 -- contract-since: 2.9.20
 --
 -- Idempotent: IF NOT EXISTS, drop-if-exists + re-add. Safe to re-run.
+
+-- As in V104: behind a long reader (pg_dump), give up after 10 s rather than hold up every request with a key.
+SET LOCAL lock_timeout = '10s';
 
 ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS token_issuer  VARCHAR(300);
 ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS token_subject VARCHAR(255);

@@ -22,7 +22,6 @@ import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JOSEObjectType;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.jwk.source.JWKSourceBuilder;
-import com.nimbusds.jose.jwk.source.RateLimitReachedException;
 import com.nimbusds.jose.proc.BadJOSEException;
 import com.nimbusds.jose.proc.DefaultJOSEObjectTypeVerifier;
 import com.nimbusds.jose.proc.JWSVerificationKeySelector;
@@ -71,7 +70,7 @@ public final class ServiceTokens {
     private static final JOSEObjectType ACCESS_TOKEN = new JOSEObjectType( "at+jwt" );
     private static final String TYPE = "typ";
 
-    /** The issuer's keys have never been read and cannot be read now, so whether a token is good is unknown. */
+    /** The key a token names is not among those read, and the issuer's keys cannot be read now: whether it is good is unknown. */
     public static final class KeysUnavailableException extends RuntimeException {
         private static final long serialVersionUID = 1L;
 
@@ -111,6 +110,7 @@ public final class ServiceTokens {
             return Optional.of( new ServiceTokens( issuer, keys,
                     StringUtils.defaultIfBlank( props.getProperty( PROP_AUDIENCE ), DEFAULT_AUDIENCE ).trim() ) );
         } catch ( final IllegalArgumentException | MalformedURLException e ) {
+            // LOG.error justified: every program is shut out until an administrator corrects the setting.
             LOG.error( "No program can bring an access token: {} is set, but {} is not the address of its keys: {}",
                     PROP_ISSUER, PROP_KEYS_URI, e.getMessage() );
             return Optional.empty();
@@ -147,7 +147,7 @@ public final class ServiceTokens {
             return Optional.of( new ApiKeyService.ServiceIdentity( claims.getIssuer(), claims.getSubject() ) );
         } catch ( final BadJWTException e ) {
             LOG.warn( "Refused a token the identity provider signed: {}", e.getMessage() );
-        } catch ( final ParseException | BadJOSEException | RateLimitReachedException e ) {
+        } catch ( final ParseException | BadJOSEException e ) {
             LOG.debug( "Refused a token the identity provider did not sign: {}", e.getMessage() );
         } catch ( final JOSEException e ) {
             LOG.warn( "Could not check a program's token: {}", e.getMessage(), e );

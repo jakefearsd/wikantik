@@ -292,7 +292,7 @@ final class PageReadHandler {
         final long t0 = System.nanoTime();
         try {
             final RenderingManager renderingManager = servlet.getSubsystems().rendering().renderingManager();
-            final Context context = Wiki.context().create( servlet.getEngine(), request, page );
+            final Context context = ApiKeyRequests.readerContext( servlet.getEngine(), request, page );
             final String html = renderingManager.textToHTML( context, rawText );
             LOG.info( "Rendered page={} bytes={} durationMs={}",
                     pageName, html != null ? html.length() : 0, ( System.nanoTime() - t0 ) / 1_000_000L );

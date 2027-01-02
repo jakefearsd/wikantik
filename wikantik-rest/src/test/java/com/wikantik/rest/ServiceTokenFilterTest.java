@@ -47,6 +47,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -84,6 +85,9 @@ class ServiceTokenFilterTest {
         final HttpServletRequest request = mock( HttpServletRequest.class );
         when( request.getMethod() ).thenReturn( method );
         when( request.getRequestURI() ).thenReturn( uri );
+        // what the container makes of the address: decoded, without ";x" parameters, doubled slashes and the context path
+        when( request.getServletPath() ).thenReturn( java.net.URLDecoder.decode( uri.replaceAll( ";[^/]*", "" ), java.nio.charset.StandardCharsets.UTF_8 )
+                .replaceAll( "//+", "/" ).replaceFirst( "^/wiki-app", "" ) );
         when( request.getHeader( "Authorization" ) ).thenReturn( authorization );
         return request;
     }
@@ -103,7 +107,8 @@ class ServiceTokenFilterTest {
     }
 
     @ParameterizedTest
-    @CsvSource( { "GET, /api/pages/Runbook", "HEAD, /api/pages/Runbook", "GET, /wiki-app/api/pages/Run%20book", "GET, /api/structure/pages" } )
+    @CsvSource( { "GET, /api/pages/Runbook", "HEAD, /api/pages/Runbook", "GET, /wiki-app/api/pages/Run%20book", "GET, /api/structure/pages",
+            "GET, /api/structure/pages;x=1", "GET, /api//pages/Runbook", "GET, /api;a=b/pages/Runbook;c", "GET, /api/%70ages/Runbook" } )
     void aKnownProgramArrivesAsItselfAndNeverAsItsOwner( final String method, final String uri ) throws Exception {
         holds( Scope.MCP_READ );
         final HttpServletRequest passed = passedOn( request( method, uri, "bearer " + TOKEN ) );
@@ -197,6 +202,10 @@ class ServiceTokenFilterTest {
             assertFalse( resource.checkPagePermission( agent, response, "SvcLocked", "view" ) );
             assertFalse( resource.hasPagePermission( agent, "SvcPrivate", "edit" ), "it reads; it never writes" );
 
+            engine.saveText( "SvcHost", "[{InsertPage page='SvcPrivate'}]()\n" );
+            assertTrue( rendered( engine, Scope.MCP_AGENT ).contains( "Body." ), "the drawn page shows what the program may see" );
+            assertFalse( rendered( engine, Scope.MCP_READ ).contains( "Body." ) );
+
             final HttpServletRequest reader = as( record( Scope.MCP_READ ) );
             assertEquals( Set.of( "SvcPublic" ), resource.filterViewable( reader, all ) );
             assertTrue( resource.isHiddenAsMissing( reader, "SvcPrivate" ) );
@@ -204,9 +213,20 @@ class ServiceTokenFilterTest {
             final ApiKeyService.Record key = new ApiKeyService.Record( 8, "h", "alice", "k", Scope.MCP_AGENT, Instant.EPOCH, "admin", null, null, null, false, null );
             assertEquals( Set.of( "SvcPublic" ), resource.filterViewable( as( key ), all ), "a key opens no more here than before" );
         } finally {
-            engine.deleteQuietly( "SvcPrivate", "SvcLocked", "SvcPublic" );
+            engine.deleteQuietly( "SvcPrivate", "SvcLocked", "SvcPublic", "SvcHost" );
             engine.stop();
         }
+    }
+
+    private static String rendered( final TestEngine engine, final Scope scope ) throws Exception {
+        final HttpServletRequest plain = com.wikantik.HttpMockFactory.createIsolatedHttpRequest( "/api/pages/SvcHost" );
+        doReturn( "/SvcHost" ).when( plain ).getPathInfo();
+        doReturn( "true" ).when( plain ).getParameter( "render" );
+        final StringWriter body = new StringWriter();
+        final HttpServletResponse answer = com.wikantik.HttpMockFactory.createHttpResponse();
+        doReturn( new PrintWriter( body ) ).when( answer ).getWriter();
+        new PageResource( engine ).doGet( new ApiKeyRequests.KeyRequest( plain, record( scope ) ), answer );
+        return com.google.gson.JsonParser.parseString( body.toString() ).getAsJsonObject().get( "contentHtml" ).getAsString();
     }
 
     private static HttpServletRequest as( final ApiKeyService.Record record ) {

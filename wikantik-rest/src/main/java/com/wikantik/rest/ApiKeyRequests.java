@@ -18,8 +18,11 @@
  */
 package com.wikantik.rest;
 
+import com.wikantik.WikiContext;
 import com.wikantik.WikiSession;
+import com.wikantik.api.core.Context;
 import com.wikantik.api.core.Engine;
+import com.wikantik.api.core.Page;
 import com.wikantik.api.core.Session;
 import com.wikantik.api.spi.Wiki;
 import com.wikantik.auth.apikeys.ApiKeyPrincipalRequest;
@@ -105,5 +108,12 @@ final class ApiKeyRequests {
         return request.getAttribute( ApiKeyPrincipalRequest.ATTR_API_KEY_RECORD ) instanceof ApiKeyService.Record caller
                 && caller.isService() && caller.scope().matches( ApiKeyService.Scope.MCP_AGENT )
                 ? WikiSession.agentReaderSession( engine ) : Wiki.session().find( engine, request );
+    }
+
+    /** What draws {@code page} for the one who asks, with the rights of {@link #readerSession}. */
+    static Context readerContext( final Engine engine, final HttpServletRequest request, final Page page ) {
+        final Context own = Wiki.context().create( engine, request, page );
+        final Session reader = readerSession( engine, request );
+        return reader == own.getWikiSession() ? own : WikiContext.forSession( engine, page, reader );
     }
 }

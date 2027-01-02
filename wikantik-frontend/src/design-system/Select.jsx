@@ -1,5 +1,6 @@
 // Select.jsx
-// Thin styled wrapper over a native <select>. options may be strings or {value,label}.
+// Thin styled wrapper over a native <select>. options may be strings or {value,label}. Inside a Field, spread the
+// field's props onto it (`id`, `aria-describedby`, `aria-invalid`) to tie the label, hint and error to the list.
 export default function Select({
   value,
   options = [],
@@ -8,6 +9,8 @@ export default function Select({
   id,
   ariaLabel,
   placeholder,
+  'aria-describedby': ariaDescribedBy,
+  'aria-invalid': ariaInvalid,
   'data-testid': dataTestId,
 }) {
   return (
@@ -17,6 +20,8 @@ export default function Select({
       disabled={disabled}
       id={id}
       aria-label={ariaLabel}
+      aria-describedby={ariaDescribedBy}
+      aria-invalid={ariaInvalid}
       data-testid={dataTestId}
       onChange={(e) => onChange?.(e.target.value)}
     >

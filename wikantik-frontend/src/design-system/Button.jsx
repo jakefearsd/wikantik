@@ -5,9 +5,13 @@ const VARIANT_CLASS = {
   default: 'btn-secondary',
   subtle: 'btn-ghost',
   danger: 'btn-danger',
+  'danger-outline': 'btn-danger-outline',
 };
 
-/** The one button. `loading` disables it and marks it busy. */
+/**
+ * The one button. `danger` is filled, for the main act of a place; `danger-outline` is for a destructive act that is
+ * not. `loading` disables it and marks it busy.
+ */
 const Button = forwardRef(function Button(
   { variant = 'default', size = 'md', loading = false, type = 'button', className = '', children, disabled, ...rest },
   ref,

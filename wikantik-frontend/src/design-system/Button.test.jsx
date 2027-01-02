@@ -9,6 +9,7 @@ describe('Button', () => {
     ['default', 'btn btn-secondary'],
     ['subtle', 'btn btn-ghost'],
     ['danger', 'btn btn-danger'],
+    ['danger-outline', 'btn btn-danger-outline'],
   ])('variant %s has classes %s', (variant, classes) => {
     render(<Button variant={variant}>Go</Button>);
     classes.split(' ').forEach((c) => expect(screen.getByRole('button', { name: 'Go' })).toHaveClass(c));

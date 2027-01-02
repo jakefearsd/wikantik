@@ -5,7 +5,7 @@ export const ToastContext = createContext(null);
 
 // The dialogs of the design system announce themselves under this name. It is written here, not imported: the system's
 // dialog would come into the chunk every reader loads. A test holds it to the copy's own name.
-const OPENED_EVENTS = [MODAL_OPENED_EVENT, 'wikantikwork:modal-opened'];
+const OPENED_EVENTS = [MODAL_OPENED_EVENT, 'simple-agility:modal-opened'];
 const AUTO_DISMISS_MS = 5000;
 const MAX_TOASTS = 4;
 

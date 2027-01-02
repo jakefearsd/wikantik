@@ -1,4 +1,5 @@
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
+import { useLayoutEffect } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import Combobox from './Combobox';
 
@@ -424,6 +425,29 @@ describe('Combobox', () => {
       expect(onQueryChange).toHaveBeenCalledTimes(1);
       act(() => { vi.advanceTimersByTime(200); });
       expect(onQueryChange.mock.calls).toEqual([[''], ['zoe']]);
+    });
+
+    // Before the fix the ref was set in a passive effect, which runs after the paint: a click that lands between the
+    // commit and that effect called the older function. A layout effect of a later sibling runs in that gap.
+    it('a click right after a redraw asks with the newest onQueryChange, not the one before', () => {
+      vi.useRealTimers();
+      const older = vi.fn();
+      const newer = vi.fn();
+      let clicked = false;
+      function ClickAfterCommit() {
+        useLayoutEffect(() => {
+          if (clicked) return;
+          clicked = true;
+          screen.getByRole('combobox').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        });
+        return null;
+      }
+      const props = { label: 'Assignee', value: null, onChange: () => {}, options: OPTIONS };
+      const { rerender } = render(<Combobox {...props} onQueryChange={older} />);
+      rerender(<><Combobox {...props} onQueryChange={newer} /><ClickAfterCommit /></>);
+      expect(clicked, 'the click was made between the commit and the passive effects').toBe(true);
+      expect(older).not.toHaveBeenCalled();
+      expect(newer).toHaveBeenCalledWith('');
     });
 
     it('opened by typing asks only for what was typed, and not at all once closed before the pause ends', () => {

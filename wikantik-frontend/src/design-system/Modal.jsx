@@ -17,7 +17,7 @@ function getModalRoot() {
 }
 
 /** Fired on document after a modal enters the top layer, so other top-layer surfaces (toasts) can re-stack above it. */
-export const MODAL_OPENED_EVENT = 'wikantikwork:modal-opened';
+export const MODAL_OPENED_EVENT = 'simple-agility:modal-opened';
 
 /**
  * Modal shell on the native {@code <dialog>} element opened with {@code showModal()}: the browser supplies the focus

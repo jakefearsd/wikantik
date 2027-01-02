@@ -36,6 +36,7 @@ const iconPaths = {
   menu: 'M3 6h18M3 12h18M3 18h18',
   board: 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2M9 3v18M15 3v18',
   chart: 'M3 3v18h18M7 15l4-4 3 3 5-6',
+  'sign-out': 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
   activity: 'M22 12h-4l-3 9L9 3l-3 9H2',
 };
 

@@ -142,6 +142,10 @@ describe('Modal', () => {
     opener.remove();
   });
 
+  it('names its event for the system, not for a product', () => {
+    expect(MODAL_OPENED_EVENT).toBe('simple-agility:modal-opened');
+  });
+
   it('announces itself so top-layer toasts can restack', () => {
     const seen = vi.fn();
     document.addEventListener(MODAL_OPENED_EVENT, seen);

@@ -41,4 +41,15 @@ describe('PageHeader', () => {
     show(<PageHeader crumbs={[link('/a', 'A'), link('/b', 'B')]} title="C" />);
     expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('AB');
   });
+
+  it('gives the heading an id when titleId is given, so a page can point aria-labelledby at it', () => {
+    show(<><PageHeader title="Teams" titleId="teams-title" /><section aria-labelledby="teams-title" /></>);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveAttribute('id', 'teams-title');
+    expect(screen.getByRole('region', { name: 'Teams' })).toBeInTheDocument();
+  });
+
+  it('puts no id on the heading when titleId is not given', () => {
+    show(<PageHeader title="Teams" />);
+    expect(screen.getByRole('heading', { level: 1 })).not.toHaveAttribute('id');
+  });
 });

@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import Field from './Field';
 
-const CLEAR_KEY = '__wikantikwork_clear__';
+const CLEAR_KEY = '__simple_agility_clear__';
 const GAP = 2;
 const EDGE = 8;
 const MAX_HEIGHT_PX = 256;
@@ -69,7 +69,8 @@ export default function Combobox({
   // no longer `loading`), null when nothing was asked.
   const [pending, setPending] = useState(null);
   const queryChangeRef = useRef(onQueryChange);
-  useEffect(() => { queryChangeRef.current = onQueryChange; }, [onQueryChange]);
+  // A layout effect, so a click right after a redraw never runs the function from the render before it.
+  useLayoutEffect(() => { queryChangeRef.current = onQueryChange; }, [onQueryChange]);
   useEffect(() => () => clearTimeout(pauseTimer.current), []);
   const ask = (text, wait) => {
     if (!queryChangeRef.current) return;

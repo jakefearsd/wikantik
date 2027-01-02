@@ -75,16 +75,18 @@
 /* ---- The server's own text, shown until the app has started: in the article's place, so that little moves ---- */
 #root:has(> [data-block]) {
   display: grid; justify-content: center; grid-template-columns: minmax(0, var(--reading-wide)) var(--reading-rail); column-gap: var(--reading-gap);
-  padding: 5.5rem var(--space-xl) 0 calc(var(--sidebar-width) + var(--space-xl)); font-size: var(--reading-size); line-height: var(--reading-leading);
+  padding: calc(var(--frame-bar) + 6.0625rem) var(--space-xl) 0 calc(var(--sidebar-width) + var(--space-xl)); font-size: var(--reading-size); line-height: var(--reading-leading);
 }
 #root:has(> [data-block]) > * { grid-column: 1; min-width: 0; max-width: var(--reading-measure); margin-bottom: var(--reading-rhythm); }
 #root:has(> [data-block]) > h1 { font-size: var(--reading-h1); line-height: 1.18; letter-spacing: -0.022em; margin-bottom: var(--space-lg); text-wrap: balance; }
 #root:has(> [data-block]) > h2 { font-size: var(--reading-h2); line-height: 1.28; letter-spacing: -0.016em; margin: 2rem 0 var(--space-md); padding-top: 1.125rem; }
 #root:has(> [data-block]) > h3 { font-size: var(--reading-h3); margin: 1rem 0 var(--space-sm); }
 #root:has(> [data-block]) > :is(ul, ol) { padding-left: 1.375em; }
+#root:has(> [data-block]) > :is(table, pre, figure, p:has(> img:not(.outlink))) { max-width: none; }
+#root:has(> [data-block]) > blockquote { margin: 0.25rem 0 1.75rem; }
 #root:has(> [data-block]) :is(img, pre, table) { max-width: 100%; overflow: auto; }
 @media (max-width: 1200px) { #root:has(> [data-block]) { grid-template-columns: minmax(0, var(--reading-wide)); } }
-@media (max-width: 768px) { #root:has(> [data-block]) { padding: 4.5rem var(--space-md) 0 calc(var(--sidebar-tab-width) + var(--space-md)); } }
+@media (max-width: 768px) { #root:has(> [data-block]) { padding: calc(var(--frame-bar) + 5.5625rem) var(--space-md) 0; } }
 
 /* ---- Running text ---- */
 .reading .article-prose { font-family: var(--font-body); font-size: var(--reading-size); line-height: var(--reading-leading); }
@@ -150,6 +152,8 @@
 .article-prose p:has(> img:only-child) + p > em:only-child { font-style: normal; }
 .article-prose .math-display { width: fit-content; min-width: min(100%, var(--reading-measure)); max-width: 100%; margin: 1.5rem 0; overflow-x: auto; overflow-y: hidden; padding: 0.125rem 0; }
 .article-prose .katex { font-size: 1.12em; }
+/* A formula's source, until it is drawn, takes about the room of the drawing: no line is won or lost. */
+.math-inline:not(.math-rendered) { font-size: 0.8em; }
 .wk-fence-drawing[data-fence-pending] { opacity: 1; }
 
 /* ---- Callouts, embedded pages, footnotes, tasks ---- */
@@ -226,7 +230,7 @@ mark.comment-highlight-pulse { animation: comment-pulse 1.2s ease-out; }
     --code-title: CanvasText; --code-type: CanvasText; --code-attr: CanvasText; --reading-size: 10.5pt; --reading-measure: none; --reading-wide: 100%;
   }
   .app-sidebar, .skip-link, .site-footer, .page-toc, .reading-top, .reading-fold, .reading-links, .reading-tags, .comments-drawer,
-  .code-copy-btn, .wk-fence-toolbar, .heading-anchor, .block-anchor, .toast-container { display: none !important; }
+  .code-copy-btn, .wk-fence-toolbar, .heading-anchor, .block-anchor, .wk-toast-container { display: none !important; }
   .app-layout, .reading { display: block; }
   .app-main { margin: 0; }
   .app-content { max-width: none; padding: 0; overflow: visible; }

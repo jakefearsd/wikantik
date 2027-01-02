@@ -3,10 +3,6 @@
 
 /* ---- Navigation of the administration ---- */
 .tool-nav { padding: var(--space-md) 0.75rem; }
-.tool-nav-head { display: flex; align-items: center; justify-content: space-between; }
-.tool-nav-brand { display: inline-flex; align-items: center; gap: var(--space-sm); padding: 0 var(--space-xs); font-size: var(--font-size-lg); font-weight: var(--font-weight-bold); color: var(--text); border-radius: var(--radius-sm); }
-.tool-nav-brand:hover { color: var(--text); }
-.tool-nav-toggle { display: none; }
 .tool-nav-back { display: inline-flex; align-items: center; gap: var(--space-xs); margin: var(--space-md) 0; padding: 0 var(--space-xs); font-size: var(--font-size-sm); color: var(--text-secondary); border-radius: var(--radius-sm); }
 .tool-nav-title { padding: 0 var(--space-sm); margin-bottom: var(--space-sm); font-size: var(--font-size-lg); font-weight: var(--font-weight-bold); }
 .tool-nav-group { margin-top: var(--space-md); }
@@ -89,15 +85,8 @@
   .tool-table-card td.tool-cell-acts:has([aria-expanded="true"]) { z-index: 1; }
 }
 
-/* On a phone the navigation is a bar above the page that unfolds. */
 @media (max-width: 768px) {
-  .tool-nav { position: static; width: auto; height: auto; transform: none; border-right: 0; border-bottom: 1px solid var(--border); padding: var(--space-sm) var(--space-md); }
-  .tool-nav-toggle { display: inline-flex; }
-  .tool-nav-body { display: none; }
-  .tool-nav.is-open .tool-nav-body { display: block; }
   .tool-nav-link { min-height: 2.75rem; }
-  .app-layout:has(> .tool-nav) { display: block; }
-  .tool-nav ~ .app-main { margin-left: 0; min-height: 0; }
   .tool-filters > .ui-field { width: 100%; }
 }
 @media (pointer: coarse) {

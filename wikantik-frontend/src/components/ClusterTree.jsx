@@ -2,11 +2,13 @@ import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useClusters, useClusterPages, usePageCluster } from '../queries/pages';
 import CollapsibleSection from './CollapsibleSection';
+import { isDesignOn, roomForPages } from '../tools/designOn';
+import { clusterLabel } from '../utils/clusterLabel';
 
 const byTitle = (a, b) => (a.title || a.slug).localeCompare(b.title || b.slug);
 
-/** The pages of one cluster, fetched when its section is first opened. */
-function ClusterMembers({ cluster, hub, activePage, onNavigate }) {
+/** The pages of one cluster, fetched when its section is first opened. `room` is the style that keeps their place. */
+function ClusterMembers({ cluster, hub, room, activePage, onNavigate }) {
   const query = useClusterPages(cluster);
   useEffect(() => {
     if (query.error) console.warn(`Sidebar: failed to load cluster ${cluster}`, query.error);
@@ -33,7 +35,7 @@ function ClusterMembers({ cluster, hub, activePage, onNavigate }) {
   return (
     <>
       {hub && link(hub, <strong>{hub.title || hub.slug}</strong>)}
-      {members === null && <div className="personal-empty">Loading…</div>}
+      {members === null && <div className="personal-empty" style={room}>Loading…</div>}
       {members === false && <div className="personal-empty">Couldn't load this cluster.</div>}
       {own.map((p) => link(p, p.title || p.slug))}
     </>
@@ -58,7 +60,10 @@ export default function ClusterTree({ activePage, onNavigate = () => {} }) {
     if (pageClusterQuery.error) console.warn('Sidebar: failed to find the cluster of the current page', pageClusterQuery.error);
   }, [pageClusterQuery.error]);
 
-  if (clusters === null) return <div className="personal-empty">Loading…</div>;
+  const on = isDesignOn();
+  // Always in view with the design system on: drawn once, with the page's cluster open, so that nothing in it moves.
+  const undecided = on && !!activePage && pageClusterQuery.isPending;
+  if (clusters === null || undecided) return <div className="personal-empty">Loading…</div>;
   if (clusters === false) return <div className="personal-empty">Couldn't load the clusters.</div>;
   if (clusters.length === 0) return <div className="personal-empty">No clusters yet.</div>;
 
@@ -72,11 +77,12 @@ export default function ClusterTree({ activePage, onNavigate = () => {} }) {
         <CollapsibleSection
           key={`${c.name}:${active}`}
           id={`cluster-${c.name}`}
-          title={c.name}
+          title={on ? clusterLabel(c.name.split('/').at(-1)) : c.name}
+          className={on && c.name.includes('/') ? 'site-nav-sub' : ''}
           count={c.article_count}
           defaultOpen={active}
         >
-          <ClusterMembers cluster={c.name} hub={c.hub_page} activePage={activePage} onNavigate={onNavigate} />
+          <ClusterMembers cluster={c.name} hub={c.hub_page} room={on ? roomForPages(c.article_count - (c.hub_page ? 1 : 0)) : undefined} activePage={activePage} onNavigate={onNavigate} />
         </CollapsibleSection>
       );
     });

@@ -10,3 +10,6 @@ export const isDesignOn = () => document.documentElement.hasAttribute(DESIGN_MAR
 
 /** An inline style of today's look; with the system on its style sheet draws the element instead. */
 export const todayStyle = (style) => (isDesignOn() ? undefined : style);
+
+/** The style that keeps the place of `count` pages in the navigation's tree while they load. */
+export const roomForPages = (count) => ({ minHeight: `calc(var(--site-nav-row) * ${Math.max(1, count)})` });

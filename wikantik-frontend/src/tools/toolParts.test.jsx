@@ -101,16 +101,13 @@ describe('the other parts of a tool screen', () => {
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 
-  it('navigates to every place of the administration and unfolds on a phone', () => {
-    document.documentElement.removeAttribute('data-theme');
-    renderToolScreen(<ToolAdminSidebar />);
-    expect(screen.getByRole('link', { name: 'Users' })).toHaveAttribute('href', '/admin/users');
+  it('navigates to every place of the administration, and says when a link was followed', () => {
+    const onClose = vi.fn();
+    renderToolScreen(<ToolAdminSidebar onClose={onClose} />);
     expect(screen.getByRole('link', { name: 'Overview' })).toHaveAttribute('href', '/admin');
-    const menu = screen.getByRole('button', { name: 'Menu' });
-    expect(menu).toHaveAttribute('aria-expanded', 'false');
-    fireEvent.click(menu);
-    expect(menu).toHaveAttribute('aria-expanded', 'true');
-    expect(document.documentElement).toHaveAttribute('data-theme'); // the device's theme, also without the reading sidebar
+    expect(screen.getByRole('link', { name: 'Users' })).toHaveAttribute('href', '/admin/users');
+    fireEvent.click(screen.getByRole('link', { name: 'Users' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('gives the overview headings', async () => {

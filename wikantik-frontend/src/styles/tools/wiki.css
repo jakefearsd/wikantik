@@ -2,16 +2,22 @@
    shape, so that a screen not yet built from its controls stands beside one that is. The build limits every rule here
    to a page that has the system on (scripts/toolScope.js). */
 
+/* Stands in for DM Sans until that has loaded, scaled to its width: no line breaks elsewhere when the face changes. */
+@font-face { font-family: 'DM Sans stand-in'; font-weight: 100 500; src: local('Arial'), local('Liberation Sans'); size-adjust: 104.6%; }
+@font-face { font-family: 'DM Sans stand-in'; font-weight: 501 1000; src: local('Arial Bold'), local('Liberation Sans Bold'); size-adjust: 102.1%; }
+
 /* Tokens only the wiki has, in terms of the system's. The ones a rule computes on :root must be set again here. */
 :root {
   --bg-sidebar: var(--bg-sunken);
+  --font-display: 'DM Sans Variable', 'DM Sans stand-in', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-body: 'DM Sans Variable', 'DM Sans stand-in', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-ui: 'DM Sans Variable', 'DM Sans stand-in', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --sage: var(--success);
   --sage-light: var(--success-bg);
   --selection-bar-bg: var(--bg-sunken);
   --selection-bar-border: var(--border);
   --selection-bar-accent: var(--accent);
   --sidebar-width: 15.5rem;
-  --sidebar-tab-width: 2.5rem; /* as in globals.css */
   font-weight: var(--font-weight-normal);
 }
 

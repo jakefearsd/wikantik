@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { act, fireEvent, renderHook, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import App from '../App';
 import { ICON, turnOn } from '../../scripts/designShell.js';
@@ -9,7 +9,9 @@ import { SCOPE_ATTRIBUTE } from '../../scripts/toolScope.js';
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from '../hooks/useToast';
 import { switchDesignOn } from '../test/toolScreen';
+import { renderWithQueryClient } from '../test/queryClient';
 import { DESIGN_MARK, isDesignOn } from './designOn';
+import { loadSiteFrame } from './siteFrameSlot';
 
 vi.mock('../hooks/useAuth', () => ({ useAuth: vi.fn() }));
 vi.mock('../components/Sidebar', () => ({ default: () => <div data-testid="sidebar" /> }));
@@ -26,7 +28,7 @@ function Screen() {
   const toast = useToast();
   return <button type="button" onClick={() => toast.info('Said')}>say</button>;
 }
-const show = (path) => render(
+const show = (path) => renderWithQueryClient(
   <MemoryRouter initialEntries={[path]}>
     <Routes><Route path="/" element={<App />}><Route path="*" element={<Screen />} /></Route></Routes>
   </MemoryRouter>,
@@ -53,9 +55,11 @@ describe('the switch of the design system', () => {
 
   it('draws the system\'s from the first render, without asking the server', async () => {
     switchDesignOn();
+    await loadSiteFrame(); // as main.jsx does before it draws
     const fetch = vi.spyOn(globalThis, 'fetch');
     await act(async () => { show('/admin/users'); await import('../components/admin/AdminLayout'); });
     expect(screen.getByTestId('admin-sidebar')).toHaveClass('tool-nav');
+    expect(screen.getByRole('banner')).toHaveTextContent('Wikantik');
     expect(fetch.mock.calls.filter(([url]) => String(url).includes('capabilities'))).toEqual([]);
     fetch.mockRestore();
     fireEvent.click(screen.getByText('say'));

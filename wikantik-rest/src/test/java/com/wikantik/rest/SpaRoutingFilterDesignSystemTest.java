@@ -134,6 +134,24 @@ class SpaRoutingFilterDesignSystemTest {
         assertTrue( html.contains( "A link data-design-sheet disabled is not loaded." ), html );
     }
 
+    /** Title, description, structured data and the page's text: what search engines and feeds read is the same. */
+    @Test
+    void theSwitchChangesItsThreePlacesAndNothingElse() throws Exception {
+        final String off = get( filter( "false" ), "", "/wiki/DesignPage", null ).body;
+        engine.stop();
+        final String on = get( filter( "true" ), "", "/wiki/DesignPage", null ).body;
+        assertTrue( off.contains( "application/ld+json" ), off );
+        final String undone = on.replace( "<html data-design-system lang", "<html lang" )
+                .replace( ".css\" data-design-sheet>", ".css\" data-design-sheet disabled>" )
+                .replace( "href=\"/favicon-design.svg\"", "href=\"/favicon.svg\"" );
+        assertEquals( withoutTimes( off ), withoutTimes( undone ) );
+    }
+
+    /** The page is saved anew for each engine, so its times differ by the seconds between the two. */
+    private static String withoutTimes( final String html ) {
+        return html.replaceAll( "\\d{4}-\\d{2}-\\d{2}T[\\d:.]+(?:Z|[+-]\\d{2}:?\\d{2})", "TIME" );
+    }
+
     @Test
     void aCopyFromBeforeTheSwitchIsNotConfirmed() throws Exception {
         final Result off = get( filter( "false" ), "", "/wiki/DesignPage", null );

@@ -8,6 +8,8 @@ import { CapabilitiesProvider } from './hooks/useCapabilities';
 import App from './App';
 import PageView from './components/PageView';
 import { lazyRoute } from './navigation/lazyRoute';
+import { isDesignOn } from './tools/designOn';
+import { loadSiteFrame } from './tools/siteFrameSlot';
 import RouteNotFound from './components/RouteNotFound';
 import RouteErrorBoundary, { BootMarker } from './components/RouteErrorBoundary';
 import { installTrackerHooks } from './analytics/umami';
@@ -48,7 +50,7 @@ const PageGraphView = lazyRoute('PageGraphView', () => import('./components/page
 
 installTrackerHooks();
 
-ReactDOM.createRoot(document.getElementById('root')).render(
+const start = () => ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
     <CapabilitiesProvider>
@@ -101,3 +103,6 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     </QueryClientProvider>
   </React.StrictMode>
 );
+
+if (isDesignOn()) loadSiteFrame().then(start);
+else start();

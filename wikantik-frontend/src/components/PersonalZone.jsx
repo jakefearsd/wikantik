@@ -10,7 +10,8 @@ import CollapsibleSection from './CollapsibleSection';
 const INLINE = 3;
 const EXPANDED = 15;
 
-function PreviewList({ items, render, emptyLabel }) {
+/** The first few of a list, the rest on request; the design system's side navigation uses it too. */
+export function PreviewList({ items, render, emptyLabel }) {
   const [showAll, setShowAll] = useState(false);
   if (!items.length) return <div className="personal-empty">{emptyLabel}</div>;
   const visible = showAll ? items.slice(0, EXPANDED) : items.slice(0, INLINE);

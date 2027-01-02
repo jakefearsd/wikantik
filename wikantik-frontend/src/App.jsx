@@ -3,7 +3,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import Sidebar from './components/Sidebar';
 import AdminSidebar from './components/admin/AdminSidebar';
-import { isDesignOn } from './tools/designOn';
+import { siteFrame } from './tools/siteFrameSlot';
 import { lazyRoute } from './navigation/lazyRoute';
 import { useAuth } from './hooks/useAuth';
 import { ToastProvider } from './components/ui/ToastProvider';
@@ -30,6 +30,25 @@ const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '
 // Prefix "v" only for real release/snapshot versions (e.g. 2.0.11), not for "dev".
 const APP_VERSION_LABEL = /^\d/.test(APP_VERSION) ? `v${APP_VERSION}` : APP_VERSION;
 
+/** The navigation beside the page: of the administration or of the wiki, in the design system's frame or in today's. */
+function Navigation({ frame, admin, collapsed, mobileOpen, onMobileClose, ...rest }) {
+  if (admin) return frame ? <ToolAdminSidebar open={mobileOpen} collapsed={collapsed} onClose={onMobileClose} /> : <AdminSidebar />;
+  if (frame) return <frame.SideNav open={mobileOpen} collapsed={collapsed} onClose={onMobileClose} />;
+  return <Sidebar collapsed={collapsed} mobileOpen={mobileOpen} onMobileClose={onMobileClose} {...rest} />;
+}
+
+function Footer() {
+  return (
+    <footer className="site-footer">
+      <a href="/privacy-policy.html">Privacy Policy</a>
+      <span className="site-footer-sep" aria-hidden="true">·</span>
+      <a href="/terms-of-service.html">Terms of Service</a>
+      <span className="site-footer-sep" aria-hidden="true">·</span>
+      <span className="site-footer-version" data-testid="app-version" title="Wikantik version">{APP_VERSION_LABEL}</span>
+    </footer>
+  );
+}
+
 export default function App() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -50,6 +69,9 @@ export default function App() {
   const isEditorRoute = location.pathname.startsWith('/edit/');
   const isAdminRoute = location.pathname.startsWith('/admin');
   const isGraphRoute = location.pathname === '/page-graph';
+  const frame = siteFrame();
+  const closeMobile = useCallback(() => setMobileOpen(false), []);
+  const toggleMobile = useCallback(() => setMobileOpen((o) => !o), []);
 
   // Close mobile sidebar when user successfully authenticates. Derived during
   // render (store-previous-and-compare) rather than an effect, so the close
@@ -123,31 +145,14 @@ export default function App() {
       {mobileOpen && (
         <div className="sidebar-backdrop" onClick={() => setMobileOpen(false)} />
       )}
-      {isAdminRoute ? (
-        isDesignOn() ? <ToolAdminSidebar /> : <AdminSidebar />
-      ) : (
-        <Sidebar
-          collapsed={sidebarCollapsed}
-          onToggle={toggleSidebar}
-          mobileOpen={mobileOpen}
-          onMobileClose={() => setMobileOpen(false)}
-          onMobileOpen={() => setMobileOpen(true)}
-          onOpenSearch={() => openOverlay('pages')}
-        />
-      )}
+      {frame && <frame.TopBar menuOpen={mobileOpen} onMenu={toggleMobile} collapsed={sidebarCollapsed} onCollapse={toggleSidebar} onSearch={() => openOverlay('pages')} />}
+      <Navigation frame={frame} admin={isAdminRoute} collapsed={sidebarCollapsed} onToggle={toggleSidebar}
+        mobileOpen={mobileOpen} onMobileClose={closeMobile} onMobileOpen={() => setMobileOpen(true)} onOpenSearch={() => openOverlay('pages')} />
       <main className={`app-main ${sidebarCollapsed ? 'expanded' : ''}`}>
         <div id="main-content" className={`app-content${(isEditorRoute || isAdminRoute) ? ' app-content-wide' : ''}${isGraphRoute ? ' app-content-full' : ''}`}>
           <Outlet />
         </div>
-        {!isAdminRoute && !isEditorRoute && (
-          <footer className="site-footer">
-            <a href="/privacy-policy.html">Privacy Policy</a>
-            <span className="site-footer-sep" aria-hidden="true">·</span>
-            <a href="/terms-of-service.html">Terms of Service</a>
-            <span className="site-footer-sep" aria-hidden="true">·</span>
-            <span className="site-footer-version" data-testid="app-version" title="Wikantik version">{APP_VERSION_LABEL}</span>
-          </footer>
-        )}
+        {!isAdminRoute && !isEditorRoute && (frame ? <frame.SiteFooter version={APP_VERSION_LABEL} /> : <Footer />)}
       </main>
     </div>
       {overlayMode !== null && <QuickOverlay mode={overlayMode} onClose={() => setOverlayMode(null)} />}

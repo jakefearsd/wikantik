@@ -938,7 +938,7 @@ A PostgreSQL **major** change (for example 18 to 19) is not an image swap: the d
 - **Check:** `curl -s http://localhost:8080/ | grep -c '<html data-design-system'` answers `1` or `0`; `/api/capabilities` says the same as `"designSystem"`. The server writes the switch into the HTML of every page, so the first paint has the right look. The switch is part of a page's ETag: a browser's stored copy from before a change is not confirmed. A page that is already open keeps its look until it is loaded again.
 - **Theme:** with the system on the wiki is light unless the reader chose dark with the toggle. With it off it follows the device on a first visit, as before. The two looks remember the theme separately.
 
-Both looks offer the same acts and ask the server the same questions. In administration, Users, API keys, the navigation, the page headers and the shared table are built from the system's controls. A screen that is not yet built from them takes its colours and type only. The rules are on the wiki page `SimpleAgilityDesignSystem`.
+Both looks offer the same acts and ask the server the same questions. Every page then has one top bar (main places, Create, search, mentions, the person's menu) with the navigation below it; the recently modified pages of today's sidebar are under Recent changes, and Blog, About and System info are in the footer. In administration, Users, API keys, the navigation, the page headers and the shared table are built from the system's controls. A screen that is not yet built from them takes its colours and type only. The rules are on the wiki page `SimpleAgilityDesignSystem`.
 
 ## 2. Backup & Disaster Recovery
 

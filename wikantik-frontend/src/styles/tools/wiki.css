@@ -11,6 +11,7 @@
   --selection-bar-border: var(--border);
   --selection-bar-accent: var(--accent);
   --sidebar-width: 15.5rem;
+  --sidebar-tab-width: 2.5rem; /* as in globals.css */
   font-weight: var(--font-weight-normal);
 }
 

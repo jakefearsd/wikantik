@@ -7,3 +7,6 @@ export const DESIGN_MARK = 'data-design-system';
 
 /** Whether to draw the system's controls in place of the wiki's own. */
 export const isDesignOn = () => document.documentElement.hasAttribute(DESIGN_MARK);
+
+/** An inline style of today's look; with the system on its style sheet draws the element instead. */
+export const todayStyle = (style) => (isDesignOn() ? undefined : style);

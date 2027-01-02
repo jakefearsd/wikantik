@@ -96,8 +96,8 @@
   .tool-nav-body { display: none; }
   .tool-nav.is-open .tool-nav-body { display: block; }
   .tool-nav-link { min-height: 2.75rem; }
-  .app-layout { display: block; }
-  .app-main { margin-left: 0; min-height: 0; }
+  .app-layout:has(> .tool-nav) { display: block; }
+  .tool-nav ~ .app-main { margin-left: 0; min-height: 0; }
   .tool-filters > .ui-field { width: 100%; }
 }
 @media (pointer: coarse) {

@@ -13,7 +13,7 @@ const declared = new Set([...css.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]));
 // each of the table's row lines by utils/livePreview/tableGrid.js.
 const DYNAMIC = [/^--callout-$/, /^--cm-callout-tint$/, /^--c$/, /^--callout-icon$/, /^--selection-bar-(bg|border|accent)$/, /^--lp-col-$/];
 
-const toolSheets = ['design-system/styles/tokens.css', 'styles/tools/wiki.css'].map((f) => readFileSync(join(SRC, f), 'utf8')).join('');
+const toolSheets = ['design-system/styles/tokens.css', 'styles/tools/wiki.css', 'styles/tools/reading.css'].map((f) => readFileSync(join(SRC, f), 'utf8')).join('');
 const toolTokens = new Set([...toolSheets.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]));
 const isTool = (f) => /^(?:design-system|styles\/tools|tools)\//.test(f);
 

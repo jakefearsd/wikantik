@@ -1,0 +1,224 @@
+/* A page for long reading, with the design system on: an article and what stands around it. Written from the system's
+   tokens; the sizes it has none for are the --reading-* tokens below. The build limits every rule here to a page that
+   has the system on (scripts/toolScope.js). */
+
+/* A real italic for the system's face; the system has none, and a slanted upright is not one. Fetched where used. */
+@font-face {
+  font-family: 'DM Sans Variable'; font-style: italic; font-weight: 100 1000; font-display: swap;
+  src: url('../fonts/dm-sans-italic-latin-ext.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'DM Sans Variable'; font-style: italic; font-weight: 100 1000; font-display: swap;
+  src: url('../fonts/dm-sans-italic-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  --reading-size: 1.0625rem;
+  --reading-leading: 1.65;
+  --reading-measure: 38rem;   /* about 72 characters of running text */
+  --reading-wide: 48rem;      /* tables, code, pictures and diagrams */
+  --reading-rail: 13.5rem;    /* the table of contents */
+  --reading-h1: 2.125rem;
+  --reading-h2: 1.5rem;
+  --reading-h3: 1.1875rem;
+  --reading-rhythm: 1.25rem;  /* between two blocks of text */
+  /* These two of the system's code colours stay below 4.5:1 on a code ground in the light theme. */
+  --code-comment: var(--text-muted);
+  --code-number: var(--warning);
+}
+@media (max-width: 768px) {
+  :root { --reading-h1: 1.75rem; --reading-h2: 1.3125rem; --reading-h3: 1.125rem; }
+}
+
+/* ---- The page: text in one column, the table of contents beside it from the very top ---- */
+.reading {
+  display: grid; justify-content: center; align-items: start;
+  grid-template-columns: minmax(0, var(--reading-wide)) var(--reading-rail); column-gap: 3.5rem;
+}
+.reading > *, .reading > .page-toc-wrapper > .article-prose { grid-column: 1; min-width: 0; }
+.reading > .page-toc-wrapper { display: contents; }
+.reading > .page-toc-wrapper > .page-toc { grid-column: 2; grid-row: 1 / span 20; width: auto; }
+@media (max-width: 1100px) { .reading { grid-template-columns: minmax(0, var(--reading-wide)); } }
+
+/* The table of contents follows the window, so the page around it must not be a scroll box of its own. */
+.app-content:has(> .reading) { overflow: visible; }
+
+/* ---- Above the title ---- */
+/* The row keeps the height of its buttons, which come when the session is known: the text below must not move. */
+.reading-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--space-md); min-height: var(--control-h); margin-bottom: var(--space-xs); }
+.reading-top .ui-crumbs { margin: 0; }
+.reading-head { margin-bottom: var(--space-md); }
+.reading-head .page-meta { gap: var(--space-xs) var(--space-sm); margin: 0; padding: 0; border: 0; font-size: var(--font-size-sm); }
+.reading-head .page-meta-author { font-weight: var(--font-weight-medium); }
+/* One line for a reader: author and date come after the text, and a second line would push it down. */
+.reading-head .page-meta:not(:has(.tag, .badge)) { flex-wrap: nowrap; white-space: nowrap; }
+.reading-head .page-meta-author { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.reading-head .page-meta-dot { color: var(--text-muted); }
+.reading-head .badge { letter-spacing: 0; text-transform: none; }
+.reading-actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); margin-left: auto; }
+
+/* ---- The server's own text, shown until the app has started: in the article's place, so that little moves ---- */
+#root:has(> [data-block]) {
+  display: grid; justify-content: center; grid-template-columns: minmax(0, var(--reading-wide)) var(--reading-rail); column-gap: 3.5rem;
+  padding: 5.5rem var(--space-xl) 0 calc(var(--sidebar-width) + var(--space-xl)); font-size: var(--reading-size); line-height: var(--reading-leading);
+}
+#root:has(> [data-block]) > * { grid-column: 1; min-width: 0; max-width: var(--reading-measure); margin-bottom: var(--reading-rhythm); }
+#root:has(> [data-block]) > h1 { font-size: var(--reading-h1); line-height: 1.18; letter-spacing: -0.022em; margin-bottom: var(--space-lg); text-wrap: balance; }
+#root:has(> [data-block]) > h2 { font-size: var(--reading-h2); line-height: 1.28; letter-spacing: -0.016em; margin: 2rem 0 var(--space-md); padding-top: 1.125rem; }
+#root:has(> [data-block]) > h3 { font-size: var(--reading-h3); margin: 1rem 0 var(--space-sm); }
+#root:has(> [data-block]) > :is(ul, ol) { padding-left: 1.375em; }
+#root:has(> [data-block]) :is(img, pre, table) { max-width: 100%; overflow: auto; }
+@media (max-width: 1100px) { #root:has(> [data-block]) { grid-template-columns: minmax(0, var(--reading-wide)); } }
+@media (max-width: 768px) { #root:has(> [data-block]) { padding: 4.5rem var(--space-md) 0 calc(var(--sidebar-tab-width) + var(--space-md)); } }
+
+/* ---- Running text ---- */
+.reading .article-prose { font-family: var(--font-body); font-size: var(--reading-size); line-height: var(--reading-leading); }
+.reading .article-prose > :not(.table-scroll, table, pre, figure, .wk-fence, .math-display, p:has(> img:not(.outlink))) { max-width: var(--reading-measure); }
+.article-prose p, .article-prose ul, .article-prose ol { margin-bottom: var(--reading-rhythm); }
+.article-prose p { text-wrap: pretty; hanging-punctuation: first; }
+.article-prose ul, .article-prose ol { padding-left: 1.375em; }
+.article-prose li { margin-bottom: 0.375em; }
+.article-prose li > :is(ul, ol) { margin: 0.375em 0 0; }
+.article-prose li::marker { color: var(--accent); font-variant-numeric: tabular-nums; }
+.article-prose strong { font-weight: var(--font-weight-bold); }
+
+/* The title is the largest thing on the page and the chapters are parted by a hairline that starts in the accent. */
+.article-prose :is(h1, h2, h3, h4) { font-family: var(--font-display); font-weight: var(--font-weight-bold); color: var(--text); text-wrap: balance; scroll-margin-top: 2rem; }
+.article-prose h1 { font-size: var(--reading-h1); line-height: 1.18; letter-spacing: -0.022em; margin: 0 0 var(--space-lg); }
+.article-prose h2 {
+  font-size: var(--reading-h2); line-height: 1.28; letter-spacing: -0.016em; margin: 3.25rem 0 var(--space-md); padding: 1.125rem 0 0; border: 0;
+  background: linear-gradient(var(--accent), var(--accent)) 0 0 / 2.5rem 2px no-repeat, linear-gradient(var(--border), var(--border)) 0 0 / 100% 1px no-repeat;
+}
+.article-prose h3 { font-size: var(--reading-h3); line-height: 1.35; letter-spacing: -0.008em; margin: 2.25rem 0 var(--space-sm); }
+.article-prose h4 { font-size: var(--reading-size); line-height: 1.4; letter-spacing: 0; text-transform: none; margin: 1.75rem 0 var(--space-xs); color: var(--text-secondary); }
+.article-prose h2 + h3 { margin-top: var(--space-md); }
+.heading-anchor { color: var(--accent); font-weight: var(--font-weight-normal); }
+
+.article-prose a { text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent); text-underline-offset: 0.2em; }
+.article-prose a:hover { color: var(--accent-hover); text-decoration-color: currentColor; text-decoration-thickness: 2px; }
+.article-prose a:visited { color: color-mix(in srgb, var(--accent) 60%, var(--text-secondary)); }
+.article-prose a.createpage, .article-prose a.createpage:visited { color: var(--danger); text-decoration: underline dashed; }
+/* The server marks a link that leaves the wiki with a picture; its place takes a drawn arrow in the link's colour. */
+.article-prose img.outlink {
+  display: inline-block; width: 0.55em; height: 0.55em; margin: 0 0.1em 0 0.2em; border-radius: 0; vertical-align: 0.25em; object-position: -10rem 0; background: var(--accent);
+  -webkit-mask: var(--reading-arrow) center / contain no-repeat; mask: var(--reading-arrow) center / contain no-repeat;
+  --reading-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M2 10 10 2M3.5 2H10v6.5'/%3E%3C/svg%3E");
+}
+.article-prose hr { margin: 3rem 0; }
+.article-prose mark:not([class*="comment-highlight"]) { border-radius: var(--radius-sm); }
+.article-prose kbd { font-family: var(--font-mono); font-size: 0.8em; padding: 0.1em 0.4em; border: 1px solid var(--border-strong); border-bottom-width: 2px; border-radius: var(--radius-sm); }
+
+.article-prose blockquote {
+  margin: 1.75rem 0; padding: 0 0 0 1.25rem; border-left: 2px solid var(--accent); border-radius: 0; background: none; color: var(--text-secondary); font-style: normal;
+}
+
+/* ---- Code ---- */
+.article-prose code { font-size: 0.875em; padding: 0.125em 0.35em; border-radius: var(--radius-sm); color: var(--text); }
+.article-prose a code { color: inherit; }
+.article-prose pre { margin: 1.5rem 0; padding: var(--space-md) 1.25rem; background: var(--bg-sunken); border-color: var(--border); border-radius: var(--radius-lg); line-height: 1.6; tab-size: 4; }
+.article-prose pre code { padding: 0; font-size: 0.84375rem; }
+.code-copy-btn, .wk-fence-btn, .block-link-btn, .block-link-url-btn { font-family: var(--font-ui); font-size: 0.75rem; border-radius: var(--radius-sm); }
+
+/* ---- Tables ---- */
+.article-prose table { font-size: 0.9375rem; line-height: 1.5; font-variant-numeric: lining-nums tabular-nums; }
+.article-prose thead th { padding: var(--space-sm) 0.875rem var(--space-sm) 0; font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); letter-spacing: 0; text-transform: none; vertical-align: bottom; color: var(--text-secondary); border-bottom: 1px solid var(--control-border); }
+.article-prose tbody td { padding: 0.5625rem 0.875rem 0.5625rem 0; }
+.article-prose tbody tr:hover { background: none; }
+.article-prose .table-scroll { margin-top: 1.5rem; margin-bottom: 1.75rem; }
+
+/* ---- Pictures, diagrams, formulas ---- */
+.article-prose img:not(.outlink) { margin: 0; border-radius: var(--radius-lg); }
+.article-prose p:has(> img:only-child), .article-prose figure, .article-prose .wk-fence { margin: 1.75rem 0; }
+.article-prose p > img:only-child, .article-prose figure > img { display: block; }
+.article-prose figcaption, .article-prose p:has(> img:only-child) + p:has(> em:only-child) { max-width: var(--reading-measure); margin-top: 0.75rem; font-size: var(--font-size-md); line-height: 1.5; color: var(--text-secondary); }
+.article-prose p:has(> img:only-child):has(+ p > em:only-child) { margin-bottom: 0; }
+.article-prose p:has(> img:only-child) + p > em:only-child { font-style: normal; }
+.article-prose .math-display { width: fit-content; min-width: min(100%, var(--reading-measure)); max-width: 100%; margin: 1.5rem 0; overflow-x: auto; overflow-y: hidden; padding: 0.125rem 0; }
+.article-prose .katex { font-size: 1.12em; }
+.wk-fence-drawing[data-fence-pending] { opacity: 1; }
+
+/* ---- Callouts, embedded pages, footnotes, tasks ---- */
+.article-prose .callout { margin: 1.5rem 0; padding: 0.875rem 1.125rem; border-left-width: 3px; border-radius: 0 var(--radius-md) var(--radius-md) 0; }
+.article-prose .callout-title { gap: 0.5rem; font-weight: var(--font-weight-bold); color: var(--text); }
+.article-prose .callout-content > :first-child { margin-top: 0.25rem; }
+.article-prose summary.callout-title::after { content: ''; width: 0.4375rem; height: 0.4375rem; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); }
+.article-prose details.callout[open] > summary.callout-title::after { transform: rotate(45deg); }
+.article-prose .wiki-embed { margin: 1.5rem 0; padding: 0 0 0 1.25rem; border-left: 1px solid var(--border-strong); }
+.article-prose .wiki-embed-body { font-size: 1rem; }
+.article-prose .wiki-embed-title { font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); opacity: 1; }
+.article-prose :is(.wiki-embed-restricted, .wiki-embed-missing, .wiki-embed-error, .wiki-embed-loading) { font-style: normal; opacity: 1; color: var(--text-muted); }
+.article-prose sup { line-height: 0; font-size: 0.75em; }
+.article-prose a.footnoteref { padding: 0 0.15em; text-decoration: none; font-variant-numeric: tabular-nums; }
+.article-prose .footnotes { margin-top: 3rem; font-size: var(--font-size-md); color: var(--text-secondary); }
+.article-prose .footnotes > hr { width: 6rem; margin: 0 0 var(--space-md); border-top-color: var(--border-strong); }
+.article-prose .footnotes li > p { display: inline; }
+.article-prose .footnote-backref { margin-left: 0.25em; text-decoration: none; }
+
+/* ---- The table of contents ---- */
+.page-toc { top: var(--space-lg); padding-bottom: var(--space-md); font-size: var(--font-size-sm); scrollbar-width: thin; }
+.page-toc-title, .reading-label { margin: 0 0 var(--space-xs); font-size: var(--font-size-sm); font-weight: var(--font-weight-bold); letter-spacing: 0; text-transform: none; color: var(--text); }
+.page-toc-list { border-left: 1px solid var(--border); }
+.page-toc-link { padding: 0.25rem 0 0.25rem 0.875rem; margin-left: -1px; line-height: 1.4; color: var(--text-secondary); }
+.page-toc-link:hover { color: var(--accent-hover); text-decoration: none; }
+.page-toc-level-3 { padding-left: 0; }
+.page-toc-level-3 .page-toc-link { padding-left: 1.75rem; color: var(--text-muted); }
+.toc-active .page-toc-link, .page-toc-level-3.toc-active .page-toc-link { color: var(--active-link); font-weight: var(--font-weight-medium); border-left-color: var(--accent); }
+
+/* ---- Below the text: what is about the page, and the pages around it ---- */
+.reading-tags { display: flex; flex-wrap: wrap; gap: var(--space-xs); margin: 3.5rem 0 var(--space-md); max-width: var(--reading-measure); }
+.reading .tag { padding: 0.125rem var(--space-sm); border-radius: var(--radius-sm); background: var(--bg-chip); color: var(--text-secondary); font-size: 0.75rem; font-weight: var(--font-weight-medium); letter-spacing: 0; text-transform: none; }
+.reading a.tag:hover { color: var(--active-link); background: var(--accent-soft); }
+.reading-fold { border-top: 1px solid var(--border); }
+.reading-fold-button { display: flex; align-items: center; gap: var(--space-sm); width: 100%; min-height: 2.75rem; padding: 0; border: 0; background: none; font: var(--font-weight-medium) var(--font-size-md) var(--font-ui); color: var(--text); text-align: left; cursor: pointer; }
+.reading-fold-button:hover { color: var(--accent-hover); }
+.reading-fold-button svg { flex: none; transform: rotate(180deg); color: var(--text-muted); }
+.reading-fold-button[aria-expanded="true"] svg { transform: rotate(270deg); }
+.reading-fold-body { padding: 0 0 var(--space-lg) 1.375rem; font-size: var(--font-size-md); overflow-x: auto; }
+.reading-fold-body .reading-label { font-size: 0.75rem; font-weight: var(--font-weight-normal); color: var(--text-muted); margin: 0; }
+.reading-fold-body .reading-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: var(--space-md); margin-bottom: var(--space-md); }
+.reading-fold-body .reading-facts > div { min-width: 0; overflow-wrap: anywhere; }
+.reading-fold-body .reading-facts span { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+.reading-fold-body table { width: 100%; border-collapse: collapse; }
+.reading-fold-body :is(th, td) { padding: 0.375rem var(--space-md) 0.375rem 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border); }
+.reading-fold-body th { font-size: 0.75rem; font-weight: var(--font-weight-medium); color: var(--text-muted); }
+.reading-fold-body td:not(:nth-child(4)) { white-space: nowrap; }
+.reading-links { padding: var(--space-md) 0; border-top: 1px solid var(--border); font-size: var(--font-size-md); }
+.reading-links ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: 0 var(--space-lg); margin: 0; padding: 0; list-style: none; }
+.reading-links a { display: block; padding: 0.25rem 0; line-height: 1.4; color: var(--text-secondary); text-decoration: none; }
+.reading-links a:hover { color: var(--accent-hover); text-decoration: underline; }
+
+/* ---- Banners and comments ---- */
+.approval-banner, .derived-banner, .locked-rules-banner { max-width: var(--reading-measure); font-size: var(--font-size-md); }
+.locked-rules-banner-shape, .derived-banner-orphaned { font-style: normal; opacity: 1; color: var(--text-secondary); }
+mark.comment-highlight, mark.comment-highlight-pending { background: var(--highlight-bg); color: inherit; }
+.comment-thread { border-left-color: var(--warning); border-radius: var(--radius-md); }
+.comment-thread-anchor, .comments-detached-label { font-style: normal; text-transform: none; color: var(--text-muted); }
+.comment-thread-confirm-yes, .comment-composer-submit { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--on-fill); }
+@keyframes comment-pulse { 0% { background: var(--accent-soft); } 100% { background: var(--highlight-bg); } }
+mark.comment-highlight-pulse { animation: comment-pulse 1.2s ease-out; }
+
+@media (max-width: 768px) {
+  .article-prose h2 { margin-top: 2.5rem; }
+  .article-prose pre { padding: 0.875rem var(--space-md); }
+  .reading-links a { padding: 0.625rem 0; }
+}
+
+/* ---- On paper: the text alone, black on white in either theme ---- */
+@media print {
+  :root, [data-theme="dark"] {
+    color-scheme: light; --bg: Canvas; --bg-elevated: Canvas; --bg-sunken: Canvas; --code-bg: Canvas; --text: CanvasText; --text-secondary: CanvasText;
+    --text-muted: CanvasText; --accent: CanvasText; --accent-hover: CanvasText; --code-keyword: CanvasText; --code-string: CanvasText; --code-number: CanvasText;
+    --code-title: CanvasText; --code-type: CanvasText; --code-attr: CanvasText; --reading-size: 10.5pt; --reading-measure: none; --reading-wide: 100%;
+  }
+  .app-sidebar, .skip-link, .site-footer, .page-toc, .reading-top, .reading-fold, .reading-links, .reading-tags, .comments-drawer,
+  .code-copy-btn, .wk-fence-toolbar, .heading-anchor, .block-anchor, .toast-container { display: none !important; }
+  .app-layout, .reading { display: block; }
+  .app-main { margin: 0; }
+  .app-content { max-width: none; padding: 0; overflow: visible; }
+  .article-prose pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .article-prose .table-scroll { overflow: visible; margin-left: 0; padding-left: 0; }
+  .article-prose :is(h1, h2, h3, h4) { break-after: avoid; }
+  .article-prose :is(pre, figure, img, tr, blockquote, .callout) { break-inside: avoid; }
+}

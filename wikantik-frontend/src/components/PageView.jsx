@@ -26,6 +26,8 @@ import Icon from './ui/Icon';
 import Spinner from './ui/Spinner';
 import PageMeta from './PageMeta';
 import Breadcrumbs from './Breadcrumbs';
+import { PlaceCrumbs } from './ReadingParts';
+import { isDesignOn, todayStyle } from '../tools/designOn';
 import TableOfContents from './TableOfContents';
 import { extractHeadings } from '../utils/headings';
 import useScrollSpy from '../hooks/useScrollSpy';
@@ -647,38 +649,59 @@ export default function PageView() {
   const pageCluster = page.cluster_status?.path || page.metadata?.cluster;
   const canExportCluster = !!user?.authenticated && isHubPage && !!pageCluster;
 
+  // With the design system on, what is about the page follows its text; only warnings stand before it.
+  const on = isDesignOn();
+  const about = (
+    <>
+      <MetadataPanel metadata={page.metadata} resolved={page.resolved} />
+      <ChangeNotesPanel pageName={name} canEdit={!!page?.permissions?.edit} />
+    </>
+  );
+  const actions = (
+    <div className="reading-actions" style={todayStyle({ display: 'flex', gap: 'var(--space-sm)', flexShrink: 0 })}>
+      {threads.length > 0 && (
+        <button className="btn btn-ghost" data-testid="comments-toggle-button" onClick={() => setDrawerOpen((o) => !o)}>
+          <Icon name="comment" title="Comments" size={15} /> Comments ({threads.filter((t) => t.status === 'open').length})
+        </button>
+      )}
+      {canExportCluster && (
+        <button className="btn btn-ghost" data-testid="export-cluster-button" onClick={() => setExportOpen(true)}>
+          Export this cluster
+        </button>
+      )}
+      {page.permissions?.edit && (
+        <Link to={`/edit/${name}`} className="btn btn-ghost" data-testid="edit-page-link">
+          <Icon name="edit" title="Edit" size={15} /> Edit
+        </Link>
+      )}
+      {page.permissions?.rename && (
+        <button className="btn btn-ghost" data-testid="rename-page-button" onClick={() => { setShowRename(true); setNewName(name); setRenameError(null); }}>
+          Rename
+        </button>
+      )}
+      {page.permissions?.delete && (
+        <button className="btn btn-ghost btn-danger" data-testid="delete-page-button" onClick={() => { setConfirmDelete(true); setDeleteError(null); }}>
+          <Icon name="trash" title="Delete" size={15} /> Delete
+        </button>
+      )}
+    </div>
+  );
+  const tags = page.metadata?.tags && (
+    <div className="reading-tags" style={todayStyle({ marginTop: 'var(--space-2xl)', display: 'flex', gap: 'var(--space-sm)', flexWrap: 'wrap' })}>
+      {(Array.isArray(page.metadata.tags) ? page.metadata.tags : [page.metadata.tags]).map(tag => (
+        <Link key={tag} to={tagViewHref(tag)} className="tag" style={{ textDecoration: 'none' }}>
+          {tag}
+        </Link>
+      ))}
+    </div>
+  );
+
   return (
-    <div className="page-enter" data-testid="page-view" data-page-name={name}>
-      <Breadcrumbs />
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 'var(--space-md)' }}>
+    <div className={on ? 'page-enter reading' : 'page-enter'} data-testid="page-view" data-page-name={name}>
+      {on ? <div className="reading-top"><PlaceCrumbs page={page} />{actions}</div> : <Breadcrumbs />}
+      <div className="reading-head" style={todayStyle({ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 'var(--space-md)' })}>
         <PageMeta page={page} />
-        <div style={{ display: 'flex', gap: 'var(--space-sm)', flexShrink: 0 }}>
-          {threads.length > 0 && (
-            <button className="btn btn-ghost" data-testid="comments-toggle-button" onClick={() => setDrawerOpen((o) => !o)}>
-              <Icon name="comment" title="Comments" size={15} /> Comments ({threads.filter((t) => t.status === 'open').length})
-            </button>
-          )}
-          {canExportCluster && (
-            <button className="btn btn-ghost" data-testid="export-cluster-button" onClick={() => setExportOpen(true)}>
-              Export this cluster
-            </button>
-          )}
-          {page.permissions?.edit && (
-            <Link to={`/edit/${name}`} className="btn btn-ghost" data-testid="edit-page-link">
-              <Icon name="edit" title="Edit" size={15} /> Edit
-            </Link>
-          )}
-          {page.permissions?.rename && (
-            <button className="btn btn-ghost" data-testid="rename-page-button" onClick={() => { setShowRename(true); setNewName(name); setRenameError(null); }}>
-              Rename
-            </button>
-          )}
-          {page.permissions?.delete && (
-            <button className="btn btn-ghost btn-danger" data-testid="delete-page-button" onClick={() => { setConfirmDelete(true); setDeleteError(null); }}>
-              <Icon name="trash" title="Delete" size={15} /> Delete
-            </button>
-          )}
-        </div>
+        {!on && actions}
       </div>
 
       <Modal
@@ -746,8 +769,7 @@ export default function PageView() {
       <ApprovalBanner approval={page.approval} pageName={name} currentVersion={page.version} />
       <LockedAccessRulesBanner accessRules={page.accessRules} />
       <DerivedProvenanceBanner metadata={page.metadata} lastModified={page.lastModified} />
-      <MetadataPanel metadata={page.metadata} resolved={page.resolved} />
-      <ChangeNotesPanel pageName={name} canEdit={!!page?.permissions?.edit} />
+      {!on && about}
 
       <div className="page-toc-wrapper">
         {articleEl}
@@ -755,6 +777,8 @@ export default function PageView() {
         <TableOfContents headings={headings} activeId={activeHeadingId} />
       </div>
 
+      {on && tags}
+      {on && about}
       <SimilarPagesPanel pageName={name} />
       <BacklinksPanel pageName={name} />
 
@@ -854,15 +878,7 @@ export default function PageView() {
         </div>
       )}
 
-      {page.metadata?.tags && (
-        <div style={{ marginTop: 'var(--space-2xl)', display: 'flex', gap: 'var(--space-sm)', flexWrap: 'wrap' }}>
-          {(Array.isArray(page.metadata.tags) ? page.metadata.tags : [page.metadata.tags]).map(tag => (
-            <Link key={tag} to={tagViewHref(tag)} className="tag" style={{ textDecoration: 'none' }}>
-              {tag}
-            </Link>
-          ))}
-        </div>
-      )}
+      {!on && tags}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { isDesignOn } from '../tools/designOn';
 import Badge from './ui/Badge';
 import ClusterStatus from './ClusterStatus';
 import { formatDate, formatRelative } from '../utils/datetime';
@@ -35,6 +36,7 @@ export default function PageMeta({ page }) {
   const fmCluster = page.metadata?.cluster || null;
   const isHub = String(page.metadata?.type || '').toLowerCase() === 'hub';
   const canEdit = !!page.permissions?.edit;
+  const namedAbove = isDesignOn() && !canEdit; // a reader has the cluster in the breadcrumbs
 
   // Reading time — prefer page.content (raw markdown body from API) over contentHtml
   const textSource = page.content || page.contentHtml || '';
@@ -57,7 +59,7 @@ export default function PageMeta({ page }) {
           <span>v{page.version}</span>
         </>
       )}
-      {clusterStatus ? (
+      {namedAbove ? null : clusterStatus ? (
         <>
           <span className="page-meta-dot">·</span>
           <ClusterStatus clusterStatus={clusterStatus} isHub={isHub} canEdit={canEdit} />

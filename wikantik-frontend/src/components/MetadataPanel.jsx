@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { isDesignOn, todayStyle } from '../tools/designOn';
+import Icon from './ui/Icon';
 
 const KEY_ORDER = ['type', 'status', 'cluster', 'date', 'tags', 'related', 'summary'];
 
@@ -24,16 +26,19 @@ export default function MetadataPanel({ metadata, resolved }) {
   const keys = sortedEntries(metadata);
   if (keys.length === 0) return null;
 
-  const chevron = expanded ? '▾' : '▸';
+  const arrow = expanded ? '▾' : '▸';
+  const on = isDesignOn();
 
   const gridKeys = keys.filter(k => k !== 'summary');
   const hasSummary = keys.includes('summary') && metadata.summary;
 
   return (
-    <div style={{ marginBottom: 'var(--space-lg)' }}>
+    <div className="reading-fold" style={todayStyle({ marginBottom: 'var(--space-lg)' })}>
       <button
+        className="reading-fold-button"
+        aria-expanded={on ? expanded : undefined}
         onClick={() => setExpanded(v => !v)}
-        style={{
+        style={todayStyle({
           color: 'var(--text-muted)',
           fontSize: '0.8rem',
           cursor: 'pointer',
@@ -41,45 +46,48 @@ export default function MetadataPanel({ metadata, resolved }) {
           border: 'none',
           padding: '0',
           userSelect: 'none',
-        }}
+        })}
       >
-        Properties {chevron}
+        {on ? <><Icon name="chevron" size={14} />Properties</> : <>Properties {arrow}</>}
       </button>
 
       {expanded && (
         <div
-          style={{
+          className="reading-fold-body"
+          style={todayStyle({
             marginTop: 'var(--space-sm)',
             background: 'var(--bg-elevated)',
             border: '1px solid var(--border)',
             borderRadius: 'var(--radius-md)',
             padding: 'var(--space-md)',
-          }}
+          })}
         >
           <div
-            style={{
+            className="reading-facts"
+            style={todayStyle({
               display: 'grid',
               gridTemplateColumns: '1fr 1fr',
               gap: 'var(--space-sm) var(--space-md)',
-            }}
+            })}
           >
             {gridKeys.map(key => {
               const value = metadata[key];
               return (
                 <div key={key}>
                   <div
-                    style={{
+                    className="reading-label"
+                    style={todayStyle({
                       color: 'var(--text-muted)',
                       fontSize: '0.75rem',
                       fontWeight: 500,
                       textTransform: 'uppercase',
                       letterSpacing: '0.04em',
                       marginBottom: '2px',
-                    }}
+                    })}
                   >
                     {labelFor(key)}
                   </div>
-                  <div style={{ fontSize: '0.875rem' }}>
+                  <div style={todayStyle({ fontSize: '0.875rem' })}>
                     {renderValue(key, value)}
                   </div>
                 </div>
@@ -88,20 +96,21 @@ export default function MetadataPanel({ metadata, resolved }) {
           </div>
 
           {hasSummary && (
-            <div style={{ marginTop: 'var(--space-sm)' }}>
+            <div style={todayStyle({ marginTop: 'var(--space-sm)' })}>
               <div
-                style={{
+                className="reading-label"
+                style={todayStyle({
                   color: 'var(--text-muted)',
                   fontSize: '0.75rem',
                   fontWeight: 500,
                   textTransform: 'uppercase',
                   letterSpacing: '0.04em',
                   marginBottom: '2px',
-                }}
+                })}
               >
                 Summary
               </div>
-              <div style={{ fontSize: '0.875rem' }}>{resolved?.summary ?? metadata.summary}</div>
+              <div style={todayStyle({ fontSize: '0.875rem' })}>{resolved?.summary ?? metadata.summary}</div>
             </div>
           )}
         </div>
@@ -112,19 +121,19 @@ export default function MetadataPanel({ metadata, resolved }) {
 
 function renderValue(key, value) {
   if (Array.isArray(value)) {
-    if (value.length === 0) return <span style={{ color: 'var(--text-muted)' }}>—</span>;
+    if (value.length === 0) return <span style={todayStyle({ color: 'var(--text-muted)' })}>—</span>;
     if (key === 'tags') {
       return (
-        <span style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-xs)' }}>
+        <span style={todayStyle({ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-xs)' })}>
           {value.map(item => (
-            <Link key={item} to={`/search?q=${encodeURIComponent(item)}`} className="tag" style={{ textDecoration: 'none' }}>{item}</Link>
+            <Link key={item} to={`/search?q=${encodeURIComponent(item)}`} className="tag" style={todayStyle({ textDecoration: 'none' })}>{item}</Link>
           ))}
         </span>
       );
     }
     if (key === 'related') {
       return (
-        <span style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-xs)' }}>
+        <span style={todayStyle({ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-xs)' })}>
           {value.map(item => (
             <Link key={item} to={`/wiki/${item}`} className="tag">{item}</Link>
           ))}

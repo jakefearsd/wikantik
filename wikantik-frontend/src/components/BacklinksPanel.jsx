@@ -1,5 +1,7 @@
 import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { isDesignOn } from '../tools/designOn';
+import { PageLinks } from './ReadingParts';
 import { useBacklinks } from '../queries/pages';
 
 /**
@@ -23,6 +25,8 @@ export default function BacklinksPanel({ pageName, emptyText }) {
     const text = { loading: 'Loading…', failed: 'Backlinks unavailable', ready: emptyText }[status];
     return <p className="editor-rail-empty">{text}</p>;
   }
+
+  if (isDesignOn()) return <PageLinks label="Referenced by" names={backlinks} data-testid="backlinks-panel" />;
 
   return (
     <div data-testid="backlinks-panel" style={{ marginTop: 'var(--space-sm)', padding: 'var(--space-sm) var(--space-md)', background: 'var(--bg-sidebar)', borderRadius: 'var(--radius-md)', fontSize: '0.85em' }}>

@@ -119,6 +119,10 @@ final class SessionInfoView {
                 .toList();
         result.put( "roles", roles );
 
+        // An administrator who signed in as a reader: the page offers the staff sign-in instead of the administration.
+        result.put( "administrationWithheld",
+                AuthSubsystemBridge.fromLegacyEngine( engine ).authorization().isWithheldAdministrator( session ) );
+
         // Silent check (isPermitted, never checkPermission) so polling this endpoint writes no
         // access.denied audit rows; drives the SPA's "Import from Obsidian" menu item.
         result.put( "canCreatePages", session.isAuthenticated()

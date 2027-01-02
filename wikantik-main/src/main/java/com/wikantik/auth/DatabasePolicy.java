@@ -169,6 +169,17 @@ public class DatabasePolicy
      */
     public boolean implies( final Principal principal, final Permission requested )
     {
+        return implies( principal, requested, true );
+    }
+
+    /** As {@link #implies(Principal, Permission)}, but grants of everything ({@link AllPermission}) do not count. */
+    boolean impliesShortOfAll( final Principal principal, final Permission requested )
+    {
+        return implies( principal, requested, false );
+    }
+
+    private boolean implies( final Principal principal, final Permission requested, final boolean fullRights )
+    {
         final Map<String, List<Permission>> byName;
         if( AuthenticationManager.isRolePrincipal( principal ) )
         {
@@ -189,7 +200,7 @@ public class DatabasePolicy
         }
         for( final Permission perm : granted )
         {
-            if( perm.implies( requested ) )
+            if( ( fullRights || !( perm instanceof AllPermission ) ) && perm.implies( requested ) )
             {
                 return true;
             }

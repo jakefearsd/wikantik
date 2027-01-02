@@ -21,6 +21,7 @@ package com.wikantik.auth;
 import com.github.benmanes.caffeine.cache.Ticker;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import com.wikantik.WikiSession;
 import com.wikantik.api.core.Engine;
 import com.wikantik.api.core.Session;
 import com.wikantik.api.exceptions.WikiException;
@@ -228,10 +229,14 @@ public class DefaultAuthenticationManager implements AuthenticationManager {
         // Try SSO login first if SSO is enabled
         final SSOConfig ssoConfig = SSOConfigHolder.getConfig( engine );
         Set< Principal > principals = NO_PRINCIPALS;
+        AdministrationLimit administration = null;
         if( ssoConfig != null && ssoConfig.isEnabled() ) {
             principals = ssoLogin( ssoConfig, request, handler );
             if( principals.isEmpty() && request.getAttribute( SsoRefusal.REQUEST_ATTRIBUTE ) != null ) {
                 return; // refused: an older remember-me cookie must not sign another account in instead
+            }
+            if( !principals.isEmpty() ) {
+                administration = ssoConfig.administrationLimit( request, false ).orElse( null );
             }
         }
 
@@ -241,11 +246,21 @@ public class DefaultAuthenticationManager implements AuthenticationManager {
         }
         if (principals.isEmpty() && allowsCookieAuthentication() ) {
             principals = rememberMeLogin( ssoConfig, request, handler, options );
+            if( !principals.isEmpty() && ssoConfig != null ) {
+                administration = ssoConfig.administrationLimit( request, true ).orElse( null );
+            }
         }
 
         // If the container logged the user in successfully, tell the Session (and add all the Principals)
         if (!principals.isEmpty()) {
+            limitAdministration( session, administration ); // first, so that there is no moment with more rights
             establish( session, principals, LoginOrigin.container( request ) );
+        }
+    }
+
+    private static void limitAdministration( final Session session, final AdministrationLimit limit ) {
+        if( session instanceof WikiSession limited ) {
+            limited.limitAdministration( limit );
         }
     }
 
@@ -300,6 +315,7 @@ public class DefaultAuthenticationManager implements AuthenticationManager {
             // Clear the throttle bucket so subsequent legitimate logins are not delayed.
             clearLoginAttempts( username );
             establish( session, principals, LoginOrigin.credentials( request ) );
+            limitAdministration( session, null ); // last: until here it may be another person's session
 
             return true;
         }

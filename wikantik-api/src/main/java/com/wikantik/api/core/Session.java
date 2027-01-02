@@ -239,6 +239,16 @@ public interface Session extends WikiEventListener {
     Subject getSubject();
 
     /**
+     * True while this session may not use the rights of an administrator, even if the person has them: they signed in a way
+     * that does not give them, or too long ago.
+     *
+     * @return false unless the session is limited so
+     */
+    default boolean isAdministrationWithheld() {
+        return false;
+    }
+
+    /**
      * Executes an action with the privileges possessed by a Session's Subject.
      * Uses {@link Subject#callAs(Subject, Callable)} which is the modern replacement
      * for the deprecated {@code Subject.doAsPrivileged()}.

@@ -28,6 +28,7 @@ import com.wikantik.api.exceptions.NoRequiredPropertyException;
 import com.wikantik.api.exceptions.WikiException;
 import com.wikantik.auth.acl.AclManager;
 import com.wikantik.auth.authorize.GroupManager;
+import com.wikantik.auth.permissions.AllPermission;
 import com.wikantik.auth.permissions.PermissionChecks;
 import com.wikantik.event.WikiEventListener;
 import com.wikantik.event.WikiEventManager;
@@ -316,6 +317,27 @@ public class DefaultAuthorizationManager implements AuthorizationManager {
 
     /** {@inheritDoc} */
     @Override
+    public boolean isWithheldAdministrator( final Session session ) {
+        if( session == null || !session.isAdministrationWithheld() ) {
+            return false;
+        }
+        final Permission everything = new AllPermission( managers.engine().getApplicationName() );
+        final Principal[] roles = session.getSubject().getPrincipals().stream()
+                .filter( AuthenticationManager::isRolePrincipal ).toArray( Principal[]::new );
+        return bootstrap.names( session ) || allowedByLocalPolicy( roles, everything )
+                || session.isAuthenticated() && allowedByLocalPolicy( staticPolicy.userGrantPrincipals( session ), everything );
+    }
+
+    /** What the policy allows a session from which administration is withheld: all that does not come from full rights. */
+    private boolean allowedToReader( final Session session, final Permission permission ) {
+        final ClassLoader loader = getClass().getClassLoader();
+        return !AdministrationLimit.isAdministration( permission )
+                && ( staticPolicy.allows( session.getRoles(), permission, loader, false )
+                    || session.isAuthenticated() && staticPolicy.allows( staticPolicy.userGrantPrincipals( session ), permission, loader, false ) );
+    }
+
+    /** {@inheritDoc} */
+    @Override
     public boolean checkStaticPermission( final Session session, final Permission permission ) {
         // Non-JSPWiki permissions (like PropertyPermission used as DUMMY_PERMISSION in WikiContext)
         // are always allowed. JSPWiki's local policy only handles wiki-specific permissions.
@@ -325,6 +347,9 @@ public class DefaultAuthorizationManager implements AuthorizationManager {
             // JSPWiki now relies solely on its local policy for authorization.
             // User-principal grants apply only to authenticated sessions; an asserted (remembered-name)
             // session is limited to its roles.
+            if( session.isAdministrationWithheld() ) {
+                return allowedToReader( session, permission );
+            }
             if ( allowedByLocalPolicy( session.getRoles(), permission )
                     || ( session.isAuthenticated() && allowedByLocalPolicy( staticPolicy.userGrantPrincipals( session ), permission ) ) ) {
                 return Boolean.TRUE;

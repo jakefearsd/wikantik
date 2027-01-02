@@ -572,6 +572,7 @@ Wikantik supports enterprise Single Sign-On via OIDC (OpenID Connect) and SAML 2
 | `wikantik.sso.staff.discoveryUri` | `url` | *(blank: staff cannot sign in through a provider of their own.)* | `wikantik_sso_staff_discoveryUri` | The staff provider's discovery URI; it ends with /.well-known/openid-configuration. … |
 | `wikantik.sso.staff.clientId` | `string` | `wikantik` | `wikantik_sso_staff_clientId` | The wiki's client ID at the staff provider. |
 | `wikantik.sso.staff.clientSecret` | `secret` | *(blank)* | `wikantik_sso_staff_clientSecret` | The secret of that client; not the one of wikantik.sso.oidc.clientSecret. … |
+| `wikantik.sso.staff.administrationHours` | `int` | `10` | `wikantik_sso_staff_administrationHours` | How many hours after the staff provider last asked who a person is they may administer the wiki. … |
 | `wikantik.sso.staff.scope` | `string` | `openid profile email` | `wikantik_sso_staff_scope` | The OIDC scopes to request from the staff provider. |
 
 Full descriptions (truncated above to keep the table scannable):
@@ -585,6 +586,7 @@ Full descriptions (truncated above to keep the table scannable):
 - **`wikantik.sso.staff.enabled`** — Staff sign in through a second OpenID Connect provider, at \<base URL>/sso/staff/login. Readers go on through wikantik.sso.oidc.\*. Needs wikantik.sso.enabled. If this is true and the settings below do not make a client, nobody can sign in as staff, and the log says why.
 - **`wikantik.sso.staff.discoveryUri`** — The staff provider's discovery URI; it ends with /.well-known/openid-configuration. It must be another provider, or another realm, than wikantik.sso.oidc.discoveryUri. Register with it the return address \<base URL>/sso/staff/callback.
 - **`wikantik.sso.staff.clientSecret`** — The secret of that client; not the one of wikantik.sso.oidc.clientSecret. Never commit a real value to version control; set it via wikantik-custom.properties instead.
+- **`wikantik.sso.staff.administrationHours`** — How many hours after the staff provider last asked who a person is they may administer the wiki. While wikantik.sso.staff.enabled is true, a sign-in through any other provider gives no administrator rights at all, whoever it is; a password still does. With 0 the staff provider gives none either.
 
 ## Authorization
 

@@ -187,7 +187,7 @@ public class AuthResource extends RestServletBase {
             return;
         }
 
-        if ( sessionHoldsAdminRole( session ) ) {
+        if ( sessionHoldsAdminRole( session ) || getSubsystems().auth().authorization().isWithheldAdministrator( session ) ) {
             sendError( response, HttpServletResponse.SC_CONFLICT,
                     "Administrators cannot delete their own account here. Ask another administrator to "
                     + "remove it, or relinquish the Admin role first." );

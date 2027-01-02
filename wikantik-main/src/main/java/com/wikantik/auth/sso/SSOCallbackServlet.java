@@ -119,7 +119,12 @@ public class SSOCallbackServlet extends HttpServlet {
                 return;
             }
 
-            if( signedOutSince( ssoConfig, request ) || !issueRememberMeCookie( request, response, ssoConfig ) ) {
+            if( StaffRealm.isAsked( request ) ) {
+                // It lasts as long as the browser session, and an older cookie must not bring somebody else back after it.
+                CookieAuthenticationLoginModule.clearLoginCookie( engine, request, response );
+            }
+            if( signedOutSince( ssoConfig, request )
+                    || !StaffRealm.isAsked( request ) && !issueRememberMeCookie( request, response, ssoConfig ) ) {
                 LOG.info( "Refused a single sign-on login: the person has signed out at the identity provider since" );
                 endSession( request );
                 sendRefusal( request, response, SsoRefusal.ENDED );

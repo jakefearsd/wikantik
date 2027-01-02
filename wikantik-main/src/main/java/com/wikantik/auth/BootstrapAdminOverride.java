@@ -103,11 +103,16 @@ final class BootstrapAdminOverride {
 
     /** True when {@code session} is the bootstrap administrator and the override has not expired. */
     boolean matches( final Session session ) {
-        final String overrideAdmin = admin;
-        if ( overrideAdmin == null || clock.getAsLong() >= expiresAt ) {
+        if ( admin == null || clock.getAsLong() >= expiresAt ) {
             return false;
         }
-        if ( !session.isAuthenticated() ) {
+        return !session.isAdministrationWithheld() && names( session );
+    }
+
+    /** True when {@code session} is signed in as the bootstrap administrator. */
+    boolean names( final Session session ) {
+        final String overrideAdmin = admin;
+        if ( overrideAdmin == null || !session.isAuthenticated() ) {
             return false;
         }
         final Principal login = session.getLoginPrincipal();

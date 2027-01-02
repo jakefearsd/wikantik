@@ -478,7 +478,7 @@ cmp -s "${TMP}/rep-off/${CUSTOM}" "${REP_DIR}/${CUSTOM}" || fail "staff settings
 rep staff-no-sso "${STAFF_OPTS[@]}" WIKANTIK_SSO_STAFF_ENABLED=true
 cmp -s "${TMP}/unset/${CUSTOM}" "${REP_DIR}/${CUSTOM}" || fail "a staff provider without WIKANTIK_SSO_ENABLED changed the render"
 rep staff-on "${REP_OPTS[@]}" "${STAFF_OPTS[@]}" WIKANTIK_SSO_STAFF_ENABLED=true
-for want in enabled=true clientId=wikantik clientSecret=staff-x "scope=openid profile email" "discoveryUri=${STAFF_OPTS[0]#*=}"; do
+for want in enabled=true clientId=wikantik administrationHours=10 clientSecret=staff-x "scope=openid profile email" "discoveryUri=${STAFF_OPTS[0]#*=}"; do
     [[ "$(last_value "${REP_DIR}/${CUSTOM}" "wikantik.sso.staff.${want%%=*}")" == "${want#*=}" ]] || fail "staff: ${want} not rendered"
 done
 [[ "$(last_value "${REP_DIR}/${CUSTOM}" wikantik.sso.oidc.clientSecret)" == sso-x ]] || fail "the readers' secret changed"

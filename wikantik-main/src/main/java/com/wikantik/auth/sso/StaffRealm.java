@@ -18,12 +18,19 @@
  */
 package com.wikantik.auth.sso;
 
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.JWTParser;
+import com.wikantik.auth.AdministrationLimit;
 import com.wikantik.util.TextUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import java.text.ParseException;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.Properties;
 
@@ -41,6 +48,8 @@ final class StaffRealm {
     static final String PROP_CLIENT_ID = "wikantik.sso.staff.clientId";
     static final String PROP_CLIENT_SECRET = "wikantik.sso.staff.clientSecret";
     static final String PROP_SCOPE = "wikantik.sso.staff.scope";
+    static final String PROP_ADMINISTRATION_HOURS = "wikantik.sso.staff.administrationHours";
+    static final int DEFAULT_ADMINISTRATION_HOURS = 10;
 
     private static final String PATH = "/sso/staff/";
     static final String CALLBACK_PATH = PATH + "callback";
@@ -51,10 +60,14 @@ final class StaffRealm {
     /** What the settings made; null when they do not make a client. */
     private record Parts( String issuer, SsoClient client, SsoProviderCheck check ) { }
 
-    private final Parts parts;
+    private static final Clock CLOCK = Clock.systemUTC();
 
-    private StaffRealm( final Parts parts ) {
+    private final Parts parts;
+    private final Duration administration;
+
+    private StaffRealm( final Parts parts, final Duration administration ) {
         this.parts = parts;
+        this.administration = administration;
     }
 
     /**
@@ -65,7 +78,9 @@ final class StaffRealm {
      */
     static Optional< StaffRealm > from( final Properties props, final String baseUrl, final String readersDiscoveryUri ) {
         return TextUtil.getBooleanProperty( props, PROP_ENABLED, false )
-                ? Optional.of( new StaffRealm( parts( props, baseUrl, readersDiscoveryUri ) ) ) : Optional.empty();
+                ? Optional.of( new StaffRealm( parts( props, baseUrl, readersDiscoveryUri ),
+                    Duration.ofHours( TextUtil.getIntegerProperty( props, PROP_ADMINISTRATION_HOURS, DEFAULT_ADMINISTRATION_HOURS ) ) ) )
+                : Optional.empty();
     }
 
     private static Parts parts( final Properties props, final String baseUrl, final String readersDiscoveryUri ) {
@@ -118,6 +133,35 @@ final class StaffRealm {
 
     boolean isReachable() {
         return parts != null && parts.check().isReachable();
+    }
+
+    /**
+     * Until when a sign-in through a provider may administer: for some hours from the moment the staff provider asked who
+     * the person is, and not at all through any other.
+     *
+     * @param idToken the ID token of the sign-in, already checked; null for one without
+     */
+    AdministrationLimit administrationLimit( final String idToken ) {
+        if( idToken == null ) {
+            return AdministrationLimit.withheld();
+        }
+        try {
+            final JWTClaimsSet claims = JWTParser.parse( idToken ).getJWTClaimsSet();
+            if( !isIssuer( claims.getIssuer() ) ) {
+                return AdministrationLimit.withheld();
+            }
+            final Long asked = claims.getLongClaim( "auth_time" );
+            if( asked == null ) {
+                LOG.warn( "A staff sign-in without administration: the ID token has no auth_time, so its age is unknown" );
+                return AdministrationLimit.withheld();
+            }
+            final Instant now = CLOCK.instant();
+            final Instant from = Instant.ofEpochSecond( asked );
+            return AdministrationLimit.until( ( from.isAfter( now ) ? now : from ).plus( administration ), CLOCK );
+        } catch( final ParseException e ) {
+            LOG.warn( "A staff sign-in without administration: its ID token cannot be read: {}", e.getMessage() );
+            return AdministrationLimit.withheld();
+        }
     }
 
     /** True when this provider, and no other, vouches under that name. */

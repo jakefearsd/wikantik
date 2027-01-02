@@ -18,6 +18,9 @@
  */
 package com.wikantik.auth.sso;
 
+import com.wikantik.auth.AdministrationLimit;
+import com.wikantik.auth.login.CookieAuthenticationLoginModule;
+import jakarta.servlet.http.HttpServletRequest;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -305,6 +308,18 @@ public class SSOConfig {
     /** The provider for staff; empty unless it is switched on. It is never one of {@link #clients()}. */
     Optional< StaffRealm > staff() {
         return Optional.ofNullable( staff );
+    }
+
+    /**
+     * Until when the sign-in that this request completes, or restores from a remember-me record, may administer. Empty when
+     * it is not limited: administrators have no provider of their own, or a password was used.
+     */
+    public Optional< AdministrationLimit > administrationLimit( final HttpServletRequest request, final boolean remembered ) {
+        if( staff == null || remembered && request.getAttribute( CookieAuthenticationLoginModule.PASSWORD_LOGIN ) != null ) {
+            return Optional.empty();
+        }
+        return Optional.of( remembered ? AdministrationLimit.withheld()
+                : staff.administrationLimit( SsoSignOut.idToken( request ).orElse( null ) ) );
     }
 
     /** Where the staff provider describes itself; empty when staff cannot sign in through one. */

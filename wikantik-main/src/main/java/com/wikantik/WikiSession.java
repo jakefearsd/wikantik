@@ -22,6 +22,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import com.wikantik.api.core.Engine;
 import com.wikantik.api.core.Session;
+import com.wikantik.auth.AdministrationLimit;
 import com.wikantik.auth.AuthenticationManager;
 import com.wikantik.auth.GroupPrincipal;
 import com.wikantik.auth.SessionMonitor;
@@ -75,6 +76,9 @@ public final class WikiSession implements Session {
 
     /** Set only by {@link #agentReaderSession}, before the session is handed out. */
     private boolean agentReader;
+
+    /** Null: this session may use every right its person has. */
+    private volatile AdministrationLimit administration;
 
     private String antiCsrfToken;
     private String status            = ANONYMOUS;
@@ -213,6 +217,10 @@ public final class WikiSession implements Session {
         // Add all the GroupPrincipals possessed by the Subject directly
         roles.addAll( subject.getPrincipals( GroupPrincipal.class ) );
 
+        if( isAdministrationWithheld() ) {
+            roles.removeIf( AdministrationLimit::isAdministrators );
+        }
+
         // Return a defensive copy
         final Principal[] roleArray = roles.toArray( new Principal[0] );
         Arrays.sort( roleArray, WikiPrincipal.COMPARATOR );
@@ -222,7 +230,8 @@ public final class WikiSession implements Session {
     /** {@inheritDoc} */
     @Override
     public boolean hasPrincipal( final Principal principal ) {
-        return subject.getPrincipals().contains( principal );
+        return subject.getPrincipals().contains( principal )
+                && !( AdministrationLimit.isAdministrators( principal ) && isAdministrationWithheld() );
     }
 
     /**
@@ -266,6 +275,18 @@ public final class WikiSession implements Session {
         principals.add( loginPrincipal );
         principals.add( Role.ALL );
         principals.add( Role.AUTHENTICATED );
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public boolean isAdministrationWithheld() {
+        final AdministrationLimit limit = administration;
+        return limit != null && limit.isOver();
+    }
+
+    /** Sets until when this session may administer; null: as long as it lasts. */
+    public void limitAdministration( final AdministrationLimit limit ) {
+        administration = limit;
     }
 
     /** {@inheritDoc} */

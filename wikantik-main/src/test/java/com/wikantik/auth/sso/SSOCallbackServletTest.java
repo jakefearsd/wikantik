@@ -258,6 +258,25 @@ class SSOCallbackServletTest {
         assertTrue( expires.getValue().isBefore( Instant.now().plus( Duration.ofHours( 12 ) ).plusSeconds( 1 ) ) );
     }
 
+    /** A staff sign-in lasts as long as the browser session; an older cookie could bring somebody else back after it. */
+    @Test
+    void aStaffSignInLeavesNoCookie() throws Exception {
+        enableRememberMeFlow( "true", null );
+        when( request.getServletPath() ).thenReturn( "/sso/staff/callback" );
+        final SSOConfig config = SSOConfigHolder.getConfig( engine );
+        when( config.staff() ).thenReturn( java.util.Optional.of( mock( StaffRealm.class ) ) );
+        when( request.getCookies() ).thenReturn( new Cookie[] { new Cookie( "WikantikUID", "older" ) } );
+
+        servlet.service( request, response );
+
+        verify( store, never() ).issue( anyString(), anyString(), any( LoginTokenStore.Origin.class ), any( Instant.class ) );
+        verify( store ).delete( "older" );
+        final ArgumentCaptor< Cookie > cookie = ArgumentCaptor.forClass( Cookie.class );
+        verify( response, org.mockito.Mockito.atLeastOnce() ).addCookie( cookie.capture() );
+        assertTrue( cookie.getAllValues().stream().allMatch( c -> c.getMaxAge() == 0 ) );
+        verify( response ).sendRedirect( "/JSPWiki/wiki/Main" );
+    }
+
     @Test
     void configuredHoursSetTheLife() throws Exception {
         enableRememberMeFlow( "true", "2" );

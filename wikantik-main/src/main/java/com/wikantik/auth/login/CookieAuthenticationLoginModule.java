@@ -81,6 +81,9 @@ public class CookieAuthenticationLoginModule extends AbstractLoginModule {
      */
     public static final String SSO_LOGIN = "login.sso";
 
+    /** The request attribute that is set when the record behind a successful cookie login was made by a password login. */
+    public static final String PASSWORD_LOGIN = "login.password";
+
     /** The directory the pre-database records lived in under the work directory; read once on upgrade.  The value is {@value}. */
     protected static final String COOKIE_DIR = "logincookies";
 
@@ -126,10 +129,12 @@ public class CookieAuthenticationLoginModule extends AbstractLoginModule {
                 }
                 final Optional< String > owner;
                 final Optional< SsoLogin > from;
+                final boolean byPassword;
                 try {
                     // First: a sign-out at the provider may delete the record at any moment, and a login must not
                     // succeed without knowing what could have ended it.
                     from = store.ssoLoginOf( uid );
+                    byPassword = !store.isFromSso( uid );
                     owner = store.ownerOf( uid, Instant.now() );
                 } catch( final SQLException | RuntimeException e ) {
                     // The token is a bearer credential: never log it.
@@ -164,6 +169,9 @@ public class CookieAuthenticationLoginModule extends AbstractLoginModule {
                     // If login succeeds, commit these principals/roles
                     principals.add( new WikiPrincipal( username, WikiPrincipal.LOGIN_NAME ) );
                     from.ifPresent( login -> request.setAttribute( SSO_LOGIN, login ) );
+                    if( byPassword ) {
+                        request.setAttribute( PASSWORD_LOGIN, Boolean.TRUE );
+                    }
                     return true;
                 }
             }

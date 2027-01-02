@@ -165,6 +165,16 @@ final class SelfProfile {
             final UserDatabase db = servlet.getSubsystems().auth().users().getUserDatabase();
             final UserProfile profile = db.findByLoginName( loginName );
 
+            final String email = servlet.getJsonString( body, "email" );
+            if ( email != null && !email.equals( profile.getEmail() )
+                    && servlet.getSubsystems().auth().authorization().isWithheldAdministrator( session ) ) {
+                // With an address of their own and "forgot password", whoever holds a reader's session would get a
+                // password, and with it the administration that this session does not have.
+                servlet.sendError( response, HttpServletResponse.SC_FORBIDDEN,
+                        "You administer this wiki. Sign in as staff to change your email address." );
+                return;
+            }
+
             // Validate the editor-mode preference first so a 400 leaves the profile entirely unchanged.
             final EditorModeChange editorMode = parseEditorMode( body, response );
             if ( editorMode == null ) return;
@@ -175,8 +185,7 @@ final class SelfProfile {
                 return;
             }
 
-            if ( !applyEmailAndBio( response, profile, servlet.getJsonString( body, "email" ),
-                    servlet.getJsonString( body, "bio" ) ) ) {
+            if ( !applyEmailAndBio( response, profile, email, servlet.getJsonString( body, "bio" ) ) ) {
                 return;
             }
 

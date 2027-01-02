@@ -123,6 +123,17 @@ public interface AuthorizationManager extends Initializable {
     boolean isPermitted( Session session, Permission permission );
 
     /**
+     * True when the person of this session is an administrator who may not administer in it
+     * ({@link Session#isAdministrationWithheld()}). Silent.
+     *
+     * @param session the session to ask about
+     * @return true when administration is withheld from somebody who would have it
+     */
+    default boolean isWithheldAdministrator( final Session session ) {
+        return session != null && session.isAdministrationWithheld();
+    }
+
+    /**
      * Whether {@code pageText}, read as a page's stored text, puts the page in a private cluster
      * ({@code wikantik.access.privateClusters}), whoever asks. For a page known only by its text, such as a deleted
      * page whose last text still guards its collaborative draft; a stored page gets the rule inside every page

@@ -119,10 +119,18 @@ final class StaticSecurityPolicy {
      * @param classLoader the class loader a file-policy protection domain is built with (the manager's own)
      */
     boolean allows( final Principal[] principals, final Permission permission, final ClassLoader classLoader ) {
+        return allows( principals, permission, classLoader, true );
+    }
+
+    /**
+     * @param fullRights false: grants of everything do not count. The file policy cannot tell them apart; it answers as
+     *                   ever, so the caller must leave the administrators' principals out
+     */
+    boolean allows( final Principal[] principals, final Permission permission, final ClassLoader classLoader, final boolean fullRights ) {
         // Database-backed policy path
         if ( databasePolicy != null ) {
             for ( final Principal principal : principals ) {
-                if ( databasePolicy.implies( principal, permission ) ) {
+                if ( fullRights ? databasePolicy.implies( principal, permission ) : databasePolicy.impliesShortOfAll( principal, permission ) ) {
                     return true;
                 }
             }

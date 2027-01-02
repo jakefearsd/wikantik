@@ -131,6 +131,25 @@ wikantik.sso.staff.clientSecret = <the secret of that client>
 - With the switch on and a setting missing, nobody can sign in as staff and the log says why. Readers are not affected.
 - The claim mappings, `identityClaim` and `autoProvision` apply to both.
 
+### Who may administer
+
+With the switch on, administrator rights come with the way a person signed in, not only with their account:
+
+| Signed in | Administrator rights |
+|-----------|----------------------|
+| Through the staff provider | For `administrationHours` (10) from the moment the provider asked who they are (`auth_time` in the ID token). |
+| Through the readers' provider, or SAML | None, also for a member of the group `Admin`. |
+| By a remember-me cookie from a provider | None. A staff sign-in leaves no such cookie. |
+| With a password, HTTP Basic or the container | As without the switch. This is the way in when the provider is down. |
+
+Without them a session has what every signed-in person has. It loses membership of `Admin`, every grant of everything
+whatever group it hangs on, the areas of the administration, and pages whose access rule names `Admin`. Other groups stay,
+also those of `wikantik.access.privateClusters.viewers`. Everything is there again after a staff sign-in.
+
+- The staff client must put `auth_time` into the ID token. Without it nobody administers through the provider, and the log
+  says so.
+- It holds from the moment of the restart that switches it on, also for people who are signed in by a remember-me cookie.
+
 ## Property reference
 
 All properties live in `wikantik-custom.properties` (or
@@ -354,7 +373,7 @@ In Docker deployments, the entrypoint injects SSO properties from
 | `WIKANTIK_SSO_IDENTITY_CLAIM` | `wikantik.sso.identityClaim` |
 | `WIKANTIK_SSO_OIDC_IDP_HINT` | `wikantik.sso.oidc.idpHint` |
 | `WIKANTIK_SSO_ACCOUNT_LINK_CLAIM` | `wikantik.sso.accountLinkClaim` |
-| `WIKANTIK_SSO_STAFF_ENABLED`, `_DISCOVERY_URI`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_SCOPE` | `wikantik.sso.staff.enabled`, `.discoveryUri`, `.clientId`, `.clientSecret`, `.scope` |
+| `WIKANTIK_SSO_STAFF_ENABLED`, `_DISCOVERY_URI`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_SCOPE`, `_ADMINISTRATION_HOURS` | `wikantik.sso.staff.enabled`, `.discoveryUri`, `.clientId`, `.clientSecret`, `.scope`, `.administrationHours` |
 | `WIKANTIK_SSO_AUTO_PROVISION` | `wikantik.sso.autoProvision` |
 | `WIKANTIK_SSO_CLAIM_LOGIN_NAME` | `wikantik.sso.claimMapping.loginName` |
 | `WIKANTIK_SSO_CLAIM_FULL_NAME` | `wikantik.sso.claimMapping.fullName` |

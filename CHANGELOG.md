@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.14.6] - 2027-01-02
+
 - Changed: with `wikantik.ui.designSystem` on, **Edit** and **Rename** of an article stand in the top bar and stay in reach while you scroll. On a phone **Edit** is an icon there and **Rename** stays on the page; **Delete** stays on the page everywhere. The bar also fits windows of 769 to 1280 pixels with these buttons in it.
 - Fixed: when the network changed while a page was loading (another Wi-Fi, a VPN), a signed-in reader was shown as a guest until the next load, and the editor opened without the others editing the page. The app now asks again, twice within two seconds.
 

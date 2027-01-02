@@ -40,7 +40,7 @@ likely fix. "Size" is a rough guess: S = under an hour, M = a few hours, L = des
 | BH-B3 | `PageForAgentResource` answers 403 where `PageByIdResource` answers 404 for the same unviewable page: an existence oracle. | Changes an agent-facing status code (contract). |
 | BH-B4 | `related:` frontmatter: the docs say it is not a Page Graph edge, but `WikiLinkScanner` makes it one. | Decide which is right; then fix the other. |
 | BH-B5 | `InsertPage` plugin arguments are not rewritten when the inserted page is renamed. | They are not edges and not in the rename contract today. |
-| BH-B6 | `/page-graph` freezes for about 24 s on first load (synchronous `cose-bilkent` layout over about 1,200 nodes). The legend overlap is fixed. | Needs a web-worker layout or another algorithm, possibly a new dependency. |
+| BH-B6 | `/page-graph` freezes for about 24 s on first load (synchronous `cose-bilkent` layout over about 1,200 nodes). The legend overlap is fixed. | **Fixed 2027-01-02 (unreleased):** laid out in short slices by `d3-force` (`graph-layout.js`); with 1,823 pages the longest block went from 44 s to 0.7 s. |
 | BH-B7 | Frontend mutation testing (Stryker): a new dev dependency. | New dependency. |
 | BH-B8 | `rename_attachment` resets the attachment's version history; briefing size budget; MCP response-size caps. | Behaviour and limits by design today. |
 | BH-B9 | Collab: `startPublish` does not re-check identity after its unlocked permission checks; `Roster.knows` honours a retired client id for up to 10 min after eviction. Both windows are narrow. | Locking change in a concurrency-sensitive area. |

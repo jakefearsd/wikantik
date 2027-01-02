@@ -11,8 +11,8 @@ vi.mock('react-cytoscapejs', () => ({
     { normalizeElements: (els) => els },
   ),
 }));
-vi.mock('cytoscape-cose-bilkent', () => ({ default: {} }));
-vi.mock('cytoscape', () => ({ default: Object.assign(() => ({}), { use: () => {} }) }));
+const layout = vi.hoisted(() => ({ start: null, cancel: null }));
+vi.mock('./graph-layout.js', () => ({ layoutGraph: (cy) => layout.start(cy) }));
 
 import GraphCanvas from './GraphCanvas.jsx';
 
@@ -41,6 +41,8 @@ describe('GraphCanvas handlers and layout watchdog', () => {
     vi.useFakeTimers();
     fakeCy.handlers = [];
     fakeCy.instance = newCy();
+    layout.cancel = vi.fn();
+    layout.start = vi.fn(() => layout.cancel);
   });
   afterEach(() => { vi.useRealTimers(); });
 
@@ -79,5 +81,26 @@ describe('GraphCanvas handlers and layout watchdog', () => {
     vi.advanceTimersByTime(15000);
     expect(next.onReady).toHaveBeenCalledTimes(1);
     expect(p.onReady).not.toHaveBeenCalled();
+  });
+
+  it('lays the graph out once, and only after it listens for the end', () => {
+    layout.start = vi.fn((cy) => {   // a layout that ends at once, as one of an empty graph does
+      cy.on.mock.calls.filter(([e]) => e === 'layoutstop').forEach(([, heard]) => heard());
+      return layout.cancel;
+    });
+    const p = props();
+    const { rerender } = render(<GraphCanvas {...p} />);
+    rerender(<GraphCanvas {...p} selectedId="a" />);
+    expect(layout.start).toHaveBeenCalledTimes(1);
+    expect(p.onReady).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(15000);
+    expect(p.onLayoutTimeout).not.toHaveBeenCalled();
+  });
+
+  it('cancels a layout that is still running when the page is left', () => {
+    const { unmount } = render(<GraphCanvas {...props()} />);
+    expect(layout.cancel).not.toHaveBeenCalled();
+    unmount();
+    expect(layout.cancel).toHaveBeenCalled();
   });
 });

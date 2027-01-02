@@ -7,6 +7,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 - Added: a program with its own account at the identity provider can read pages with an access token from there instead of an API key, on `GET /api/pages/{name}` and `GET /api/structure/pages` only (SA-125, ICL-12). Off until `wikantik.serviceTokens.issuer` and `.keysUri` are set (`WIKANTIK_SERVICE_TOKENS_*` in the container). What a program may read stands in a record an administrator makes under Administration > API keys (`mcp_read` or `mcp_agent`); without one it is refused. The record may also limit the program to pages of one type (`pageType`, e.g. `runbook`): any other page is a 404 and is not listed. Migration V112.
+- Fixed: the Page graph froze the browser while it was laid out (44 s for 1,800 pages on a fast workstation) and then showed "Laying out graph..." for another 15 s, because the layout had ended before the page listened for its end. It is now laid out in short slices by `d3-force` instead of `cytoscape-cose-bilkent`, and shown in about 5 s.
 
 ## [2.13.1] - 2027-01-01
 

@@ -127,16 +127,15 @@ export default defineConfig({
     // included) is excluded from the catch-all `vendor` — otherwise e.g. dompurify/marked/lodash-es land in the
     // eager vendor chunk, and cytoscape-fcose there would make vendor import (and so eagerly load) the cytoscape
     // chunk. Left ungrouped, Rolldown emits them as ordinary lazy chunks behind utils/fences/registry.js's dynamic
-    // import. The `cytoscape` group skips cytoscape-fcose's private cose-base/layout-base copies for the same
-    // reason: they would grow the graph route's chunk with code only Mermaid uses. When upgrading Mermaid,
-    // re-derive the family from the lockfile diff. `npm run build` enforces the result: scripts/check-dist.js
+    // import. Mermaid's Cytoscape layouts are in the family too, so that the graph route does not load them; d3-force,
+    // which both use, becomes a small shared chunk. When upgrading Mermaid, re-derive the family from the lockfile diff. `npm run build` enforces the result: scripts/check-dist.js
     // fails if dist/index.html modulepreloads any chunk holding a MERMAID_FAMILY module.
     rolldownOptions: {
       output: {
         codeSplitting: {
           groups: [
             { name: 'codemirror', test: /[\\/]node_modules[\\/](@codemirror[\\/](?!language-data|legacy-modes|lang-(?!markdown))|@uiw[\\/]react-codemirror|@lezer[\\/](common|highlight|lr|markdown)[\\/]|crelt|style-mod|w3c-keyname|turndown[\\/])/, priority: 30 },
-            { name: 'cytoscape', test: new RegExp(NOT_UNDER('cytoscape-fcose') + String.raw`.*[\\/]node_modules[\\/](cytoscape|cytoscape-cose-bilkent|cose-base|layout-base|react-cytoscapejs)[\\/]`), priority: 30 },
+            { name: 'cytoscape', test: /[\\/]node_modules[\\/](cytoscape|react-cytoscapejs)[\\/]/, priority: 30 },
             { name: 'lowlight', test: /[\\/]node_modules[\\/](lowlight|highlight\.js)[\\/]/, priority: 30, includeDependenciesRecursively: false },
             { name: 'katex', test: /[\\/]node_modules[\\/](katex|rehype-katex)[\\/]/, priority: 20, includeDependenciesRecursively: false },
             { name: 'react', test: /[\\/]node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/, priority: 40 },

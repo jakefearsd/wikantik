@@ -1,21 +1,8 @@
 import { useRef, useEffect, useCallback } from 'react';
 import CytoscapeComponent from 'react-cytoscapejs';
-import coseBilkent from 'cytoscape-cose-bilkent';
-import cytoscape from 'cytoscape';
 import { graphStylesheet } from './graph-style.js';
 import { graphSummary } from './graph-a11y.js';
-
-cytoscape.use(coseBilkent);
-
-const LAYOUT_OPTIONS = {
-  name: 'cose-bilkent',
-  randomize: true,
-  animate: false,
-  quality: 'default',
-  nodeDimensionsIncludeLabels: true,
-  idealEdgeLength: 80,
-  nodeRepulsion: 4500,
-};
+import { layoutGraph } from './graph-layout.js';
 
 const LAYOUT_TIMEOUT_MS = 15000;
 
@@ -35,6 +22,7 @@ export default function GraphCanvas({
 }) {
   const cyRef = useRef(null);
   const layoutTimeoutRef = useRef(null);
+  const cancelLayoutRef = useRef(() => {});
   const tooltipRef = useRef(null);
 
   // The newest props, read by the handlers below: they are attached once per cy instance, not once per render.
@@ -57,6 +45,7 @@ export default function GraphCanvas({
     layoutTimeoutRef.current = setTimeout(() => {
       layoutTimeoutRef.current = null;
       layoutDoneRef.current = true;
+      cancelLayoutRef.current();
       cy.stop();
       if (latest.current.onLayoutTimeout) latest.current.onLayoutTimeout();
       latest.current.onReady();
@@ -108,6 +97,8 @@ export default function GraphCanvas({
     armWatchdog(cy);
 
     window.cy = cy;
+    // Last: the end of the layout is told only to those who listen by then.
+    cancelLayoutRef.current = layoutGraph(cy);
   }, [armWatchdog, clearWatchdog]);
 
   // react-cytoscapejs calls the `cy` prop on every update: attach to each instance only once.
@@ -119,12 +110,18 @@ export default function GraphCanvas({
     }
   }, [attachHandlers]);
 
-  // StrictMode runs this effect's cleanup and then the effect again on the same instance: the cleanup must not
-  // leave an attached, still-laying-out instance without its watchdog.
+  // StrictMode runs this effect's cleanup and then the effect again on the same instance: an attached instance
+  // whose layout the cleanup cancelled gets its layout and its watchdog again.
   useEffect(() => {
     const cy = cyRef.current;
-    if (cy && attachedCyRef.current === cy && !layoutDoneRef.current && !layoutTimeoutRef.current) armWatchdog(cy);
-    return clearWatchdog;
+    if (cy && attachedCyRef.current === cy && !layoutDoneRef.current && !layoutTimeoutRef.current) {
+      armWatchdog(cy);
+      cancelLayoutRef.current = layoutGraph(cy);
+    }
+    return () => {
+      clearWatchdog();
+      cancelLayoutRef.current();
+    };
   }, [armWatchdog, clearWatchdog]);
 
   useEffect(() => {
@@ -236,7 +233,6 @@ export default function GraphCanvas({
       <CytoscapeComponent
         elements={CytoscapeComponent.normalizeElements(elements)}
         stylesheet={stylesheet}
-        layout={LAYOUT_OPTIONS}
         style={{ width: '100%', height: '100%' }}
         cy={onCy}
       />

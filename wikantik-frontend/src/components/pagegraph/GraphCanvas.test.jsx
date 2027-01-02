@@ -8,8 +8,6 @@ vi.mock('react-cytoscapejs', () => ({
     { normalizeElements: (els) => els },
   ),
 }));
-vi.mock('cytoscape-cose-bilkent', () => ({ default: {} }));
-vi.mock('cytoscape', () => ({ default: Object.assign(() => ({}), { use: () => {} }) }));
 
 import GraphCanvas from './GraphCanvas.jsx';
 

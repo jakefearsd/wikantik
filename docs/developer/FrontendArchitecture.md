@@ -24,7 +24,7 @@ intelligence), and the Page Graph viewer.
 | Editor | CodeMirror 6 (`@uiw/react-codemirror` + `@codemirror/lang-markdown`) |
 | Article rendering | Server-rendered HTML (`contentHtml`) decorated client-side; `react-markdown` + `remark-gfm`, `remark-math`, `rehype-katex` for the editor preview (see [Rendering Pipeline](#markdown-rendering-pipeline)) |
 | Math and code highlighting | `katex` and `lowlight` (highlight.js "common" grammars), each code-split and loaded only for pages that need it |
-| Graph visualisation | `cytoscape` + `cytoscape-cose-bilkent` via `react-cytoscapejs` |
+| Graph visualisation | `cytoscape` via `react-cytoscapejs`, laid out by `d3-force` in short slices (`graph-layout.js`) |
 | Testing | Vitest + Testing Library + `happy-dom` |
 | Styling | Hand-written CSS with a token-based design system (no framework) |
 | State | React state + hooks; no external store library |

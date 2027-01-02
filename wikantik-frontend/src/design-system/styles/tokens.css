@@ -1,0 +1,193 @@
+/* The tokens of the Simple Agility design system (SDS-01 to SDS-03): the brand layer, the meaning layer every rule
+   reads, in a light and a dark theme, and the sizes. A colour is written nowhere else. */
+
+:root {
+  color-scheme: light;
+  /* Typography */
+  --font-display: 'DM Sans Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-body: 'DM Sans Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-ui: 'DM Sans Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+
+  /* Brand layer (SimpleAgilityDesignSystem SDS-02): the identity's own colours, "Petrol". These two blocks are the only
+     place they are named; every rule reads the meaning layer below. A customer's brand would replace this layer. */
+  --brand-accent: #0B6B7A;
+  --brand-accent-strong: #08525E;
+  --brand-fill: #0B6B7A;
+  --brand-fill-strong: #08525E;
+  --brand-on-fill: #FFFFFF;
+  --brand-mark-a: #14A3B8;
+  --brand-mark-b: #08525E;
+  --brand-mark-cut: #FFFFFF;
+
+  /* Meaning layer, light theme */
+  --bg: #FFFFFF;
+  --bg-elevated: #FFFFFF;
+  --bg-sunken: #F4F7F8;
+  --bg-chip: #E9EFF1;
+  --text: #13232B;
+  --text-secondary: #41535C;
+  --text-muted: #5D6F78;
+  --highlight-bg: #FDE9A8;
+  --accent: var(--brand-accent);
+  --accent-hover: var(--brand-accent-strong);
+  /* Ground of a filled accent button or badge (its text is --on-fill, >= 4.5:1), and the colour of the active navigation link on its tint. */
+  --accent-fill: var(--brand-fill);
+  --accent-fill-hover: var(--brand-fill-strong);
+  --active-link: var(--brand-accent-strong);
+  /* Text on a filled accent ground, and on a filled danger ground. */
+  --on-fill: var(--brand-on-fill);
+  --mark-a: var(--brand-mark-a);
+  --mark-b: var(--brand-mark-b);
+  --mark-cut: var(--brand-mark-cut);
+  --on-danger: #FFFFFF;
+  --border: #DEE5E8;
+  --border-strong: #BCC8CD;
+  /* The edge that must be seen (3:1): form fields. Buttons take the quieter --border-strong. */
+  --control-border: #7C8E96;
+  --shadow: rgba(10, 40, 50, 0.08);
+  --shadow-strong: rgba(10, 40, 50, 0.22);
+  --code-bg: #EDF2F4;
+  --overlay: rgba(10, 30, 38, 0.5);
+  /* Three levels: a control, a raised card, a floating menu or dialog. */
+  --elevation-control: 0 1px 0 var(--shadow);
+  --elevation-raised: 0 1px 2px var(--shadow);
+  --elevation-overlay: 0 10px 30px var(--shadow-strong), 0 0 0 1px var(--border);
+  /* The one highlighted row in a keyboard-driven list (quick overlay). */
+  --row-selected-bg: color-mix(in srgb, var(--accent) 11%, transparent);
+  /* A row or card someone else just changed (live updates): the tint it fades from. */
+  --color-live-mark: #FFF7D6;
+  /* Subtle hover wash (distinct from the selected row) and a soft accent highlight. */
+  --bg-hover: color-mix(in srgb, var(--text) 6%, transparent);
+  --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+
+  /* Semantic State Colors */
+  --success: #1F7A4D;
+  --success-bg: #EDF6F1;
+  --danger: #C0332B;
+  --danger-bg: #FBF0EF;
+  /* Ground of a filled destructive button with white text (>= 4.5:1). */
+  --danger-fill: #C0332B;
+  --danger-fill-hover: #A42A23;
+  --warning: #8A5700;
+  --warning-bg: #FBF5E9;
+
+  /* Legacy aliases for the semantic state colours. Components were written
+     against these names, which were never defined anywhere, so every such rule
+     silently fell through to its hardcoded fallback - four different reds across
+     the app, and none of them changed in dark mode. Aliasing here is enough:
+     custom properties substitute at computed-value time, so these track the
+     dark-theme overrides below without being redeclared there.
+     Structural names that used to be undefined (--surface, --color-border, --radius, ...) are no longer
+     read anywhere: consumers use the real tokens, and tokensUsage.test.js fails on any new undeclared var(). */
+  --color-danger: var(--danger);
+  --color-danger-text: var(--danger);
+  --error: var(--danger);
+  --color-error: var(--danger);
+  --color-error-bg: var(--danger-bg);
+  --color-success: var(--success);
+  --color-success-text: var(--success);
+  --color-success-bg: var(--success-bg);
+  --color-warning: var(--warning);
+  --color-warning-bg: var(--warning-bg);
+  --focus-ring: var(--accent);
+
+  /* Spacing */
+  --space-xs: 0.25rem;
+  --space-sm: 0.5rem;
+  --space-md: 1rem;
+  --space-lg: 1.5rem;
+  --space-xl: 2.5rem;
+  --space-2xl: 4rem;
+
+  /* Layout */
+  --content-max-width: 1470px;
+  /* A side panel is fixed to the window's right edge. A page beside it gives up only what the panel covers of it: on a
+     wide window the margin beside the centred page already holds part of the panel. */
+  --side-panel-width: 480px;
+  --side-panel-room: max(0px, var(--side-panel-width) - max(0px, (100vw - var(--content-max-width)) / 2));
+  --content-max-width-wide: 1600px;
+
+  /* Type scale and weights */
+  --font-size-sm: 0.8125rem;
+  --font-size-md: 0.875rem;
+  --font-size-lg: 1rem;
+  --font-size-xl: 1.25rem;
+  --font-size-2xl: 1.375rem;
+  --font-weight-normal: 400;
+  --font-weight-medium: 550;
+  --font-weight-bold: 650;
+
+  /* Control heights (SDS-03): a button, a field and a select in one row have one height. */
+  --control-h-sm: 1.75rem;
+  --control-h: 2rem;
+  --control-h-lg: 2.5rem;
+
+  /* Transitions */
+  --ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --duration: 120ms;
+  --duration-slow: 200ms;
+
+  /* Radius: small things, controls and cards, panels, dialogs; status marks are pills. */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+  --radius-pill: 999px;
+  --code-keyword: #7c3aed; --code-string: #0b7a3e; --code-number: #b35c00; --code-comment: #8a8580;
+  --code-title: #1f5fbf;   --code-type: #a1307e;   --code-attr: #7a5c00;
+  --callout-note: #4a76c9; --callout-abstract: #2aa6a6; --callout-info: #4a76c9; --callout-todo: #4a76c9;
+  --callout-tip: #1f9e89; --callout-success: #3a9a4a; --callout-question: #c98a1f; --callout-warning: #d9822b;
+  --callout-failure: #d14b4b; --callout-danger: #c93c3c; --callout-bug: #c93c3c; --callout-example: #8a5cc9;
+  --callout-quote: #8a8f98; --callout-bg-mix: 8%;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --callout-note: #7aa2f7; --callout-abstract: #5fd1d1; --callout-info: #7aa2f7; --callout-todo: #7aa2f7;
+  --callout-tip: #4fd1b5; --callout-success: #6cc77a; --callout-question: #e6b450; --callout-warning: #f0a35e;
+  --callout-failure: #f07a7a; --callout-danger: #f06c6c; --callout-bug: #f06c6c; --callout-example: #b392f0;
+  --callout-quote: #a0a6b0; --callout-bg-mix: 14%;
+  --brand-accent: #5FC6D6;
+  --brand-accent-strong: #8FDAE6;
+  --brand-fill: #0D7686;
+  --brand-fill-strong: #0A6270;
+  --brand-on-fill: #FFFFFF;
+  /* The mark is the same in both themes: a mark is not restyled by the theme. */
+  --brand-mark-a: #14A3B8;
+  --brand-mark-b: #08525E;
+  --brand-mark-cut: #FFFFFF;
+  --bg: #141B1E;
+  --bg-elevated: #1B2428;
+  --bg-sunken: #0F1518;
+  --bg-chip: #263238;
+  --text: #D7E0E4;
+  --text-secondary: #A6B5BC;
+  --text-muted: #8B9BA3;
+  --highlight-bg: #5C4A12;
+  --on-danger: #FFFFFF;
+  --border: #263238;
+  --border-strong: #3D4B52;
+  --control-border: #6F8088;
+  --shadow: rgba(0, 0, 0, 0.25);
+  --shadow-strong: rgba(0, 0, 0, 0.5);
+  --code-bg: #263238;
+  --overlay: rgba(0, 0, 0, 0.6);
+  --row-selected-bg: color-mix(in srgb, var(--accent) 20%, transparent);
+  --color-live-mark: #382F14;
+  /* Subtle hover wash (distinct from the selected row) and a soft accent highlight. */
+  --bg-hover: color-mix(in srgb, var(--text) 6%, transparent);
+  --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+
+  /* Semantic State Colors (dark theme) */
+  --success: #4ade80;
+  --success-bg: #1a3a1a;
+  --danger: #F87168;
+  --danger-bg: #3a1a1a;
+  --danger-fill: #C9372C;
+  --danger-fill-hover: #AE2E24;
+  --warning: #fbbf24;
+  --warning-bg: #2b2418;
+  --code-keyword: #c4a5ff; --code-string: #7fd8a0; --code-number: #ffb27a; --code-comment: #8f877f;
+  --code-title: #8fb8ff;   --code-type: #f08fcf;   --code-attr: #e6c56b;
+}

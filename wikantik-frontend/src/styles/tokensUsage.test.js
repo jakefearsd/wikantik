@@ -1,4 +1,5 @@
-/** Every var(--token) read anywhere under src/ must be declared in globals.css (or be a known dynamic family). */
+/** Every var(--token) read anywhere under src/ must be declared in globals.css (or be a known dynamic family). The design
+ * system and the tool screens' own sheets apply only where the system's tokens do, so they may read those as well. */
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -12,6 +13,10 @@ const declared = new Set([...css.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]));
 // each of the table's row lines by utils/livePreview/tableGrid.js.
 const DYNAMIC = [/^--callout-$/, /^--cm-callout-tint$/, /^--c$/, /^--callout-icon$/, /^--selection-bar-(bg|border|accent)$/, /^--lp-col-$/];
 
+const toolSheets = ['design-system/styles/tokens.css', 'styles/tools/wiki.css'].map((f) => readFileSync(join(SRC, f), 'utf8')).join('');
+const toolTokens = new Set([...toolSheets.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]));
+const isTool = (f) => /^(?:design-system|styles\/tools|tools)\//.test(f);
+
 function walk(dir) {
   return readdirSync(dir).flatMap((name) => {
     const p = join(dir, name);
@@ -22,9 +27,12 @@ function walk(dir) {
 
 describe('CSS custom property usage', () => {
   const used = new Map();
+  const usedByTools = new Map();
   for (const file of walk(SRC)) {
     for (const m of readFileSync(file, 'utf8').matchAll(/var\(\s*(--[\w-]+)/g)) {
-      if (!used.has(m[1])) used.set(m[1], file.slice(SRC.length + 1));
+      const name = file.slice(SRC.length + 1);
+      const by = isTool(name) ? usedByTools : used;
+      if (!by.has(m[1])) by.set(m[1], name);
     }
   }
 
@@ -38,5 +46,11 @@ describe('CSS custom property usage', () => {
       .map(([t, f]) => `${t} (${f})`)
       .sort();
     expect(undefinedTokens).toEqual([]);
+  });
+
+  it('a tool screen reads only tokens the design system or its own sheets declare', () => {
+    expect(usedByTools.size).toBeGreaterThan(40);
+    // --avatar-color is set by Avatar on its own element and by the rule that reads it.
+    expect([...usedByTools.entries()].filter(([t]) => !toolTokens.has(t) && t !== '--avatar-color').map(([t, f]) => `${t} (${f})`)).toEqual([]);
   });
 });

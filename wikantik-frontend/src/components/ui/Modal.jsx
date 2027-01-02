@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom';
  * index.html already contains <div id="modal-root"></div>; this fallback
  * handles test environments or server-side contexts where the node may be absent.
  */
-function getModalRoot() {
+export function getModalRoot() {
   let root = document.getElementById('modal-root');
   if (!root) {
     root = document.createElement('div');

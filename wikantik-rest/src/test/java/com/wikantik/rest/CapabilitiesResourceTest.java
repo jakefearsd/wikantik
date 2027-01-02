@@ -227,6 +227,22 @@ class CapabilitiesResourceTest {
     }
 
     @Test
+    void designSystemIsOffUnlessThePropertySaysOtherwise() throws Exception {
+        engine.getWikiProperties().remove( CapabilitiesResource.PROP_DESIGN_SYSTEM );
+        assertFalse( doGetAsJson().get( "designSystem" ).getAsBoolean(), "absent" );
+        try {
+            for ( final String off : new String[] { "false", "", "perhaps" } ) {
+                engine.getWikiProperties().setProperty( CapabilitiesResource.PROP_DESIGN_SYSTEM, off );
+                assertFalse( doGetAsJson().get( "designSystem" ).getAsBoolean(), "value '" + off + "'" );
+            }
+            engine.getWikiProperties().setProperty( CapabilitiesResource.PROP_DESIGN_SYSTEM, "true" );
+            assertTrue( doGetAsJson().get( "designSystem" ).getAsBoolean() );
+        } finally {
+            engine.getWikiProperties().remove( CapabilitiesResource.PROP_DESIGN_SYSTEM );
+        }
+    }
+
+    @Test
     void testToTokenMapsAllEnumValues() {
         assertEquals( "full", CapabilitiesResource.toToken( GenAiMode.FULL ) );
         assertEquals( "none", CapabilitiesResource.toToken( GenAiMode.NONE ) );

@@ -6,6 +6,8 @@ const CapabilitiesContext = createContext(null);
 // Fail-open defaults: every capability defaults to enabled (and genaiMode to
 // "full") so a broken/slow /api/capabilities call never blanks out the UI:
 // every feature shows until a real `false` in the response says otherwise.
+// `designSystem` is the one exception and so has no default here: it picks a look, not a feature, and only a real
+// `true` from the server turns it on (tools/ToolScope.jsx).
 const DEFAULT_CAPABILITIES = {
   hybridSearch: true,
   genaiMode: 'full',

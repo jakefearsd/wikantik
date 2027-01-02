@@ -137,13 +137,15 @@ uses to gate its own navigation. Returns:
   "genaiMode": "full",
   "ontology": true,
   "connectors": true,
-  "citations": true
+  "citations": true,
+  "designSystem": false
 }
 ```
 
 `genaiMode` is the lowercase `GenAiMode` token (`full` or `none`)
 (`CapabilitiesResource.toToken`); the booleans are `wikantik.search.hybrid.enabled`, `wikantik.ontology.enabled`,
-`wikantik.connectors.enabled`, `wikantik.citations.enabled` — all default `true`.
+`wikantik.connectors.enabled`, `wikantik.citations.enabled` — all default `true`. `designSystem` is
+`wikantik.ui.designSystem`, default `false` ([WikantikOperations](WikantikOperations.md) §1.19); it is a look, not a cost.
 
 #### hybridSearch is ceiling-adjusted; the other booleans are raw flags
 

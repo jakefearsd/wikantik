@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { checkDist, modulePreloads } from './check-dist.js';
+import { checkDist, modulePreloads, selectorsOf, unscopedSelectors } from './check-dist.js';
 
 let dir;
 const write = (rel, text) => writeFileSync(join(dir, rel), text);
@@ -50,6 +50,30 @@ describe('check-dist', () => {
       expect.stringMatching(/index-a\.css loads https:\/\/a\.example\/x\.css from another host/),
       expect.stringMatching(/index-a\.css loads \/\/b\.example\/x\.woff2 from another host/),
     ]);
+  });
+
+  it('reads the selectors of a minified sheet, without at-rules, keyframe steps and quoted braces', () => {
+    const css = '@font-face{font-family:x}@media (width<=9px){.a,.b>c{top:0}}@keyframes k{0%{top:0}to{top:1px}}.d:after{content:"}{"}e{top:0}';
+    expect(selectorsOf(css)).toEqual(['.a,.b>c', '.d:after', 'e']);
+  });
+
+  it('knows a selector that can match outside the tool scope', () => {
+    const inside = '[data-tool-scope]{}[data-tool-scope] .a+.b,:where([data-tool-scope]) a{}[data-theme=dark] [data-tool-scope] .c{}[data-tool-scope].d{}';
+    expect(unscopedSelectors(inside)).toEqual([]);
+    expect(unscopedSelectors('.a{}[data-tool-scope]~.b{}[data-tool-scope] + .c{}.d [data-tool-scope]{}[data-tool-scope] .e,.f{}:not([data-tool-scope]) .g{}'))
+      .toEqual(['.a', '[data-tool-scope]~.b', '[data-tool-scope] + .c', '.d [data-tool-scope]', '.f', ':not([data-tool-scope]) .g']);
+  });
+
+  it('fails the design system outside its scope, or loaded by every page', () => {
+    write('index.html', `${html()}<link rel="stylesheet" crossorigin href="/assets/index-a.css">`);
+    write('assets/index-a.css', '.btn{top:0}');
+    write('assets/AdminLayout-a.css', '[data-tool-scope]{--brand-accent:#0b6b7a}[data-tool-scope] .btn{top:0}');
+    expect(checkDist(dir, map(CLEAN))).toEqual([]);
+    write('assets/AdminLayout-a.css', ':root{--brand-accent:#0b6b7a}');
+    expect(checkDist(dir, map(CLEAN))).toEqual([expect.stringMatching(/AdminLayout-a\.css holds the design system and a selector outside its scope: :root/)]);
+    write('assets/AdminLayout-a.css', '');
+    write('assets/index-a.css', '[data-tool-scope] .btn{top:0}');
+    expect(checkDist(dir, map(CLEAN))).toEqual([expect.stringMatching(/index\.html loads assets\/index-a\.css/)]);
   });
 
   it('fails a style sheet that names a file from the server root, which a context path would break', () => {

@@ -68,6 +68,7 @@ The following settings come from `wikantik-main/src/main/resources/ini/wikantik.
 - [Access control lists](#access-control-lists)
 - [REST API, MCP & agent surfaces](#rest-api-mcp--agent-surfaces)
 - [InterWiki links](#interwiki-links)
+- [User interface](#user-interface)
 - [User preferences](#user-preferences)
 - [Database](#database)
 - [Mail](#mail)
@@ -679,6 +680,16 @@ The %s is replaced with the page reference (specify multiple times to get multip
 Full descriptions (truncated above to keep the table scannable):
 
 - **`wikantik.translatorReader.inlinePattern`** — Define which image types are inlined. These are your standard glob expressions (just like in your Windows or UNIX shells).  If you specify additional numbered wikantik.translatorReader.inlinePattern.N entries below, they add to (not replace) this base pattern.
+
+## User interface
+
+| Key | Type | Default | Override | Description |
+|---|---|---|---|---|
+| `wikantik.ui.designSystem` | `boolean` | `false` | `wikantik_ui_designSystem` | Draws the tool screens of the wiki with the Simple Agility design system: for now the administration area (/admin) and the dialogs it opens. … |
+
+Full descriptions (truncated above to keep the table scannable):
+
+- **`wikantik.ui.designSystem`** — Draws the tool screens of the wiki with the Simple Agility design system: for now the administration area (/admin) and the dialogs it opens. Articles and every other screen look the same either way. false gives the wiki's own look everywhere. The browser learns the value from /api/capabilities when it loads the page, so a change needs a restart and a page reload.
 
 ## User preferences
 

@@ -534,6 +534,7 @@ None.
 | `ontology` | boolean | wikantik.ontology.enabled. |
 | `connectors` | boolean | wikantik.connectors.enabled. |
 | `citations` | boolean | wikantik.citations.enabled. |
+| `designSystem` | boolean | wikantik.ui.designSystem: the tool screens use the Simple Agility design system. |
 | `collab.enabled` | boolean | The live collaboration kill switch, read at request time. |
 | `ha.mode` | string | single or lease (high-availability lease mode). |
 | `ha.leaseSupported` | boolean | Always true: this build understands lease mode. |
@@ -559,6 +560,7 @@ Example response:
   "ontology": true,
   "connectors": true,
   "citations": true,
+  "designSystem": false,
   "collab": {
     "enabled": false
   },

@@ -9,7 +9,8 @@ const MAX_TOASTS = 4;
 // Module-wide counter: toast ids stay unique across provider instances (e.g. in tests).
 let _nextId = 1;
 
-export function ToastProvider({ children }) {
+/** `containerProps` go on the element that holds the notices: a tool screen marks it as its own. */
+export function ToastProvider({ children, containerProps }) {
   const [toasts, setToasts] = useState([]);
   const timers = useRef({});
   const containerRef = useRef(null);
@@ -93,7 +94,7 @@ export function ToastProvider({ children }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div ref={containerRef} popover="manual" className="wk-toast-container" aria-live="polite">
+      <div ref={containerRef} popover="manual" {...containerProps} className="wk-toast-container" aria-live="polite">
         {toasts.map(toast => (
           <div
             key={toast.id}

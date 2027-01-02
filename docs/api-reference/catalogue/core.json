@@ -767,6 +767,11 @@
           "description": "wikantik.citations.enabled."
         },
         {
+          "field": "designSystem",
+          "type": "boolean",
+          "description": "wikantik.ui.designSystem: the tool screens use the Simple Agility design system."
+        },
+        {
           "field": "collab.enabled",
           "type": "boolean",
           "description": "The live collaboration kill switch, read at request time."
@@ -796,6 +801,7 @@
           "ontology": true,
           "connectors": true,
           "citations": true,
+          "designSystem": false,
           "collab": {
             "enabled": false
           },

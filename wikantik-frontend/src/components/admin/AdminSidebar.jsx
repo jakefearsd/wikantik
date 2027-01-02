@@ -2,54 +2,12 @@
 import { NavLink, Link } from 'react-router-dom';
 import '../../styles/admin.css';
 import { HOME_PATH } from '../../utils/homePage';
+import { GROUPS, navSlug } from './adminNavigation';
 
 // Grouped admin navigation. Rendered by App.jsx in the rail slot in place of the
 // reader Sidebar while on /admin/* (the "context swap"). The reader sidebar is
 // untouched on wiki routes; "← Back to wiki" is the door out.
-const GROUPS = [
-  {
-    title: 'People & Access',
-    links: [
-      { to: '/admin/users', label: 'Users' },
-      { to: '/admin/security', label: 'Security' },
-      { to: '/admin/apikeys', label: 'API Keys' },
-    ],
-  },
-  {
-    title: 'Content',
-    links: [
-      { to: '/admin/content', label: 'Content & Index' },
-      { to: '/admin/page-ownership', label: 'Page Ownership' },
-      { to: '/admin/connectors', label: 'Connectors' },
-      { to: '/admin/attestations', label: 'Attestations' },
-    ],
-  },
-  {
-    title: 'Knowledge & Search',
-    links: [
-      { to: '/admin/embeddings', label: 'Embeddings' },
-      { to: '/admin/retrieval-quality', label: 'Retrieval Quality' },
-      { to: '/admin/drift', label: 'Drift' },
-      { to: '/admin/insights', label: 'Search Visibility' },
-    ],
-  },
-  {
-    title: 'Observability',
-    links: [
-      { to: '/admin/audit', label: 'Audit' },
-    ],
-  },
-];
-
 const linkClass = ({ isActive }) => `admin-sidebar-link${isActive ? ' active' : ''}`;
-
-// Derive a stable testid slug from a nav `to` path:
-//   "/admin"           → "overview"
-//   "/admin/users"     → "users"
-//   "/admin/page-ownership" → "page-ownership"
-function navSlug(to) {
-  return to === '/admin' ? 'overview' : to.replace(/^\/admin\//, '');
-}
 
 export default function AdminSidebar() {
   return (

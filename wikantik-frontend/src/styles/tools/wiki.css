@@ -1,0 +1,126 @@
+/* The wiki's own classes inside a tool screen: what admin.css and globals.css draw there takes the design system's
+   colours and shape, so that a screen not yet built from its controls stands beside one that is. Every rule here is
+   limited to the tool screens by the build (scripts/toolScope.js); `:scope` is the element that carries the mark. */
+
+/* Tokens only the wiki has, in terms of the system's. The ones a rule computes on :root must be set again here. */
+:root {
+  --bg-sidebar: var(--bg-sunken);
+  --sage: var(--success);
+  --sage-light: var(--success-bg);
+  --selection-bar-bg: var(--bg-sunken);
+  --selection-bar-border: var(--border);
+  --selection-bar-accent: var(--accent);
+  --sidebar-width: 15.5rem;
+  font-weight: var(--font-weight-normal);
+}
+
+/* The holder of the notices is not a page: it has no ground. */
+:scope.wk-toast-container { background: transparent; }
+
+/* ---- Frame ---- */
+.app-sidebar { background: var(--bg-sunken); }
+.app-content { padding: var(--space-lg) var(--space-xl) var(--space-2xl); }
+/* A table drawn by hand that is wider than the page scrolls here, not the whole page. */
+.app-content { overflow-x: auto; }
+.page-enter { animation: none; }
+.update-toast { background: var(--accent-fill); color: var(--on-fill); }
+.skip-link { background: var(--accent-fill); color: var(--on-fill); }
+
+/* ---- Buttons: admin.css insists (!important) on its own small and red ones ---- */
+.btn.btn-sm { padding: 0 0.625rem !important; font-size: var(--font-size-sm) !important; }
+.btn:active { transform: none; }
+.btn.btn-danger, .btn.btn-danger:hover { color: var(--on-danger) !important; }
+.btn.btn-danger { background: var(--danger-fill) !important; }
+.btn.btn-danger:hover { background: var(--danger-fill-hover) !important; }
+/* A quiet red act in a row: red text, no fill (SDS-10). */
+.btn.btn-ghost.btn-danger { background: transparent !important; border-color: transparent; color: var(--danger) !important; }
+.btn.btn-ghost.btn-danger:hover { background: var(--danger-bg) !important; color: var(--danger) !important; }
+/* Outside a table and a dialog the wiki's quiet button stands alone, where the system gives a button an edge. */
+.app-main .btn.btn-ghost:not(.btn-danger, td *, .modal-content *, .modal-dialog *, .tool-table *) { border-color: var(--border-strong); background: var(--bg-elevated); color: var(--text); }
+.app-main .btn.btn-ghost:not(.btn-danger, td *, .modal-content *, .modal-dialog *, .tool-table *, :disabled):hover { background: var(--bg-hover); }
+
+/* ---- Fields ---- */
+.form-field label, .admin-bulk-reassign-form label {
+  font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); letter-spacing: 0; text-transform: none; color: var(--text);
+}
+.form-field input:not([type="checkbox"]):not([type="radio"]), .form-field select, .form-field textarea, .admin-search,
+.admin-bulk-reassign-form input, .admin-toolbar input:not([type="checkbox"]), .admin-toolbar select {
+  min-height: var(--control-h); padding: 0 0.625rem; font-size: var(--font-size-md);
+  background: var(--bg-elevated); border: 1px solid var(--control-border); border-radius: var(--radius-md);
+}
+.form-field textarea { padding: var(--space-sm) 0.625rem; }
+.form-field input[type="checkbox"], .form-field input[type="radio"] { width: 1rem; }
+.form-field input:focus, .form-field select:focus, .form-field textarea:focus, .admin-search:focus { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+
+/* ---- Tables drawn by hand ---- */
+.admin-table-wrapper { border-radius: var(--radius-lg); box-shadow: var(--elevation-raised); }
+.admin-table { font-size: var(--font-size-md); }
+.admin-table thead { background: transparent; }
+.admin-table th {
+  font-size: 0.75rem; font-weight: var(--font-weight-medium); letter-spacing: 0; text-transform: none; color: var(--text-muted);
+}
+.admin-table tbody tr:hover { background: var(--bg-hover); }
+.admin-table tr.row-error td { background: var(--danger-bg); }
+.admin-table tr.row-inflight td { background: var(--accent-soft); font-style: normal; }
+.version-purge-target { background: var(--danger-bg); }
+.row-error-message { color: var(--danger); }
+
+/* ---- Marks of a state ---- */
+.admin-badge, .admin-count-badge, .embedding-activity-badge {
+  border-radius: var(--radius-pill); padding: 0.0625rem var(--space-sm); font-size: 0.75rem; font-weight: var(--font-weight-medium);
+  letter-spacing: 0; line-height: 1.5; text-transform: none;
+}
+.admin-badge.active, .admin-badge.badge-success { background: color-mix(in srgb, var(--success) 16%, var(--bg-elevated)); color: var(--text); }
+.admin-badge.locked, .admin-badge.badge-warning { background: var(--warning-bg); color: var(--warning); }
+.admin-badge.badge-danger { background: var(--danger-bg); color: var(--danger); }
+.admin-badge.badge-default, .admin-count-badge, .embedding-activity-badge, .embedding-activity-badge-embedding { background: var(--bg-chip); color: var(--text-secondary); }
+.embedding-activity-filter-label { font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); letter-spacing: 0; text-transform: none; }
+.embedding-activity-chip { background: var(--bg-elevated); border-color: var(--border-strong); }
+.embedding-activity-chip-active { background: var(--accent-soft); border-color: transparent; color: var(--active-link); font-weight: var(--font-weight-medium); }
+
+/* ---- Messages ---- */
+.error-banner, .admin-error, .admin-message.error {
+  background: var(--danger-bg); color: var(--danger); border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent); border-radius: var(--radius-md);
+  padding: var(--space-sm) var(--space-md); font-size: var(--font-size-md); margin-bottom: var(--space-md);
+}
+.admin-message.success { background: var(--success-bg); color: var(--success); border-color: color-mix(in srgb, var(--success) 35%, transparent); border-radius: var(--radius-md); }
+.admin-callout { border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-sunken); }
+.admin-callout ul { padding-left: 1.25rem; }
+.wizard-type-card { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; }
+.tab-description { border-left: 0; padding: 0; max-width: 72ch; }
+.admin-empty-state { font-style: normal; }
+
+/* ---- Tabs, sections and figures ---- */
+.admin-tabs, .ui-tabs-list { gap: var(--space-md); padding-bottom: 0; margin-bottom: var(--space-lg); }
+.admin-tab, .ui-tab { padding: var(--space-sm) 0; font-size: var(--font-size-md); font-weight: var(--font-weight-medium); color: var(--text-secondary); border-bottom: 2px solid transparent; }
+.admin-tab.active, .ui-tab.ui-tab-active { color: var(--active-link); font-weight: var(--font-weight-medium); border-bottom-color: var(--accent); }
+.admin-section-header h3 { font-size: var(--font-size-lg); font-weight: var(--font-weight-bold); }
+.admin-section-help { margin-top: 0; }
+.stat-card { text-align: left; padding: var(--space-md); border-radius: var(--radius-lg); box-shadow: var(--elevation-raised); }
+.stat-value { font-size: var(--font-size-2xl); font-weight: var(--font-weight-bold); }
+.stat-label { font-size: var(--font-size-sm); font-weight: var(--font-weight-normal); letter-spacing: 0; text-transform: none; }
+
+/* ---- The overview ---- */
+.dashboard-section-title {
+  margin: var(--space-lg) 0 var(--space-sm); padding: 0; border: 0; font-size: var(--font-size-lg); font-weight: var(--font-weight-bold);
+  letter-spacing: 0; text-transform: none; color: var(--text);
+}
+.dashboard-grid { gap: var(--space-md); }
+.dashboard-grid.status, .dashboard-grid.metrics { grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); }
+.dashboard-grid > * { display: grid; }
+.metric-card, .metric-card.dim { padding: var(--space-md); border-radius: var(--radius-lg); background: var(--bg-elevated); box-shadow: var(--elevation-raised); }
+.metric-card-label { font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); letter-spacing: 0; text-transform: none; color: var(--text-secondary); }
+.metric-card-value { font-size: var(--font-size-2xl); font-weight: var(--font-weight-bold); line-height: 1.3; overflow-wrap: anywhere; }
+.metric-card.dim .metric-card-value { font-size: 1.125rem; }
+.metric-card-value.accent { color: var(--text); }
+.metric-card-meta, .metric-card-feed, .metric-card-unavailable { font-size: var(--font-size-sm); color: var(--text-muted); }
+
+/* ---- Dialogs not yet built from the system's: a hand-rolled overlay ---- */
+.modal-overlay { padding: var(--space-lg); align-items: center; overflow-y: auto; }
+.modal-overlay > .modal-content { max-height: 100%; overflow-y: auto; }
+.modal-content { padding: var(--space-lg); border-radius: var(--radius-xl); }
+.modal-content > h2:not(.ui-form-title), .modal-content > h3 { font-size: 1.125rem; font-weight: var(--font-weight-bold); letter-spacing: -0.01em; }
+
+@media (max-width: 768px) {
+  .app-content { padding: var(--space-md); }
+}

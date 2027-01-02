@@ -4,6 +4,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { computeBuildVersion } from './scripts/buildVersion.js'
+import { toolScope } from './scripts/toolScope.js'
 import { CHUNK_MODULES_FILE, MERMAID_FAMILY, NOT_UNDER } from './scripts/bundleFamilies.js'
 
 // The build version is a content hash of the shipped frontend sources plus the app version, not a timestamp: identical
@@ -59,6 +60,8 @@ function chunkModulesPlugin() {
 
 export default defineConfig({
   plugins: [react(), buildVersionPlugin(), chunkModulesPlugin()],
+  // The design system's sheets apply inside a tool screen only (scripts/toolScope.js).
+  css: { postcss: { plugins: [toolScope()] } },
   test: {
     environment: 'happy-dom',
     setupFiles: ['./src/setupTests.js'],
@@ -84,7 +87,7 @@ export default defineConfig({
     outDir: 'dist',
     emptyOutDir: true,
     // The wiki's fonts stay files: inlined, a small one would be sent to every reader, needed or not.
-    assetsInlineLimit: ( file ) => ( file.includes( '/src/styles/fonts/' ) ? false : undefined ),
+    assetsInlineLimit: ( file ) => ( /\/src\/(styles\/fonts|design-system\/font)\//.test( file ) ? false : undefined ),
     // The only chunks above the default 500 kB are `codemirror`, `cytoscape` and
     // `elk` (elkjs, Mermaid's optional ELK layout engine, 1.46 MB) — monolithic
     // third-party libraries that can't be meaningfully split and are already

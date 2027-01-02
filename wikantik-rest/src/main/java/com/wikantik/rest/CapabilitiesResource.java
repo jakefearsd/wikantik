@@ -85,6 +85,9 @@ public class CapabilitiesResource extends RestServletBase {
     /** Config property: {@code wikantik.citations.enabled} (default {@code true}). */
     public static final String PROP_CITATIONS_ENABLED = "wikantik.citations.enabled";
 
+    /** Config property: {@code wikantik.ui.designSystem} (default {@code false}), the one flag here that is off when absent. */
+    public static final String PROP_DESIGN_SYSTEM = "wikantik.ui.designSystem";
+
     /** Where the collaboration registry comes from; tests swap it. */
     private Function< Engine, Optional< CollabSessionRegistry > > collabRegistry = CollabWiring::registryFor;
 
@@ -122,6 +125,7 @@ public class CapabilitiesResource extends RestServletBase {
             result.put( "ontology", TextUtil.getBooleanProperty( props, PROP_ONTOLOGY_ENABLED, true ) );
             result.put( "connectors", TextUtil.getBooleanProperty( props, PROP_CONNECTORS_ENABLED, true ) );
             result.put( "citations", TextUtil.getBooleanProperty( props, PROP_CITATIONS_ENABLED, true ) );
+            result.put( "designSystem", TextUtil.getBooleanProperty( props, PROP_DESIGN_SYSTEM, false ) );
             // the live kill switch, not the property: the registry's flag can change at runtime (ruling P8)
             result.put( "collab", Map.of( "enabled", collabRegistry.apply( getEngine() )
                     .map( CollabSessionRegistry::isEnabled ).orElse( false ) ) );

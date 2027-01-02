@@ -3,6 +3,8 @@ import { useState, useEffect, useCallback } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import Sidebar from './components/Sidebar';
 import AdminSidebar from './components/admin/AdminSidebar';
+import { TOOL_SCOPE, ToolScopeProvider, useIsToolScreen } from './tools/ToolScope';
+import { lazyRoute } from './navigation/lazyRoute';
 import { useAuth } from './hooks/useAuth';
 import { ToastProvider } from './components/ui/ToastProvider';
 import { NavigationGuardProvider } from './navigation/NavigationGuardProvider';
@@ -11,6 +13,9 @@ import QuickOverlay from './components/QuickOverlay';
 import { useGlobalHotkeys } from './hooks/useGlobalHotkeys';
 import { runCommand } from './commands/registry';
 import { useGlobalCommands } from './commands/useGlobalCommands';
+
+// From the administration's own chunk, so that an article does not carry it; its style sheet comes with it.
+const ToolAdminSidebar = lazyRoute('AdminLayout', () => import('./components/admin/AdminLayout').then((m) => ({ default: m.ToolAdminSidebar })));
 
 // Needs the NavigationGuardProvider context, so it renders inside it rather than in App's own body.
 function GlobalCommands(props) {
@@ -45,6 +50,8 @@ export default function App() {
   const isEditorRoute = location.pathname.startsWith('/edit/');
   const isAdminRoute = location.pathname.startsWith('/admin');
   const isGraphRoute = location.pathname === '/page-graph';
+  const isToolScreen = useIsToolScreen(location.pathname);
+  const toolScope = isToolScreen ? TOOL_SCOPE : undefined;
 
   // Close mobile sidebar when user successfully authenticates. Derived during
   // render (store-previous-and-compare) rather than an effect, so the close
@@ -102,11 +109,12 @@ export default function App() {
   }, [updateAvailable]);
 
   return (
-    <ToastProvider>
+    <ToolScopeProvider on={isToolScreen}>
+    <ToastProvider containerProps={toolScope}>
     <NavigationGuardProvider>
     <NewPageProvider>
     <GlobalCommands openOverlay={openOverlay} toggleSidebar={toggleSidebar} />
-    <div className="app-layout">
+    <div className="app-layout" {...toolScope}>
       <a href="#main-content" className="skip-link">Skip to content</a>
       {updateAvailable && (
         <div className="update-toast" role="status">
@@ -119,7 +127,7 @@ export default function App() {
         <div className="sidebar-backdrop" onClick={() => setMobileOpen(false)} />
       )}
       {isAdminRoute ? (
-        <AdminSidebar />
+        isToolScreen ? <ToolAdminSidebar /> : <AdminSidebar />
       ) : (
         <Sidebar
           collapsed={sidebarCollapsed}
@@ -145,9 +153,12 @@ export default function App() {
         )}
       </main>
     </div>
-      {overlayMode !== null && <QuickOverlay mode={overlayMode} onClose={() => setOverlayMode(null)} />}
+      {overlayMode !== null && (isToolScreen
+        ? <div {...TOOL_SCOPE}><QuickOverlay mode={overlayMode} onClose={() => setOverlayMode(null)} /></div>
+        : <QuickOverlay mode={overlayMode} onClose={() => setOverlayMode(null)} />)}
     </NewPageProvider>
     </NavigationGuardProvider>
     </ToastProvider>
+    </ToolScopeProvider>
   );
 }

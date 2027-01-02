@@ -1,0 +1,828 @@
+/* The styles of the controls. A rule here names only the system's own classes and reads only tokens. */
+
+/* ============================================================
+   Fields
+   ============================================================ */
+
+/* Shared dialog/form input — matches the New Article / Login dialog fields.
+   Used by the rename dialog and the Graph/Edge explorer filter controls. */
+.ui-input {
+  width: 100%;
+  min-height: var(--control-h);
+  padding: 0 0.625rem;
+  font-family: var(--font-ui);
+  font-size: var(--font-size-md);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  color: var(--text);
+  outline: none;
+  min-width: 0;
+  transition: border-color var(--duration) var(--ease), box-shadow var(--duration) var(--ease);
+  box-sizing: border-box;
+}
+
+.ui-input::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+.ui-input:hover {
+  border-color: var(--text-muted);
+}
+
+.ui-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.ui-input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.ui-input[aria-invalid="true"]:focus {
+  box-shadow: 0 0 0 1px var(--danger);
+}
+
+.ui-input:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+textarea.ui-input {
+  padding: var(--space-sm) 0.625rem;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+[data-theme="dark"] .ui-input {
+  color-scheme: dark;
+}
+
+/* ============================================================
+   Elements
+   ============================================================ */
+
+/* A tick box and a radio button take the action colour. */
+input[type="checkbox"], input[type="radio"] {
+  accent-color: var(--accent-fill);
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+}
+
+/* ============================================================
+   Fields
+   ============================================================ */
+
+.ui-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.ui-field-label {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  color: var(--text);
+}
+
+.ui-field-required {
+  color: var(--danger);
+  margin-left: 0.125rem;
+}
+
+.ui-field-hint {
+  font-size: var(--font-size-sm);
+  color: var(--text-muted);
+}
+
+.ui-field-error {
+  font-size: var(--font-size-sm);
+  color: var(--danger);
+}
+
+.ui-check {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: var(--space-sm);
+  align-items: center;
+}
+
+.ui-check .ui-field-hint {
+  grid-column: 2;
+}
+
+.ui-radiogroup {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.ui-radiogroup legend {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  color: var(--text);
+  padding: 0;
+  margin-bottom: var(--space-xs);
+}
+
+/* ============================================================
+   Dialogs
+   ============================================================ */
+
+/* Right-aligned Cancel/confirm button row for dialogs. Lives in globals (not
+   admin.css) so reader-side dialogs get it regardless of the active route. */
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-sm);
+  margin-top: var(--space-lg);
+}
+
+/* :where() keeps these UA overrides at zero specificity so .modal-content / .search-dialog padding still wins. */
+:where(dialog.modal-dialog) {
+  padding: 0;
+  max-width: none;
+  color: inherit;
+}
+
+dialog.modal-dialog::backdrop {
+  background: var(--overlay);
+  animation: fadeIn var(--duration) var(--ease);
+}
+
+/* Native modal dialogs do not lock page scroll: freeze the viewport scroller, keeping its gutter so nothing shifts. */
+html:has(dialog.modal-dialog[open]) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
+dialog.modal-dialog {
+  /* the UA centres a modal dialog with margin:auto; the global margin reset above strips it */
+  margin: auto;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  box-shadow: 0 20px 60px var(--shadow-strong);
+  max-height: calc(100vh - 2 * var(--space-md));
+  max-height: calc(100dvh - 2 * var(--space-md));
+  overflow-y: auto;
+  width: min(560px, 90vw);
+  animation: scaleIn var(--duration) var(--ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.modal-dialog,
+    dialog.modal-dialog::backdrop {
+      animation: none;
+    }
+
+  *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+}
+
+/* ============================================================
+   Buttons
+   ============================================================ */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  min-height: var(--control-h);
+  padding: 0 0.75rem;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  line-height: 1.2;
+  border-radius: var(--radius-md);
+  transition: background var(--duration) var(--ease), border-color var(--duration) var(--ease), color var(--duration) var(--ease);
+  /* A plain button looks like .btn-secondary; .btn-ghost and the filled variants below replace it. */
+  background: var(--bg-elevated);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--elevation-control);
+}
+
+.btn:hover {
+  background: var(--bg-sunken);
+  border-color: var(--control-border);
+}
+
+.btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.btn:active {
+  background: var(--bg-chip);
+}
+
+/* The small height is for rows and toolbars (SDS-10). */
+.btn-sm {
+  min-height: var(--control-h-sm);
+  padding: 0 0.625rem;
+}
+
+.btn-primary {
+  background: var(--accent-fill);
+  color: var(--on-fill);
+  border-color: var(--accent-fill);
+}
+
+.btn-primary:hover {
+  background: var(--accent-fill-hover);
+  border-color: var(--accent-fill-hover);
+  color: var(--on-fill);
+}
+
+.btn-primary:active {
+  background: var(--accent-fill-hover);
+}
+
+.btn-ghost {
+  color: var(--text-secondary);
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.btn-ghost:hover {
+  background: var(--bg-hover);
+  border-color: transparent;
+  color: var(--text);
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  box-shadow: none;
+}
+
+/* Bordered neutral button: the safe default in a dialog (e.g. "Stay"). */
+.btn-secondary {
+  background: var(--bg-elevated);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+}
+
+.btn-secondary:hover {
+  background: var(--bg-sunken);
+  border-color: var(--control-border);
+  color: var(--text);
+}
+
+/* Destructive action: a filled button, defined with the other variants as `.btn.btn-danger`. */
+.btn.btn-danger {
+  background: var(--danger-fill);
+  border-color: var(--danger-fill);
+  color: var(--on-danger);
+}
+
+.btn.btn-danger:hover {
+  background: var(--danger-fill-hover);
+  border-color: var(--danger-fill-hover);
+  color: var(--on-danger);
+}
+
+/* ============================================================
+   Status, labels and people
+   ============================================================ */
+
+.badge {
+  display: inline-block;
+  padding: 0.0625rem var(--space-sm);
+  font-size: 0.75rem;
+  font-weight: var(--font-weight-medium);
+  line-height: 1.5;
+  border-radius: var(--radius-pill);
+}
+
+.badge-default {
+  color: var(--text-muted);
+  background: var(--bg-sunken);
+}
+
+.badge-success {
+  color: var(--success);
+  background: var(--success-bg);
+}
+
+.badge-danger {
+  color: var(--danger);
+  background: var(--danger-bg);
+}
+
+.badge-warning {
+  color: var(--warning);
+  background: var(--warning-bg);
+}
+
+.badge-secondary {
+  opacity: 0.7;
+  padding: 2px 6px;
+  font-size: 0.62rem;
+}
+
+/* ============================================================
+   Loading
+   ============================================================ */
+
+.loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-2xl);
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+/* ============================================================
+   Helpers
+   ============================================================ */
+
+/* Screen reader only — visually hidden but accessible */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
+}
+
+/* ============================================================
+   Loading
+   ============================================================ */
+
+.spinner {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.spinner-md {
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spinner-rotate 0.8s linear infinite;
+}
+
+.spinner-sm {
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spinner-rotate 0.8s linear infinite;
+}
+
+/* Disable animations under reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .spinner-md,
+    .spinner-sm {
+      animation: none;
+      border-top-color: var(--text-muted);
+    }
+
+  .wk-toast {
+      animation: none;
+      transform: none;
+    }
+}
+
+/* ============================================================
+   Notices
+   ============================================================ */
+
+.wk-toast-container {
+  /* A manual popover: top layer, so toasts stay visible above an open modal dialog. Resets the UA popover box. */
+  position: fixed;
+  inset: auto var(--space-lg) var(--space-lg) auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  overflow: visible;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  max-width: 400px;
+  pointer-events: none;
+}
+
+.wk-toast {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-md);
+  box-shadow: var(--elevation-overlay);
+  background: var(--bg-elevated);
+  border: 0;
+  font-family: var(--font-ui);
+  font-size: 0.9rem;
+  line-height: 1.4;
+  pointer-events: auto;
+  animation: toast-in var(--duration) var(--ease);
+}
+
+.wk-toast-success {
+  border-left: 4px solid var(--success);
+  background: var(--success-bg);
+}
+
+.wk-toast-error {
+  border-left: 4px solid var(--danger);
+  background: var(--danger-bg);
+}
+
+.wk-toast-info {
+  border-left: 4px solid var(--accent);
+  background: var(--bg-elevated);
+}
+
+.wk-toast-message {
+  flex: 1;
+  color: var(--text);
+}
+
+.wk-toast-success .wk-toast-message {
+  color: var(--success);
+}
+
+.wk-toast-error .wk-toast-message {
+  color: var(--danger);
+}
+
+.wk-toast .btn { flex: none; margin-left: var(--space-sm); }
+
+.wk-toast-dismiss {
+  flex-shrink: 0;
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--text-muted);
+  font-size: 1.1rem;
+  line-height: 1;
+  padding: 0 var(--space-xs);
+  border-radius: var(--radius-sm);
+  transition: color var(--duration) var(--ease);
+}
+
+.wk-toast-dismiss:hover {
+  color: var(--text);
+}
+
+@media (max-width: 600px) {
+  .wk-toast-container {
+      inset: auto var(--space-md) var(--space-md) var(--space-md);
+      max-width: none;
+    }
+}
+
+/* ============================================================
+   Fields
+   ============================================================ */
+
+.ui-select {
+  max-width: 100%; /* a native select is as wide as its longest option */
+  font: inherit;
+  font-size: var(--font-size-md);
+  min-height: var(--control-h);
+  padding: 0 1.75rem 0 0.625rem;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-elevated);
+  color: var(--text);
+  transition: border-color var(--duration) var(--ease);
+}
+
+/* The system's own arrow in place of the browser's: two gradients make a small caret, so no picture is fetched. */
+select.ui-select {
+  appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--text-secondary) 50%), linear-gradient(135deg, var(--text-secondary) 50%, transparent 50%);
+  background-position: right 0.8rem center, right 0.5rem center;
+  background-size: 0.3rem 0.3rem;
+  background-repeat: no-repeat;
+}
+
+.ui-select:hover { border-color: var(--text-muted); }
+
+.ui-select:focus { border-color: var(--accent); }
+
+.ui-select::placeholder { color: var(--text-muted); opacity: 1; }
+
+.ui-select option { background: var(--bg-elevated); color: var(--text); }
+
+/* Native date pickers and select popups follow the theme too. */
+[data-theme="dark"] .ui-select { color-scheme: dark; }
+
+/* ============================================================
+   Status, labels and people
+   ============================================================ */
+
+/* Display primitives: Avatar, Lozenge, Tag */
+.ui-avatar { --avatar-color: var(--callout-quote); display: inline-flex; align-items: center; justify-content: center; flex: none; width: 2rem; height: 2rem; color: var(--text); font-size: var(--font-size-sm); font-weight: var(--font-weight-bold); border-radius: 50%; background: color-mix(in srgb, var(--avatar-color) 22%, var(--bg-elevated)); }
+
+.ui-avatar-sm { width: 1.5rem; height: 1.5rem; font-size: 0.6875rem; }
+
+.ui-avatar-agent { border-radius: var(--radius-sm); transform: rotate(45deg); }
+
+.ui-avatar-agent .ui-avatar-initials { transform: rotate(-45deg); }
+
+/* A status is a pill with a quiet fill, in sentence case (SDS-14, SDS-24). */
+.ui-lozenge { display: inline-block; padding: 0.0625rem var(--space-sm); border-radius: var(--radius-pill); font-size: 0.75rem; font-weight: var(--font-weight-medium); line-height: 1.5; white-space: nowrap; }
+
+.ui-lozenge-todo { background: var(--bg-chip); color: var(--text-secondary); }
+
+.ui-lozenge-progress { background: var(--accent-soft); color: var(--active-link); }
+
+.ui-lozenge-done { background: color-mix(in srgb, var(--success) 16%, var(--bg-elevated)); color: var(--text); }
+
+.ui-lozenge-warning { background: var(--warning-bg); color: var(--warning); box-shadow: inset 0 0 0 1px var(--warning); }
+
+/* A label is a pill with an edge and no fill: the text is the information. */
+.ui-tag { display: inline-flex; align-items: center; border: 1px solid var(--border-strong); border-radius: var(--radius-pill); padding: 0 var(--space-sm); gap: 0.3125rem; font-size: 0.75rem; line-height: 1.5; color: var(--text-secondary); }
+
+.ui-tag-dot { width: 0.5rem; height: 0.5rem; border-radius: 50%; flex: none; }
+
+.ui-tag-remove { display: inline-flex; align-items: center; border: 0; background: none; color: inherit; cursor: pointer; padding: 0; margin-right: -0.125rem; border-radius: 50%; }
+
+.ui-tag-remove:hover { color: var(--danger); }
+
+/* ============================================================
+   Fields
+   ============================================================ */
+
+/* --- Combobox and Menu --- */
+/* At 16px iOS Safari does not zoom the page when a field takes focus. */
+@media (pointer: coarse) {
+  .ui-input, .ui-select, .ui-combobox-input { font-size: 16px; }
+}
+
+/* ============================================================
+   Combobox
+   ============================================================ */
+
+.ui-combobox { position: relative; }
+
+.ui-combobox-input { width: 100%; box-sizing: border-box; padding-right: 1.75rem; }
+
+/* A chooser shows that it opens: the same small arrow a select has. */
+.ui-combobox::after {
+  content: ""; position: absolute; right: 0.7rem; top: 0.7rem; width: 0.4rem; height: 0.4rem; pointer-events: none;
+  border-right: 1.5px solid var(--text-secondary); border-bottom: 1.5px solid var(--text-secondary); transform: rotate(45deg);
+}
+
+/* Placed by the component from the input's rectangle (fixed, in the top layer as a popover), so no scrolling ancestor
+   such as a dialog clips it. */
+.ui-combobox-list {
+  position: fixed; z-index: 20; inset: auto; box-sizing: border-box; color: var(--text);
+  margin: 0; padding: 0.25rem 0; list-style: none; max-height: 16rem; overflow-y: auto;
+  background: var(--bg-elevated); border: 0; border-radius: var(--radius-lg);
+  box-shadow: var(--elevation-overlay); font-size: var(--font-size-md);
+}
+
+.ui-combobox-group { margin: 0; padding: 0; list-style: none; }
+
+.ui-combobox-group-label { padding: 0.35rem 0.75rem 0.15rem; font-size: 0.75rem; font-weight: var(--font-weight-medium); color: var(--text-muted); }
+
+.ui-combobox-option { display: flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0.75rem; cursor: pointer; color: var(--text); }
+
+.ui-combobox-option.is-active { background: var(--bg-hover); }
+
+.ui-combobox-option.is-selected { background: var(--accent-soft); }
+
+.ui-combobox-hint { margin-left: auto; font-size: var(--font-size-sm); color: var(--text-muted); }
+
+.ui-combobox-empty { padding: 0.4rem 0.75rem; color: var(--text-muted); }
+
+/* ============================================================
+   Menus
+   ============================================================ */
+
+.ui-menu { position: relative; display: inline-block; }
+
+.ui-menu-button {
+  display: inline-flex; align-items: center; justify-content: center; padding: 0.3rem;
+  background: transparent; border: 1px solid transparent; border-radius: var(--radius-md); color: var(--text); cursor: pointer;
+}
+
+.ui-menu-button:hover { background: var(--bg-hover); }
+
+.ui-menu-list {
+  position: absolute; z-index: 20; top: calc(100% + 4px); min-width: 11rem; padding: 0.25rem;
+  background: var(--bg-elevated); border: 0; border-radius: var(--radius-lg);
+  box-shadow: var(--elevation-overlay);
+}
+
+.ui-menu-list-end { right: 0; }
+
+.ui-menu-list-start { left: 0; }
+
+.ui-menu-item {
+  display: block; width: 100%; text-align: left; padding: 0.375rem 0.625rem; font: inherit; font-size: var(--font-size-md);
+  background: transparent; border: 0; border-radius: var(--radius-sm); color: var(--text); cursor: pointer;
+}
+
+.ui-menu-item:hover:not(:disabled), .ui-menu-item:focus-visible { background: var(--bg-hover); }
+
+.ui-menu-item:disabled { color: var(--text-muted); cursor: not-allowed; }
+
+.ui-menu-item.is-danger { color: var(--danger); }
+
+/* An item's key, after its name. */
+.ui-menu-hint { float: right; margin-left: var(--space-lg); color: var(--text-muted); }
+
+/* A new group of actions starts under a line. */
+.ui-menu-item.is-divided { position: relative; margin-top: 0.5rem; }
+
+.ui-menu-item.is-divided::before { content: ""; position: absolute; left: -0.25rem; right: -0.25rem; top: -0.25rem; border-top: 1px solid var(--border); }
+
+/* ============================================================
+   Values edited in place
+   ============================================================ */
+
+.ui-inline-edit {
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  padding: 0.2rem 0.4rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  cursor: pointer;
+}
+
+/* It shows that it can be edited before it is clicked (SDS-12): an edge on hover and on focus. */
+.ui-inline-edit:hover { background: var(--bg-hover); border-color: var(--border-strong); }
+
+.ui-inline-edit:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.ui-inline-edit-static { padding: 0.2rem 0.4rem; display: inline-block; }
+
+.ui-inline-edit-editor { display: inline-flex; flex-direction: column; gap: 0.2rem; }
+
+.ui-inline-edit-input { min-width: 4rem; }
+
+.ui-inline-edit-error { color: var(--danger); font-size: var(--font-size-sm); }
+
+/* ============================================================
+   Elements
+   ============================================================ */
+
+/* A file input's own button looks like the app's small buttons. */
+input[type="file"] { font: inherit; font-size: 0.85rem; color: var(--text-secondary); }
+
+input[type="file"]::file-selector-button {
+  font: inherit; font-weight: 500; margin-right: var(--space-sm); padding: 0.25rem 0.6rem; cursor: pointer;
+  color: var(--text); background: var(--bg-elevated); border: 1px solid var(--border-strong); border-radius: var(--radius-md);
+  min-height: var(--control-h-sm);
+}
+
+input[type="file"]::file-selector-button:hover { background: var(--bg-hover); }
+
+/* ============================================================
+   Page header
+   ============================================================ */
+
+/* How every page starts (SDS-22): the places above it, its title, and its acts at the right. */
+.ui-page-header { margin-bottom: var(--space-md); }
+
+.ui-page-header-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm) var(--space-md); min-height: var(--control-h); }
+
+.ui-page-header-row .ui-page-title { margin: 0; min-width: 0; }
+
+.ui-page-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); margin-left: auto; }
+
+/* A breadcrumb: quiet links, parted by a drawn chevron (no character, so nothing is read out between them). */
+.ui-crumbs { font-size: var(--font-size-sm); margin-bottom: var(--space-xs); }
+
+.ui-crumbs ol { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) 0; list-style: none; margin: 0; padding: 0; }
+
+.ui-crumbs li { display: inline-flex; align-items: center; }
+
+.ui-crumbs li + li::before { content: ""; width: 0.3125rem; height: 0.3125rem; margin: 0 0.5rem 0 0.25rem; border-top: 1.5px solid var(--text-muted); border-right: 1.5px solid var(--text-muted); transform: rotate(45deg); flex: none; }
+
+.ui-crumbs a { color: var(--text-secondary); text-decoration: none; border-radius: var(--radius-sm); }
+
+.ui-crumbs a:hover { color: var(--accent-hover); text-decoration: underline; }
+
+/* ============================================================
+   Product mark
+   ============================================================ */
+
+/* The product mark (SDS-04): one tile for the suite, and the product is the shape cut out of it. */
+.ui-mark { flex: none; display: block; }
+
+.ui-mark-a { stop-color: var(--mark-a); }
+
+.ui-mark-b { stop-color: var(--mark-b); }
+
+.ui-mark-cut { fill: var(--mark-cut); }
+
+.ui-mark-line { fill: none; stroke: var(--mark-cut); stroke-width: 2; stroke-linecap: round; }
+
+.ui-mark-fold { fill: var(--mark-b); }
+
+.ui-mark-faint { opacity: 0.45; }
+
+/* ============================================================
+   Dialogs
+   ============================================================ */
+
+/* Modal overlay — reusable */
+.modal-content {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 20px 60px var(--shadow-strong);
+  padding: var(--space-xl);
+  animation: scaleIn var(--duration) var(--ease);
+}
+
+/* ============================================================
+   Empty places
+   ============================================================ */
+
+/* Empty state */
+.ui-empty {
+  text-align: center;
+  padding: var(--space-2xl);
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+}
+
+/* ── Empty state ─────────────────────────────────────────────────── */
+.ui-empty {
+  text-align: center; padding: var(--space-2xl) var(--space-md); color: var(--text-muted);
+}
+
+.ui-empty-message { font-family: var(--font-ui); font-size: 0.9375rem; margin: 0 0 var(--space-md); }
+
+.ui-empty-action { display: flex; justify-content: center; gap: var(--space-sm); }
+
+.ui-empty-icon { margin-bottom: var(--space-lg); font-size: 2.5rem; }
+
+/* ============================================================
+   Page header
+   ============================================================ */
+
+/* The one heading of a page. */
+.ui-page-title { font-family: var(--font-display); font-size: var(--font-size-2xl); font-weight: var(--font-weight-bold); letter-spacing: -0.015em; line-height: 1.3; margin: 0 0 var(--space-sm); overflow-wrap: anywhere; }
+
+/* A title that is a link is underlined: its colour alone sets it apart by less than 3:1. */
+.ui-page-title a { text-decoration: underline; }
+
+/* ============================================================
+   Dialogs
+   ============================================================ */
+
+/* The dialog a form opens in. */
+dialog.modal-dialog.ui-form-dialog { width: min(640px, 94vw); box-sizing: border-box; }
+
+.ui-form-title { margin: 0 0 var(--space-sm); font-size: 1.125rem; font-weight: var(--font-weight-bold); letter-spacing: -0.01em; }
+
+/* ============================================================
+   Movement the controls use
+   ============================================================ */
+
+@keyframes fadeIn {
+  from { opacity: 0.01; }
+  to { opacity: 1; }
+}
+
+@keyframes scaleIn {
+  from { opacity: 0.01; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes spinner-rotate {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

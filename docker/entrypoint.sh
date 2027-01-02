@@ -109,6 +109,8 @@
 #   WIKANTIK_SSO_CLAIM_FULL_NAME IdP claim mapped to display name (default "name")
 #   WIKANTIK_SSO_CLAIM_EMAIL     IdP claim mapped to email (default "email")
 #                                redirect_uri = WIKANTIK_BASE_URL + /sso/callback
+#   WIKANTIK_UI_DESIGN_SYSTEM    "true" draws the administration screens with the Simple Agility design
+#                                system (default: ini bundle default = false)
 #   WIKANTIK_GENAI_MODE          GenAI ceiling control: full | none (legacy "embeddings-only" = full)
 #                                (default: ini bundle default = full)
 #   WIKANTIK_EMBEDDING_BATCH_SIZE
@@ -406,6 +408,16 @@ if [ -n "${WIKANTIK_VERSIONING_CACHE_SIZE:-}" ]; then
 
 # VersioningFileProvider property cache size (entrypoint-injected from env).
 wikantik.versioningFileProvider.cacheSize = ${WIKANTIK_VERSIONING_CACHE_SIZE}
+EOF
+fi
+
+# Optional: the Simple Agility design system on the administration screens.
+#   WIKANTIK_UI_DESIGN_SYSTEM — true | false (default: ini bundle default = false).
+if [ -n "${WIKANTIK_UI_DESIGN_SYSTEM:-}" ]; then
+  cat >> "${CONF_DIR}/wikantik-custom.properties" <<EOF
+
+# Design system on the tool screens (entrypoint-injected from env).
+wikantik.ui.designSystem = ${WIKANTIK_UI_DESIGN_SYSTEM}
 EOF
 fi
 

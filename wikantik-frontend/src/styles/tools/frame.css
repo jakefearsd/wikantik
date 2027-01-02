@@ -19,6 +19,9 @@
 .site-place:hover { background: var(--bg-hover); color: var(--text); }
 .site-place.is-active { background: var(--accent-soft); color: var(--active-link); font-weight: var(--font-weight-medium); }
 .site-create { white-space: nowrap; }
+/* Edit and Rename of the article below (components/PageView.jsx). Empty, it takes no room. */
+.site-page { flex: none; display: flex; gap: var(--space-xs); white-space: nowrap; }
+.site-page:empty { display: none; }
 .site-icon-button {
   position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--control-h); height: var(--control-h); padding: 0;
   border: 0; border-radius: var(--radius-md); background: none; color: var(--text-secondary); cursor: pointer;
@@ -70,14 +73,21 @@
 /* ---- The footer ---- */
 .site-footer { flex-wrap: wrap; gap: var(--space-xs) var(--space-lg); padding: var(--space-lg) var(--space-md); font-size: var(--font-size-sm); }
 
-@media (max-width: 1100px) { .site-search kbd { display: none; } }
+/* With an article's buttons in it the bar is full from here down: a long name is cut shorter, then the words go. */
+@media (max-width: 1280px) {
+  .site-search kbd { display: none; }
+  .site-person .ui-identity-name { max-width: 4.5rem; }
+}
+@media (max-width: 900px) {
+  .site-create-word, .site-page-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
 
 @media (max-width: 768px) {
   /* The words go, their names stay with the buttons; every target is 40 pixels at least. */
   .site-bar { gap: var(--space-xs); padding: 0 var(--space-sm); }
   .site-brand { min-width: 2.5rem; min-height: 2.5rem; justify-content: center; margin-right: auto; }
-  .site-brand > span, .site-create-word, .site-search-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .site-icon-button, .site-search, .site-create { flex: none; width: 2.5rem; min-width: 2.5rem; height: 2.5rem; min-height: 2.5rem; padding: 0; justify-content: center; }
+  .site-brand > span, .site-search-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .site-icon-button, .site-search, .site-create, .site-page > .btn { flex: none; width: 2.5rem; min-width: 2.5rem; height: 2.5rem; min-height: 2.5rem; padding: 0; justify-content: center; }
   .site-search { margin-left: 0; border: 0; background: none; color: var(--text-secondary); }
   .site-person { min-width: 6.5rem; }
   .site-person :is(.btn, .ui-identity-button) { min-width: 2.5rem; min-height: 2.5rem; }

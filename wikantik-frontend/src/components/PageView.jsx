@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { useParams, Link, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import { usePageView, useDeletePage, useRenamePage, useAssignBlockId } from '../queries/pages';
 import {
@@ -27,6 +28,7 @@ import Spinner from './ui/Spinner';
 import PageMeta from './PageMeta';
 import Breadcrumbs from './Breadcrumbs';
 import { PlaceCrumbs } from './ReadingParts';
+import { usePageActionPlaces } from '../tools/barSlot';
 import { isDesignOn, proseClass, todayStyle } from '../tools/designOn';
 import TableOfContents from './TableOfContents';
 import { extractHeadings } from '../utils/headings';
@@ -186,6 +188,7 @@ export default function PageView() {
   });
 
   const articleRef = useRef(null);
+  const places = usePageActionPlaces();
 
   // Analytics context: the loaded page's canonical_id and primary cluster (frontmatter keys, first entry when a
   // list). Only a page the server names as the route does (an alias or case variant is not counted).
@@ -657,6 +660,17 @@ export default function PageView() {
       <ChangeNotesPanel pageName={name} canEdit={!!page?.permissions?.edit} />
     </>
   );
+  // Edit and Rename stand in the top bar where there is one with room for them, in reach however far one has read.
+  const edit = page.permissions?.edit && (
+    <Link to={`/edit/${name}`} className={places.edit ? 'btn' : 'btn btn-ghost'} title={places.edit ? 'Edit' : undefined} data-testid="edit-page-link">
+      <Icon name="edit" title={places.edit ? undefined : 'Edit'} size={15} /> <span className="site-page-word">Edit</span>
+    </Link>
+  );
+  const rename = page.permissions?.rename && (
+    <button type="button" className={places.rename ? 'btn' : 'btn btn-ghost'} data-testid="rename-page-button" onClick={() => { setShowRename(true); setNewName(name); setRenameError(null); }}>
+      Rename
+    </button>
+  );
   const actions = (
     <div className="reading-actions" style={todayStyle({ display: 'flex', gap: 'var(--space-sm)', flexShrink: 0 })}>
       {threads.length > 0 && (
@@ -669,16 +683,8 @@ export default function PageView() {
           Export this cluster
         </button>
       )}
-      {page.permissions?.edit && (
-        <Link to={`/edit/${name}`} className="btn btn-ghost" data-testid="edit-page-link">
-          <Icon name="edit" title="Edit" size={15} /> Edit
-        </Link>
-      )}
-      {page.permissions?.rename && (
-        <button className="btn btn-ghost" data-testid="rename-page-button" onClick={() => { setShowRename(true); setNewName(name); setRenameError(null); }}>
-          Rename
-        </button>
-      )}
+      {!places.edit && edit}
+      {!places.rename && rename}
       {page.permissions?.delete && (
         <button className="btn btn-ghost btn-danger" data-testid="delete-page-button" onClick={() => { setConfirmDelete(true); setDeleteError(null); }}>
           <Icon name="trash" title="Delete" size={15} /> Delete
@@ -703,6 +709,8 @@ export default function PageView() {
         <PageMeta page={page} />
         {!on && actions}
       </div>
+      {places.edit && createPortal(edit, places.edit)}
+      {places.rename && createPortal(rename, places.rename)}
 
       <Modal
         isOpen={confirmDelete}

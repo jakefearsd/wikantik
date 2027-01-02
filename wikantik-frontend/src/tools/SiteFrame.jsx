@@ -28,6 +28,7 @@ import { HOME_PAGE, HOME_PATH } from '../utils/homePage';
 import { formatKeys } from '../utils/keyHints';
 import { BLOG_URL } from '../utils/siteLinks';
 import { staffSignInHref } from '../utils/staffSignIn';
+import { setBarSlot } from './barSlot';
 
 const PHONE = '(max-width: 768px)';
 /** From here down the main places stand in the navigation: the bar has no room for them on one line. */
@@ -170,6 +171,7 @@ export function TopBar({ menuOpen, onMenu, collapsed, onCollapse, onSearch }) {
       <Link to={HOME_PATH} className="site-brand"><ProductMark product="wiki" size={26} /><span>Wikantik</span></Link>
       {!narrow && <Places className="site-places" />}
       {user?.canCreatePages && <Create onImport={() => setDialog('import')} />}
+      <div className="site-page" ref={setBarSlot} />
       <button type="button" className="site-search" data-testid="sidebar-search-trigger" onClick={onSearch}>
         <Icon name="search" size={16} /><span className="site-search-word">Search or go to a page</span><kbd aria-hidden="true">{formatKeys('Mod-K')}</kbd>
       </button>

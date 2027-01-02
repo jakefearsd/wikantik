@@ -2,7 +2,7 @@
 // Inline SVG icon component with named paths.
 
 const iconPaths = {
-  edit: 'M3 17.25V21h3.75L17.81 9.94M21 7a2.828 2.828 0 1 1-4 4L7.79 19.25',
+  edit: 'M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3zM14.5 5.5l4 4',
   trash: 'M19 6h-3.5V4a2 2 0 0 0-2-2h-3a2 2 0 0 0-2 2v2H5m1 0v14a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V6M9 9v6M15 9v6',
   comment: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z',
   search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16M21 21l-4.35-4.35',

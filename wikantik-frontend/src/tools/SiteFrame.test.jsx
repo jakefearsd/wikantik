@@ -50,6 +50,15 @@ describe('the top bar', () => {
     names.forEach((name, i) => expect(parts[i]).toHaveAccessibleName(name instanceof RegExp ? expect.stringMatching(name) : name));
   });
 
+  it('keeps a place for the buttons of the page between Create and the search', () => {
+    as(MARTA);
+    bar();
+    const place = document.querySelector('.site-page');
+    expect(place).toBeEmptyDOMElement();
+    expect(place.previousElementSibling).toContainElement(screen.getByRole('button', { name: 'Create' }));
+    expect(place.nextElementSibling).toBe(screen.getByTestId('sidebar-search-trigger'));
+  });
+
   it('shows who is signed in and passes only what the session knows', () => {
     as(MARTA);
     bar();

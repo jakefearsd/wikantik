@@ -196,6 +196,7 @@ describe('the side navigation', () => {
     as(MARTA);
     nav();
     expect(screen.getByRole('button', { name: /Your pages/ })).toBeInTheDocument();
+    expect(screen.queryAllByRole('heading')).toEqual([]); // the headings of a page are its article's
     expect(screen.getByRole('button', { name: /Recently viewed/ })).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: /Hand Saws/ })).toBeInTheDocument();
   });

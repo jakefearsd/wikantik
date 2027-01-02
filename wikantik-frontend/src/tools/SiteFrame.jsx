@@ -186,7 +186,7 @@ function Yours({ user, onNavigate }) {
   const toPage = (p) => <Link key={p.slug} to={`/wiki/${p.slug}`} className="sidebar-link" onClick={onNavigate}>{p.title}</Link>;
   return (
     <section className="site-nav-part" aria-label="Yours">
-      <h2 className="site-nav-title">Yours</h2>
+      <div className="site-nav-title">Yours</div>
       {drafts.length > 0 && (
         <CollapsibleSection id="drafts" title="Unsaved drafts" count={drafts.length}>
           {drafts.map((d) => (
@@ -224,12 +224,12 @@ export function SideNav({ open, collapsed, onClose }) {
           {narrow && <Places className="site-nav-places" onNavigate={onClose} />}
           {user.authenticated && <Yours user={user} onNavigate={onClose} />}
           <nav className="site-nav-part" aria-label="Clusters">
-            <h2 className="site-nav-title">Clusters</h2>
+            <div className="site-nav-title">Clusters</div>
             <ClusterTree activePage={activePage} onNavigate={onClose} />
           </nav>
           {isAdmin(user) && (
             <nav className="site-nav-part" aria-label="Upkeep">
-              <h2 className="site-nav-title">Upkeep</h2>
+              <div className="site-nav-title">Upkeep</div>
               <Link to="/wiki/UnusedPages" className="sidebar-link" onClick={onClose}>Unused pages</Link>
               <Link to="/wiki/UndefinedPages" className="sidebar-link" onClick={onClose}>Undefined pages</Link>
             </nav>

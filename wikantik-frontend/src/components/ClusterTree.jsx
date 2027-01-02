@@ -63,7 +63,8 @@ export default function ClusterTree({ activePage, onNavigate = () => {} }) {
   const on = isDesignOn();
   // Always in view with the design system on: drawn once, with the page's cluster open, so that nothing in it moves.
   const undecided = on && !!activePage && pageClusterQuery.isPending;
-  if (clusters === null || undecided) return <div className="personal-empty">Loading…</div>;
+  // What stands below the tree stays out of view until the tree has its height.
+  if (clusters === null || undecided) return <div className="personal-empty" style={on ? { minHeight: '100vh' } : undefined}>Loading…</div>;
   if (clusters === false) return <div className="personal-empty">Couldn't load the clusters.</div>;
   if (clusters.length === 0) return <div className="personal-empty">No clusters yet.</div>;
 

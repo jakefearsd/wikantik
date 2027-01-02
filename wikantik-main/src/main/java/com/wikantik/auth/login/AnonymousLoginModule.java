@@ -19,6 +19,7 @@
 package com.wikantik.auth.login;
 
 import org.apache.logging.log4j.LogManager;
+import com.wikantik.auth.SessionTag;
 import org.apache.logging.log4j.Logger;
 import com.wikantik.auth.WikiPrincipal;
 import com.wikantik.util.HttpUtil;
@@ -83,8 +84,8 @@ public class AnonymousLoginModule extends AbstractLoginModule
             final HttpServletRequest request = hcb.getRequest();
             final WikiPrincipal ipAddr = new WikiPrincipal( HttpUtil.getRemoteAddress(request) );
             final HttpSession session = request.getSession( false );
-            final String sid = (session == null) ? NULL : session.getId();
-            LOG.debug("Logged in session ID={}; IP={}", sid, ipAddr);
+            final String sid = SessionTag.of( session );
+            LOG.debug("Logged in session {}; IP={}", sid, ipAddr);
             // If login succeeds, commit these principals/roles
             principals.add( ipAddr );
             return true;

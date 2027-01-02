@@ -6,6 +6,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Security: no log line holds the id of a browser session any more; whoever read one could take the session over. Denied administration requests (`Admin access denied`, field `session=`, formerly `sessionId=`) and debug lines name a session by the first 8 digits of a hash.
+- Fixed: a link from another site to the single sign-on callback with `?error=` no longer makes the reader's next sign-in fail once. An error counts as a cancellation only with the `state` of the sign-in under way.
+
 ## [2.14.2] - 2027-01-02
 
 - Changed: an access token of an identity provider (a bearer credential that begins with `eyJ`) on `GET /api/pages/{name}` and `GET /api/structure/pages` is answered 401 when this wiki takes none, because `wikantik.serviceTokens.*` is blank or cannot be used. It was ignored, so a program read as a guest and could not tell. An API key and every other credential there are treated as before. An install behind a proxy that passes its users' tokens on to the wiki must stop passing them.

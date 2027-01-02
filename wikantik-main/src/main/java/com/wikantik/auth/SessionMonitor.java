@@ -165,7 +165,7 @@ public class SessionMonitor implements HttpSessionListener {
      * Called by {@link ConcurrentHashMap#computeIfAbsent} — guaranteed to run at most once per key.
      */
     private Session createGuestSession( final String sessionId ) {
-        LOG.debug( "Session for session ID={}... not found. Creating guestSession()", sessionId );
+        LOG.debug( "Session {} not found. Creating guestSession()", SessionTag.ofId( sessionId ) );
         return Wiki.session().guest( engine );
     }
 
@@ -303,7 +303,7 @@ public class SessionMonitor implements HttpSessionListener {
     @Override
     public void sessionCreated( final HttpSessionEvent se ) {
         final HttpSession session = se.getSession();
-        LOG.debug( "Created session: {}.", session.getId() );
+        LOG.debug( "Created session: {}.", SessionTag.of( session ) );
     }
 
     /**
@@ -317,7 +317,7 @@ public class SessionMonitor implements HttpSessionListener {
         for( final SessionMonitor monitor : monitors.values() ) {
             final Session storedSession = monitor.findSession( session );
             monitor.remove( session );
-            LOG.debug( "Removed session {}.", session.getId() );
+            LOG.debug( "Removed session {}.", SessionTag.of( session ) );
             if( storedSession != null ) {
                 // The container-created instance has no engine and no listeners: fire on the monitor that holds the session.
                 monitor.fireEvent( WikiSecurityEvent.SESSION_EXPIRED, storedSession.getLoginPrincipal(), storedSession );

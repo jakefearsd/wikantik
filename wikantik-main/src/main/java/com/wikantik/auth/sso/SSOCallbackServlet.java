@@ -19,6 +19,7 @@
 package com.wikantik.auth.sso;
 
 import org.apache.logging.log4j.LogManager;
+import com.wikantik.auth.SessionTag;
 import org.apache.logging.log4j.Logger;
 import com.wikantik.api.core.Engine;
 import com.wikantik.api.spi.Wiki;
@@ -262,8 +263,8 @@ public class SSOCallbackServlet extends HttpServlet {
      * and again by {@code login()}, and a response that is already committed silently
      * discards the second cookie, leaving the browser with a stale ID that resolves to a fresh guest. The landing
      * redirect is therefore held ({@link HeldRedirectResponse}) until after {@code login()}; the committed flag is
-     * still logged because a response that a page was written to commits early. The session ID lets the log
-     * line be matched against the access log.</p>
+     * still logged because a response that a page was written to commits early. The session's tag lets the
+     * line be matched against others about the same session.</p>
      */
     private void logIfStillAnonymous( final HttpServletRequest request, final boolean committedBeforeLogin ) {
         try {
@@ -272,10 +273,10 @@ public class SSOCallbackServlet extends HttpServlet {
                 return;
             }
             LOG.warn( "SSO callback completed but the WikiSession is still anonymous "
-                    + "(sessionId={}, responseCommittedBeforeLogin={}). See issue #49: if the "
+                    + "(session={}, responseCommittedBeforeLogin={}). See issue #49: if the "
                     + "committed flag is true, the post-login session-ID rotation could not emit "
                     + "its Set-Cookie and the browser is holding a stale JSESSIONID.",
-                request.getSession( false ) == null ? "(none)" : request.getSession( false ).getId(),
+                SessionTag.of( request.getSession( false ) ),
                 committedBeforeLogin );
         } catch ( final RuntimeException e ) {
             // A diagnostic must never be able to break the login it is observing.

@@ -19,6 +19,7 @@
 package com.wikantik.auth.login;
 
 import org.apache.logging.log4j.LogManager;
+import com.wikantik.auth.SessionTag;
 import org.apache.logging.log4j.Logger;
 import com.wikantik.auth.WikiPrincipal;
 import com.wikantik.util.HttpUtil;
@@ -82,14 +83,14 @@ public class CookieAssertionLoginModule extends AbstractLoginModule {
             handler.handle( callbacks );
             final HttpServletRequest request = hcb.getRequest();
             final HttpSession session = ( request == null ) ? null : request.getSession( false );
-            final String sid = ( session == null ) ? NULL : session.getId();
+            final String sid = SessionTag.of( session );
             final String name = (request != null) ? getUserCookie( request ) : null;
             if ( name == null ) {
-                LOG.debug( "No cookie {} present in session ID=:  {}", PREFS_COOKIE_NAME, sid );
+                LOG.debug( "No cookie {} present in session {}", PREFS_COOKIE_NAME, sid );
                 throw new FailedLoginException( "The user cookie was not found." );
             }
 
-            LOG.debug( "Logged in session ID={}; asserted={}", sid, name );
+            LOG.debug( "Logged in session {}; asserted={}", sid, name );
             // If login succeeds, commit these principals/roles
             principals.add( new WikiPrincipal( name, WikiPrincipal.FULL_NAME ) );
             return true;

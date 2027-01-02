@@ -19,6 +19,7 @@
 package com.wikantik;
 
 import org.apache.logging.log4j.LogManager;
+import com.wikantik.auth.SessionTag;
 import org.apache.logging.log4j.Logger;
 import com.wikantik.api.core.Command;
 import com.wikantik.core.subsystem.CoreSubsystemBridge;
@@ -240,8 +241,7 @@ public class WikiContext implements Context, Command {
 
         // Debugging...
         final HttpSession httpSession = ( request == null ) ? null : request.getSession( false );
-        final String sid = httpSession == null ? "(null)" : httpSession.getId();
-        LOG.debug( "Creating WikiContext for session ID={}; target={}", sid, getName() );
+        LOG.debug( "Creating WikiContext for session {}; target={}", SessionTag.of( httpSession ), getName() );
 
         // Figure out what template to use
         setDefaultTemplate( request );

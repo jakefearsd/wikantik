@@ -19,6 +19,7 @@
 package com.wikantik.auth.login;
 
 import org.apache.logging.log4j.LogManager;
+import com.wikantik.auth.SessionTag;
 import org.apache.logging.log4j.Logger;
 import com.wikantik.api.core.Engine;
 import com.wikantik.auth.NoSuchPrincipalException;
@@ -95,14 +96,14 @@ public class WebContainerLoginModule extends AbstractLoginModule {
                 throw new LoginException( "No Http request supplied." );
             }
             final HttpSession session = request.getSession(false);
-            final String sid = (session == null) ? NULL : session.getId();
+            final String sid = SessionTag.of( session );
             Principal principal = request.getUserPrincipal();
             if ( principal == null ) {
                 // If no Principal in request, try the remoteUser
-                LOG.debug( "No userPrincipal found for session ID={}", sid);
+                LOG.debug( "No userPrincipal found for session {}", sid);
                 userId = request.getRemoteUser();
                 if ( userId == null ) {
-                    LOG.debug( "No remoteUser found for session ID={}", sid);
+                    LOG.debug( "No remoteUser found for session {}", sid);
                     throw new FailedLoginException( "No remote user found" );
                 }
                 principal = new WikiPrincipal( userId, WikiPrincipal.LOGIN_NAME );

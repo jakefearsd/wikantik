@@ -55,8 +55,6 @@ public abstract class AbstractLoginModule implements LoginModule {
 
     protected Subject subject;
 
-    protected static final String NULL = "(null)";
-
     /**
      * Aborts the login; called if the LoginContext's overall authentication
      * failed. (the relevant REQUIRED, REQUISITE, SUFFICIENT and OPTIONAL

@@ -180,12 +180,21 @@ final class OidcSsoClient implements SsoClient {
         }
         if( request.getParameter( "error" ) != null ) {
             LOG.warn( "The identity provider reports that the sign-in did not take place: {}", oneLine( request.getParameter( "error" ) ) );
-            request.getSession().setAttribute( cancelledAttribute, Boolean.TRUE );
+            if( answersTheSignInUnderWay( request ) ) {
+                request.getSession().setAttribute( cancelledAttribute, Boolean.TRUE );
+            }
             return new SsoAnswer.Cancelled();
         }
         final SsoAssertion assertion = signIn( request );
         request.getSession().removeAttribute( cancelledAttribute );
         return new SsoAnswer.SignedIn( assertion );
+    }
+
+    /** False for an error that any site can put in a link to the callback address: it must not spoil the next sign-in. */
+    private boolean answersTheSignInUnderWay( final HttpServletRequest request ) {
+        final HttpSession session = request.getSession( false );
+        return session != null && session.getAttribute( requestAttribute ) instanceof OAuth2AuthorizationRequest sent
+                && sent.getState().equals( request.getParameter( "state" ) );
     }
 
     /** The provider's session that a logout token names; null when the token cannot be believed or names none. */

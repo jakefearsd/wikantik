@@ -19,6 +19,7 @@
 package com.wikantik.rest;
 
 import com.wikantik.api.core.Engine;
+import com.wikantik.auth.SessionTag;
 import com.wikantik.api.core.Session;
 import com.wikantik.api.spi.Wiki;
 import com.wikantik.auth.AuthorizationManager;
@@ -143,11 +144,11 @@ public class AdminAuthFilter implements Filter {
         // before this change — same decision, same single audit event.
         if ( !hasAreaGrant( authMgr, session, req ) && !authMgr.checkPermission( session, adminPerm ) ) {
             // WARN so operators can correlate "I got logged out" reports with the
-            // exact request that produced the 403. Includes session ID + principal
-            // + path so a bouncing/changing JSESSIONID is visible at a glance.
-            LOG.warn( "Admin access denied: path={} sessionId={} principal={} authenticated={}",
+            // exact request that produced the 403. Includes the session's tag (never
+            // its id) + principal + path so a bouncing/changing JSESSIONID is visible at a glance.
+            LOG.warn( "Admin access denied: path={} session={} principal={} authenticated={}",
                 req.getRequestURI(),
-                req.getSession( false ) != null ? req.getSession( false ).getId() : "(none)",
+                SessionTag.of( req.getSession( false ) ),
                 session.getLoginPrincipal() != null ? session.getLoginPrincipal().getName() : "(null)",
                 session.isAuthenticated() );
             resp.setStatus( HttpServletResponse.SC_FORBIDDEN );

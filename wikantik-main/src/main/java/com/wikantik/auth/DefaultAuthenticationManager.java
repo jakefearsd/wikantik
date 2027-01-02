@@ -446,8 +446,7 @@ public class DefaultAuthenticationManager implements AuthenticationManager {
         }
 
         final HttpSession session = request.getSession( false );
-        final String sid = ( session == null ) ? "(null)" : session.getId();
-        LOG.debug( "Invalidating Session for session ID= {}", sid );
+        LOG.debug( "Invalidating Session for session {}", SessionTag.of( session ) );
         // Retrieve the associated Session and clear the Principal set
         final Session wikiSession = Wiki.session().find( engine, request );
         final Principal originalPrincipal = wikiSession.getLoginPrincipal();

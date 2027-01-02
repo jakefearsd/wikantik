@@ -101,6 +101,40 @@ class AdminAuthFilterTest {
         verify( response ).setStatus( HttpServletResponse.SC_FORBIDDEN );
     }
 
+    /** Whoever reads a session id in the log can take the session over. */
+    @Test
+    void theDenialIsLoggedWithoutTheSessionsId() throws Exception {
+        final HttpServletRequest request = HttpMockFactory.createIsolatedHttpRequest( "/admin/users" );
+        Mockito.doReturn( "GET" ).when( request ).getMethod();
+        final HttpServletResponse response = HttpMockFactory.createHttpResponse();
+        Mockito.doReturn( new PrintWriter( new StringWriter() ) ).when( response ).getWriter();
+        final java.util.List< String > lines = new java.util.concurrent.CopyOnWriteArrayList<>();
+        final var appender = new org.apache.logging.log4j.core.appender.AbstractAppender( "denials", null, null, true,
+                org.apache.logging.log4j.core.config.Property.EMPTY_ARRAY ) {
+            @Override
+            public void append( final org.apache.logging.log4j.core.LogEvent event ) {
+                lines.add( event.getMessage().getFormattedMessage() );
+            }
+        };
+        appender.start();
+        final var logger = ( org.apache.logging.log4j.core.Logger ) org.apache.logging.log4j.LogManager.getLogger( AdminAuthFilter.class );
+        final var level = logger.getLevel();
+        logger.addAppender( appender );
+        logger.setLevel( org.apache.logging.log4j.Level.WARN ); // the tests' own configuration is quieter
+        try {
+            filter.doFilter( request, response, Mockito.mock( FilterChain.class ) );
+        } finally {
+            logger.removeAppender( appender );
+            logger.setLevel( level );
+            appender.stop();
+        }
+        final String line = lines.stream().filter( l -> l.startsWith( "Admin access denied" ) ).findFirst().orElseThrow();
+        final String id = request.getSession( false ).getId();
+        assertTrue( id != null && !id.isBlank() );
+        assertTrue( !line.contains( id ), line );
+        assertTrue( line.contains( "session=" + com.wikantik.auth.SessionTag.ofId( id ) ), line );
+    }
+
     @Test
     void testForbiddenResponseIsValidJson() throws Exception {
         final HttpServletRequest request = HttpMockFactory.createIsolatedHttpRequest( "/admin/groups" );

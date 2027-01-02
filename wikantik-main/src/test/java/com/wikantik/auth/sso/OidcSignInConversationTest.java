@@ -395,6 +395,20 @@ class OidcSignInConversationTest {
         assertSignedIn( signIn() );
     }
 
+    /** Any site can link to the callback address with an error. Only the answer to the sign-in under way may count as a cancellation. */
+    @ParameterizedTest
+    @ValueSource( strings = { "", "x" } )
+    void anErrorThatAnswersNoSignInDoesNotSpoilTheNextOne( final String state ) {
+        final Map< String, String > forged = state.isEmpty() ? Map.of( "error", "x" ) : Map.of( "error", "x", "state", state );
+        assertEquals( FRONT_PAGE, browser().callback( "GET", forged ).getHeader( "Location" ) );
+        assertSignedIn( signIn() );
+
+        final Map< String, String > back = provider.approve( start() );
+        assertEquals( FRONT_PAGE, finish( forged ).getHeader( "Location" ) );
+        assertSignedIn( finish( back ) );
+        assertSignedIn( signIn() );
+    }
+
     @Test
     void theIssuerInTheAnswerIsCheckedWhenTheProviderPromisesIt() {
         provider.metadata.put( "authorization_response_iss_parameter_supported", true );

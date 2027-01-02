@@ -2,6 +2,7 @@ target/
 .git/
 tomcat/
 run/
+.runs/
 .idea/
 *.iml
 **/node_modules/

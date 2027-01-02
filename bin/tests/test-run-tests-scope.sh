@@ -72,7 +72,7 @@ fresh_fixture() {
   mkdir -p "${FX}/bin/lib" "${FX}/bin/tests" "${FX}/wikantik-frontend/src" "${FX}/wikantik-main/src/main/java" \
            "${FX}/docs/wikantik-pages" "${FX}/notes"
   cp "${REPO_DIR}/bin/run-tests.sh" "${FX}/bin/"
-  cp "${REPO_DIR}/bin/lib/embeddings.sh" "${FX}/bin/lib/"
+  cp "${REPO_DIR}"/bin/lib/{embeddings.sh,gate-report.py} "${FX}/bin/lib/"
   printf '#!/usr/bin/env bash\nexit 0\n' > "${FX}/bin/tests/test-migration-contract.sh"
   printf '#!/usr/bin/env bash\nexit 0\n' > "${FX}/bin/compat-check.sh"
   mkdir -p "${FX}/bin/e2e"; printf '#!/usr/bin/env bash\nexit 0\n' > "${FX}/bin/e2e/bluegreen-e2e.sh"
@@ -82,7 +82,7 @@ fresh_fixture() {
   echo "# page" > "${FX}/docs/wikantik-pages/P.md"
   echo "readme" > "${FX}/README.md"
   echo "n" > "${FX}/notes/my notes.txt"
-  printf '.test-suite-logs/\n' > "${FX}/.gitignore"
+  printf '.test-suite-logs/\n.runs/\n' > "${FX}/.gitignore"
   git -C "$FX" init -q
   git -C "$FX" add -A
   REPORTF="${FX}/.test-suite-logs/report.txt"; STAMP="${FX}/.test-suite-logs/last-green.manifest"

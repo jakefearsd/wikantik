@@ -62,6 +62,11 @@
 #                                    #   static check run, whatever changed since the last green gate
 #   bin/run-tests.sh --help
 #
+# Run report (SA-141): every run writes .runs/<UTC start>/gate.json, which lists EVERY part of the gate with passed,
+#   failed or not_run and why, and beside it gate.log: the summary and the phases' own logs. bin/lib/gate-report.py
+#   writes both and holds the list of parts: a new phase needs its name there and a `gate` call here. GATE_RUNS_DIR
+#   puts the run folders elsewhere, e.g. to keep them when the checkout is a worktree that is removed afterwards.
+#
 # Exit code: 0 only if every phase/module that ran reached BUILD SUCCESS with no
 # test failures; 1 otherwise; 2 for a bad argument or an unknown --module; 3 when another
 # run holds the checkout's lock (.test-suite-logs/.run.lock); 130/143 after INT/TERM while the
@@ -72,6 +77,7 @@ set -uo pipefail   # NOT -e: we want to run every module and aggregate, not bail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_DIR"
+GATE_ARGS=("$@")
 
 # Export ONLY the MAIL_* block from .env, so MailUtilSmtpKeepAliveTest performs its
 # real send during Phase 1 and the Brevo SMTP key is not deactivated for disuse.
@@ -157,6 +163,7 @@ ENVIRONMENT
   UNIT_FORK_CPUS=2       Processors each forked test JVM is told it has (0 = all)
   VITEST_WORKERS=8       vitest worker cap
   GATE_NICE=10           Niceness of the whole run (0 = normal priority)
+  GATE_RUNS_DIR=.runs    Where each run's folder with gate.json and gate.log goes
   IT_PARALLELISM=1       Fallback for --parallel (flag wins)
 
 EXAMPLES
@@ -206,6 +213,39 @@ LOG_DIR="${WIKANTIK_TEST_SUITE_LOG_DIR:-${REPO_DIR}/.test-suite-logs}"
 REPORT="${LOG_DIR}/report.txt"
 mkdir -p "$LOG_DIR"
 
+# ---- The run report, gate.json (see the header) ----------------------------------------------------------
+# A report that cannot be written says so and never changes the result of the run.
+RUNS_DIR="${GATE_RUNS_DIR:-${REPO_DIR}/.runs}"
+[ -n "${WIKANTIK_TEST_SUITE_LOG_DIR:-}" ] && RUNS_DIR="${GATE_RUNS_DIR:-${LOG_DIR}/runs}"
+GATE_RUN_DIR=""
+GATE_STOP_REASON=""
+gate() {
+  [ -n "$GATE_RUN_DIR" ] || return 0
+  python3 "${REPO_DIR}/bin/lib/gate-report.py" "$GATE_RUN_DIR" "$@" \
+    || echo "WARN  gate.json is not right: bin/lib/gate-report.py $1 $2 failed" | tee -a "$REPORT" >&2
+}
+gate_begin() {
+  local name n=1
+  name="$(date -u +%Y%m%dT%H%M%SZ)"; GATE_RUN_DIR="${RUNS_DIR}/${name}"
+  mkdir -p "$RUNS_DIR"
+  while ! mkdir "$GATE_RUN_DIR" 2>/dev/null; do
+    n=$((n+1)); GATE_RUN_DIR="${RUNS_DIR}/${name}-${n}"
+    [ "$n" -lt 20 ] || { echo "WARN  no gate.json: cannot make a folder in ${RUNS_DIR}" >&2; GATE_RUN_DIR=""; return 0; }
+  done
+  gate begin "${GATE_ARGS[@]}"
+}
+# gate_end OUTCOME, once: a run that ends without having got to its end was stopped.
+gate_end() {
+  [ -n "$GATE_RUN_DIR" ] || return 0
+  gate finish "$1" --reason "$GATE_STOP_REASON" --log-dir "$LOG_DIR" --report "$REPORT"
+  GATE_RUN_DIR=""
+}
+EMBED_UP=0
+on_exit() {
+  [ "$EMBED_UP" = 1 ] && embed_stop
+  gate_end stopped
+}
+
 # Refuse to run concurrently with another instance on the same checkout. Parallel
 # Maven builds on one working tree clobber each other's surefire temp/classpath,
 # which surfaces as `ForkStarter IOException: No value present` + a cascade of
@@ -214,6 +254,8 @@ exec 9>"${LOG_DIR}/.run.lock"
 if command -v flock >/dev/null 2>&1 && ! flock -n 9; then
   echo "ERROR: another bin/run-tests.sh is already running on this checkout (lock: ${LOG_DIR}/.run.lock)." >&2
   echo "       Wait for it to finish — concurrent Maven builds corrupt each other. Refusing to run." >&2
+  # Recorded too, but not with the other run's logs, which are in LOG_DIR now
+  GATE_STOP_REASON="not started: another run held this checkout"; gate_begin; LOG_DIR="$GATE_RUN_DIR" REPORT="" gate_end stopped
   exit 3
 fi
 
@@ -372,6 +414,7 @@ handle_embed_signal() {
   local sig="$1"
   trap - INT TERM EXIT
   embed_stop
+  gate_end stopped
   kill -s "$sig" "$$"
 }
 
@@ -465,6 +508,8 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+trap on_exit EXIT
+gate_begin   # only now: --help, --list and a bad argument are no runs
 
 if [ "${RUN_ALL:-0}" = 1 ] && [ "$IT_PARALLELISM_SOURCE" = "default" ]; then
   IT_PARALLELISM="$ALL_IT_PARALLELISM"
@@ -578,18 +623,21 @@ changed_matches() {
   grep -Eq -- "$1" <<< "$CHANGED_PATHS"
 }
 
+outcome_of() { [ "$1" -eq 0 ] && echo passed || echo failed; }
+
 # Format a duration (seconds) as "Xm YYs".
 fmt_dur() { printf '%dm %02ds' $(( $1 / 60 )) $(( $1 % 60 )); }
 
 # Run one maven step, tee to a log, record PASS/FAIL + elapsed + the
-# failsafe/surefire "Tests run" tail. $1=label  $2=logfile  rest=mvn args
+# test counts. $1=label  $2=logfile  rest=mvn args. STEP_PARTS names the parts of gate.json it is: NAME, or
+# NAME=MODULE,... for IT modules (STEP_NOTE: a remark for each of them).
 run_step() {
   local label="$1"; shift
   local log="$1"; shift
   echo ">>> ${label}"
   clean_zombies
   local t0 dur; t0="$(date +%s)"
-  local rc
+  local rc took counts
   case "$OUTPUT_MODE" in
     file)
       mvn "$@" > "$log" 2>&1
@@ -605,10 +653,11 @@ run_step() {
       ;;
   esac
   last_step_rc="$rc"
+  took=$(( $(date +%s) - t0 )); dur="$(fmt_dur "$took")"
+  # Counted from the test reports of every module: Maven's last "Tests run" line is one module's only
+  counts="$(gate step "${STEP_PARTS}" --log "$log" --since "$t0" --rc "$rc" --seconds "$took" --note "${STEP_NOTE:-}")"
   if [ "$rc" -eq 0 ]; then
-    dur="$(fmt_dur $(( $(date +%s) - t0 )) )"
-    local summary
-    summary="$(grep -E 'Tests run: [0-9]+, Failures: [0-9]+, Errors: [0-9]+' "$log" 2>/dev/null | tail -1)"
+    local summary="$counts"
     # Build-cache note: modules restored from the cache ran no tests this time; "built" ran for real.
     local restored built cache_note=""
     restored="$(grep -c 'Found cached build, restoring' "$log" 2>/dev/null)"
@@ -619,10 +668,9 @@ run_step() {
     echo "PASS  ${label}  [${dur}]   ${summary}${cache_note}" | tee -a "$REPORT"
   else
     overall_rc=1
-    dur="$(fmt_dur $(( $(date +%s) - t0 )) )"
     local fails
     fails="$(grep -E 'Tests run:.*(Failures: [1-9]|Errors: [1-9])|BUILD FAILURE' "$log" 2>/dev/null | head -5)"
-    echo "FAIL  ${label}  [${dur}]" | tee -a "$REPORT"
+    echo "FAIL  ${label}  [${dur}]   ${counts}" | tee -a "$REPORT"
     [ -n "$fails" ] && echo "${fails}" | sed 's/^/        /' | tee -a "$REPORT"
     echo "        (log: ${log})" | tee -a "$REPORT"
   fi
@@ -641,7 +689,8 @@ run_bluegreen_e2e() {
     both)    env "${img_env[@]}" bin/e2e/bluegreen-e2e.sh 2>&1 </dev/null | tee "$log"; rc=${PIPESTATUS[0]} ;;
     *)       env "${img_env[@]}" bin/e2e/bluegreen-e2e.sh > "$log" 2>&1 </dev/null || rc=$? ;;
   esac
-  dur="$(fmt_dur $(( $(date +%s) - t0 )) )"
+  local took=$(( $(date +%s) - t0 )); dur="$(fmt_dur "$took")"
+  gate part bluegreen "$(outcome_of "$rc")" --seconds "$took"
   if [ "$rc" -eq 0 ]; then
     echo "PASS  E2E: blue/green  [${dur}]" | tee -a "$REPORT"
   else
@@ -664,7 +713,7 @@ unit_phase_rc=0
 
 if [ "$RUN_UNIT" = 1 ]; then
   # Parallel unit reactor: compile all, run unit tests, install artifacts (incl. WAR).
-  run_step "Phase 1: unit reactor (-T ${UNIT_PARALLELISM}, ${UNIT_FORKS} test JVMs per forking module, -DskipITs)" "${LOG_DIR}/phase1-unit.log" \
+  STEP_PARTS="unit=." run_step "Phase 1: unit reactor (-T ${UNIT_PARALLELISM}, ${UNIT_FORKS} test JVMs per forking module, -DskipITs)" "${LOG_DIR}/phase1-unit.log" \
     clean install -T "${UNIT_PARALLELISM}" "-Dwikantik.surefire.forkCount=${UNIT_FORKS}" "${FORK_CPU_MVN[@]}" -DskipITs -Dtests.requireDocker=true "${FUZZ_MVN[@]}" "${CACHE_MVN[@]}"
   unit_phase_rc="$last_step_rc"
 fi
@@ -676,22 +725,26 @@ fi
 # checking against the previous build's, so it is skipped then.
 if [ "$RUN_UNIT" = 1 ] && [ "$unit_phase_rc" -eq 0 ]; then
   if changed_matches '(\.java$|(^|/)pom\.xml$|^build-support/|^\.mvn/|^bin/run-tests\.sh$)'; then
-    run_step "Static: PMD complexity ratchet" "${LOG_DIR}/static-pmd.log" \
+    STEP_PARTS=pmd run_step "Static: PMD complexity ratchet" "${LOG_DIR}/static-pmd.log" \
       -B -fae pmd:check -Pcomplexity-gate
     if [ "$last_step_rc" -ne 0 ]; then
       grep 'PMD Failure' "${LOG_DIR}/static-pmd.log" | sed 's/^\[WARNING\] /        /' | tee -a "$REPORT"
     fi
   else
+    gate part pmd not_run --reason "no Java or pom change since the last run of the whole gate that passed"
     echo "SKIP  Static: PMD complexity ratchet — no Java or pom change since the last green gate" | tee -a "$REPORT"
   fi
 
   # "Expand, then contract": a tag is cut from this tree, and the rule can no longer be applied to it afterwards.
   echo ">>> Static: migration contract"
   contract_log="${LOG_DIR}/static-migration-contract.log"
+  t0="$(date +%s)"
   if bash bin/tests/test-migration-contract.sh > "$contract_log" 2>&1 </dev/null; then
+    gate part migration-contract passed --seconds $(( $(date +%s) - t0 ))
     echo "PASS  Static: migration contract" | tee -a "$REPORT"
   else
     overall_rc=1
+    gate part migration-contract failed --seconds $(( $(date +%s) - t0 ))
     echo "FAIL  Static: migration contract" | tee -a "$REPORT"
     tail -5 "$contract_log" | sed 's/^/        /' | tee -a "$REPORT"
     echo "        (log: ${contract_log})" | tee -a "$REPORT"
@@ -699,7 +752,12 @@ if [ "$RUN_UNIT" = 1 ] && [ "$unit_phase_rc" -eq 0 ]; then
 
   echo ">>> Static: npm audit (wikantik-frontend)"
   audit_log="${LOG_DIR}/static-npm-audit.log"
-  if ( cd wikantik-frontend && npm audit ) > "$audit_log" 2>&1; then
+  t0="$(date +%s)"
+  audit_rc=0; audit_args=()
+  [ "$STRICT_AUDIT" = 1 ] && audit_args=(--strict)
+  ( cd wikantik-frontend && npm audit ) > "$audit_log" 2>&1 || audit_rc=$?
+  gate audit "${audit_args[@]}" --log "$audit_log" --rc "$audit_rc" --seconds $(( $(date +%s) - t0 ))
+  if [ "$audit_rc" -eq 0 ]; then
     echo "PASS  Static: npm audit" | tee -a "$REPORT"
   elif [ "$STRICT_AUDIT" = 1 ]; then
     overall_rc=1
@@ -717,14 +775,16 @@ if [ "$RUN_UNIT" = 1 ] && [ "$unit_phase_rc" -eq 0 ]; then
   # The coverage ratchet (vite.config.js thresholds) is the release gate's: --all runs it, as does CI.
   if changed_matches '^(wikantik-frontend/|docs/wikantik-pages/|bin/run-tests\.sh$)'; then
     echo ">>> Static: eslint (wikantik-frontend)"
-    eslint_log="${LOG_DIR}/static-eslint.log"
+    eslint_log="${LOG_DIR}/static-eslint.log"; t0="$(date +%s)"
     # --cache re-lints only files whose content (not mtime: a checkout touches files) or config changed; the cache
     # lives in node_modules, so a fresh install starts clean.
     if ( cd wikantik-frontend && npx --no-install eslint . --cache --cache-strategy content \
            --cache-location node_modules/.cache/eslint/ ) > "$eslint_log" 2>&1; then
+      gate part eslint passed --seconds $(( $(date +%s) - t0 ))
       echo "PASS  Static: eslint" | tee -a "$REPORT"
     else
       overall_rc=1
+      gate part eslint failed --seconds $(( $(date +%s) - t0 ))
       echo "FAIL  Static: eslint" | tee -a "$REPORT"
       grep -E 'error' "$eslint_log" | head -20 | sed 's/^/        /' | tee -a "$REPORT"
       echo "        (log: ${eslint_log})" | tee -a "$REPORT"
@@ -734,7 +794,10 @@ if [ "$RUN_UNIT" = 1 ] && [ "$unit_phase_rc" -eq 0 ]; then
     vitest_label="vitest"; vitest_args=()
     if [ "$STRICT_AUDIT" = 1 ]; then vitest_label="vitest --coverage"; vitest_args=(--coverage); fi
     echo ">>> Static: ${vitest_label} (wikantik-frontend)"
-    if ( cd wikantik-frontend && npx --no-install vitest run "${vitest_args[@]}" "--maxWorkers=${VITEST_WORKERS}" ) > "$vitest_log" 2>&1; then
+    t0="$(date +%s)"; vitest_rc=0
+    ( cd wikantik-frontend && npx --no-install vitest run "${vitest_args[@]}" "--maxWorkers=${VITEST_WORKERS}" ) > "$vitest_log" 2>&1 || vitest_rc=$?
+    gate vitest "${vitest_args[@]}" --log "$vitest_log" --rc "$vitest_rc" --seconds $(( $(date +%s) - t0 ))
+    if [ "$vitest_rc" -eq 0 ]; then
       echo "PASS  Static: ${vitest_label} ($(grep -Eo 'Tests +[0-9]+ passed' "$vitest_log" | tail -1))" | tee -a "$REPORT"
     else
       overall_rc=1
@@ -743,9 +806,16 @@ if [ "$RUN_UNIT" = 1 ] && [ "$unit_phase_rc" -eq 0 ]; then
       echo "        (log: ${vitest_log})" | tee -a "$REPORT"
     fi
   else
+    gate part eslint,vitest not_run --reason "no frontend change since the last run of the whole gate that passed"
     echo "SKIP  Static: eslint — no frontend change since the last green gate" | tee -a "$REPORT"
     echo "SKIP  Static: vitest — no frontend change since the last green gate" | tee -a "$REPORT"
   fi
+fi
+
+# The parts that follow are skipped after a failed Phase 1, whichever of them this run has.
+if [ "$unit_phase_rc" -ne 0 ]; then
+  gate part pmd,migration-contract,npm-audit,eslint,vitest,vitest-coverage,gate-image,it-custom-jdbc,it-custom-jdbc-editor,it-rest,it-sso,it-dense,it-scim-fullloop,it-custom-jdbc-collab,it-custom-jdbc-editor-collab,it-ha,compat,bluegreen \
+    not_run --reason "the unit phase failed, so this tree's artifacts were not installed"
 fi
 
 # Phase 1 starts with `clean` and ends with `install`. If it fails, THIS tree's
@@ -785,6 +855,8 @@ if [ "$RUN_IT" = 1 ]; then
       echo "SKIP  IT phase — WAR is missing a wikantik module jar — check dependency scopes in wikantik-war/pom.xml"
       echo "        Checked: ${war_file:-<no WAR found under ~/.m2/repository/com/wikantik/wikantik-war>}"
     } | tee -a "$REPORT"
+    gate part it-custom-jdbc,it-custom-jdbc-editor,it-rest,it-sso,it-dense not_run --reason "the WAR is missing a wikantik module jar"
+    overall_rc=1   # a run that could not do its IT phase has not passed
     RUN_IT=0
   fi
 fi
@@ -813,7 +885,8 @@ build_gate_image() {
       && docker build --rm --force-rm -f "${REPO_DIR}/docker/Dockerfile.prebuilt-war" --build-arg BASE="$base" -t "$img" "${ctx}/war"
   ) > "$log" 2>&1 || rc=$?
   rm -rf "$ctx"
-  dur="$(fmt_dur $(( $(date +%s) - t0 )) )"
+  local took=$(( $(date +%s) - t0 )); dur="$(fmt_dur "$took")"
+  gate part gate-image "$(outcome_of "$rc")" --seconds "$took"
   if [ "$rc" -eq 0 ]; then
     GATE_IMAGE="$img"
     echo "PASS  Gate image  [${dur}]   ${img}" | tee -a "$REPORT"
@@ -837,10 +910,22 @@ fi
 if [ "$RUN_IT" = 1 ] || [ "$ONE_MODULE" = "$DENSE_MODULE" ]; then
   embed_preclean         # sweep a leftover container from a previously killed run
   embed_start || true   # the dense module fails loudly on its own if this did not work
-  trap embed_stop EXIT
+  EMBED_UP=1              # on_exit stops it
   trap 'handle_embed_signal INT'  INT
   trap 'handle_embed_signal TERM' TERM
 fi
+
+# it_parts MODULE_PATH...: the STEP_PARTS of these IT modules. With --collab the browser suites are the collab parts.
+it_parts() {
+  local m short out=""
+  for m in "$@"; do
+    short="${m##*wikantik-it-test-}"
+    case "${COLLAB}:${short}" in 1:custom-jdbc*) out+=",it-${short}-collab=${m}" ;; *) out+=",it-${short}=${m}" ;; esac
+  done
+  echo "${out#,}"
+}
+STEP_NOTE=""
+[ "$COLLAB" = 1 ] && STEP_NOTE="with collaborative editing on (--collab)"
 
 if [ "$RUN_IT" = 1 ]; then
   if [ "$IT_PARALLELISM" -gt 1 ] 2>/dev/null; then
@@ -849,13 +934,13 @@ if [ "$RUN_IT" = 1 ]; then
     # even if one fails. -pl <all four>, NO -am (deps already installed by
     # Phase 1), so the ~6000 unit tests are not re-run.
     it_pl="$(IFS=,; echo "${IT_MODULES[*]}")"
-    run_step "IT (parallel x${IT_PARALLELISM})" "${LOG_DIR}/it-parallel.log" \
+    STEP_PARTS="$(it_parts "${IT_MODULES[@]}")" run_step "IT (parallel x${IT_PARALLELISM})" "${LOG_DIR}/it-parallel.log" \
       clean install -Pintegration-tests -fae -T "${IT_PARALLELISM}" "${EMBED_MVN_OPT}" "${COLLAB_MVN[@]}" "${CACHE_MVN[@]}" -pl "$it_pl"
   else
     for mod in "${IT_MODULES[@]}"; do
       # -pl <module> WITHOUT -am: deps resolve from the Phase-1 install, so unit
       # tests are not re-run. Sequential (default). -fae within the module.
-      run_step "IT: ${mod}" "${LOG_DIR}/it-$(basename "$mod").log" \
+      STEP_PARTS="$(it_parts "$mod")" run_step "IT: ${mod}" "${LOG_DIR}/it-$(basename "$mod").log" \
         clean install -Pintegration-tests -fae "${EMBED_MVN_OPT}" "${COLLAB_MVN[@]}" "${CACHE_MVN[@]}" -pl "$mod"
     done
   fi
@@ -865,13 +950,13 @@ elif [ -n "$ONE_MODULE" ]; then
   mod="wikantik-it-tests/wikantik-it-test-${ONE_MODULE}"
   [ -d "$mod" ] || { echo "no such IT module: $mod" >&2; exit 2; }
   if [ "$ONE_MODULE" = "scim-fullloop" ]; then
-    run_step "IT: ${mod} (full-loop)" "${LOG_DIR}/it-${ONE_MODULE}.log" \
+    STEP_PARTS="$(it_parts "$mod")" run_step "IT: ${mod} (full-loop)" "${LOG_DIR}/it-${ONE_MODULE}.log" \
       clean install -Pintegration-tests,scim-fullloop -fae -pl "$mod"
   elif [ "$ONE_MODULE" = "ha" ]; then
-    run_step "IT: ${mod} (lease mode)" "${LOG_DIR}/it-${ONE_MODULE}.log" \
+    STEP_PARTS="$(it_parts "$mod")" run_step "IT: ${mod} (lease mode)" "${LOG_DIR}/it-${ONE_MODULE}.log" \
       clean install -Pintegration-tests,ha -fae -pl "$mod"
   else
-    run_step "IT: ${mod}" "${LOG_DIR}/it-${ONE_MODULE}.log" \
+    STEP_PARTS="$(it_parts "$mod")" run_step "IT: ${mod}" "${LOG_DIR}/it-${ONE_MODULE}.log" \
       clean install -Pintegration-tests -fae "${EMBED_MVN_OPT}" "${COLLAB_MVN[@]}" "${CACHE_MVN[@]}" -pl "$mod"
   fi
 fi
@@ -889,7 +974,7 @@ run_fullloop() {
   # this, via ONE_MODULE above.
   local fl_mod="wikantik-it-tests/wikantik-it-test-scim-fullloop"
   if [ -d "$fl_mod" ]; then
-    run_step "IT: ${fl_mod} (full-loop)" "${LOG_DIR}/it-scim-fullloop.log" \
+    STEP_PARTS="$(it_parts "$fl_mod")" run_step "IT: ${fl_mod} (full-loop)" "${LOG_DIR}/it-scim-fullloop.log" \
       clean install -Pintegration-tests,scim-fullloop -fae -pl "$fl_mod"
   else
     echo "no such IT module: $fl_mod" >&2; overall_rc=1
@@ -901,7 +986,7 @@ run_collab_pass() {
   # two modules (the editor group and the rest). They run in ONE -T 2 reactor, as they do in the parallel IT phase:
   # each reserves its own ports and database container, and one Maven process is what this checkout allows.
   local cj_pl="wikantik-it-tests/wikantik-it-test-custom-jdbc,wikantik-it-tests/wikantik-it-test-custom-jdbc-editor"
-  run_step "IT: custom-jdbc + custom-jdbc-editor (collab, parallel x2)" "${LOG_DIR}/it-custom-jdbc-collab.log" \
+  STEP_PARTS="$(COLLAB=1 it_parts ${cj_pl//,/ })" run_step "IT: custom-jdbc + custom-jdbc-editor (collab, parallel x2)" "${LOG_DIR}/it-custom-jdbc-collab.log" \
     clean install -Pintegration-tests -fae -T 2 "${EMBED_MVN_OPT}" "-Dit.collab.jvmargs=${COLLAB_FLAGS}" "-Dit.collab=true" -pl "$cj_pl"
 }
 
@@ -910,7 +995,7 @@ run_ha() {
   # ONLY this, via ONE_MODULE above.
   local ha_mod="wikantik-it-tests/wikantik-it-test-ha"
   if [ -d "$ha_mod" ]; then
-    run_step "IT: ${ha_mod} (lease mode)" "${LOG_DIR}/it-ha.log" \
+    STEP_PARTS="$(it_parts "$ha_mod")" run_step "IT: ${ha_mod} (lease mode)" "${LOG_DIR}/it-ha.log" \
       clean install -Pintegration-tests,ha -fae -pl "$ha_mod"
   else
     echo "no such IT module: $ha_mod" >&2; overall_rc=1
@@ -929,7 +1014,9 @@ run_compat() {
     both)    env "${img_env[@]}" bin/compat-check.sh 2>&1 | tee "$compat_log"; compat_rc=${PIPESTATUS[0]} ;;
     *)       env "${img_env[@]}" bin/compat-check.sh > "$compat_log" 2>&1 || compat_rc=$? ;;
   esac
-  compat_dur="$(fmt_dur $(( $(date +%s) - compat_t0 )) )"
+  local took=$(( $(date +%s) - compat_t0 )); compat_dur="$(fmt_dur "$took")"
+  if [ "$compat_rc" -eq 2 ]; then gate part compat failed --seconds "$took" --reason "it could not run (bin/compat-check.sh exit 2)"
+  else gate part compat "$(outcome_of "$compat_rc")" --seconds "$took"; fi
   if [ "$compat_rc" -eq 0 ]; then
     echo "PASS  Compat: previous version  [${compat_dur}]" | tee -a "$REPORT"
   else
@@ -990,4 +1077,7 @@ echo "---------- SUMMARY ----------"
 cat "$REPORT"
 [ "$overall_rc" = 0 ] && echo "RESULT: ALL PASSED" || echo "RESULT: FAILURES (see above)"
 echo "TOTAL RUNTIME: ${total_dur}"
+run_dir="$GATE_RUN_DIR"
+gate_end "$(outcome_of "$overall_rc")"
+[ -n "$run_dir" ] && echo "RUN REPORT: ${run_dir}/gate.json"
 exit "$overall_rc"

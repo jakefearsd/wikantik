@@ -63,6 +63,7 @@ __pycache__/
 loadtest/loadtest.env
 .test-suite-logs/
 .build-logs/
+.runs/
 loadtest/slugs.local.txt
 
 # Blue/green topology state on a deployment host (bin/bluegreen.sh)

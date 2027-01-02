@@ -7,6 +7,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [Unreleased]
 
 - Security: a deploy reports itself (`bin/report-deployment.sh`, WikantikWork's file) only to an `https` address, or to an `http` one inside a private network; to another address the key is not sent and the deploy's last line names the setting (SA-131).
+- Added: every run of `bin/run-tests.sh` writes `.runs/<start>/gate.json` beside its log, with every part of the gate, run or not, and why not (SA-141). The summary shows the test count of every module, where it showed one module's.
+- Fixed: `bin/run-tests.sh` ended with "ALL PASSED" when it had skipped its integration tests because the WAR lacked a module jar; such a run now fails.
 
 ## [2.14.6] - 2027-01-02
 

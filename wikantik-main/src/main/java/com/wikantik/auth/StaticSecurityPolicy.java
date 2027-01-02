@@ -21,6 +21,7 @@ package com.wikantik.auth;
 import com.wikantik.api.core.Engine;
 import com.wikantik.api.core.Session;
 import com.wikantik.api.exceptions.WikiException;
+import com.wikantik.auth.permissions.AdminPermission;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.freshcookies.security.policy.LocalPolicy;
@@ -33,6 +34,7 @@ import java.security.Permission;
 import java.security.Principal;
 import java.security.ProtectionDomain;
 import java.security.cert.Certificate;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Map;
 import java.util.Properties;
@@ -54,6 +56,9 @@ import static com.wikantik.auth.AuthorizationManager.POLICY;
 final class StaticSecurityPolicy {
 
     private static final Logger LOG = LogManager.getLogger( DefaultAuthorizationManager.class );
+
+    /** The file can name areas one by one, which nothing here can list; it knows a holder of all of them. */
+    private static final Permission ANY_AREA = new AdminPermission( "*", AdminPermission.ACCESS_ACTION );
 
     /** ProtectionDomains per principal for the file policy; consulted by concurrent permission checks, hence synchronized. */
     private final Map< Principal, ProtectionDomain > cachedPds = Collections.synchronizedMap( new WeakHashMap<>() );
@@ -119,18 +124,10 @@ final class StaticSecurityPolicy {
      * @param classLoader the class loader a file-policy protection domain is built with (the manager's own)
      */
     boolean allows( final Principal[] principals, final Permission permission, final ClassLoader classLoader ) {
-        return allows( principals, permission, classLoader, true );
-    }
-
-    /**
-     * @param fullRights false: grants of everything do not count. The file policy cannot tell them apart; it answers as
-     *                   ever, so the caller must leave the administrators' principals out
-     */
-    boolean allows( final Principal[] principals, final Permission permission, final ClassLoader classLoader, final boolean fullRights ) {
         // Database-backed policy path
         if ( databasePolicy != null ) {
             for ( final Principal principal : principals ) {
-                if ( fullRights ? databasePolicy.implies( principal, permission ) : databasePolicy.impliesShortOfAll( principal, permission ) ) {
+                if ( databasePolicy.implies( principal, permission ) ) {
                     return true;
                 }
             }
@@ -164,16 +161,31 @@ final class StaticSecurityPolicy {
     /** What the policy allows a session from which administration is withheld: all that does not come from full rights. */
     boolean allowsReader( final Session session, final Permission permission, final ClassLoader loader ) {
         return !AdministrationLimit.isAdministration( permission )
-                && ( allows( session.getRoles(), permission, loader, false )
-                    || session.isAuthenticated() && allows( userGrantPrincipals( session ), permission, loader, false ) );
+                && ( allowsShortOfAll( session.getRoles(), permission, loader )
+                    || session.isAuthenticated() && allowsShortOfAll( userGrantPrincipals( session ), permission, loader ) );
     }
 
-    /** True when the policy grants {@code everything} to the person, also while the session may not use it. */
-    boolean hasFullRights( final Session session, final Permission everything, final ClassLoader loader ) {
+    /**
+     * As {@link #allows}, but a grant of everything does not count. In the policy file it never does: {@link LocalPolicy}
+     * compares a permission only with grants of its own kind.
+     */
+    private boolean allowsShortOfAll( final Principal[] principals, final Permission permission, final ClassLoader loader ) {
+        return databasePolicy != null ? Arrays.stream( principals ).anyMatch( p -> databasePolicy.impliesShortOfAll( p, permission ) )
+                : allows( principals, permission, loader );
+    }
+
+    /** True when the policy lets the person of this session administer, also while the session itself may not. */
+    boolean administers( final Session session, final Permission everything, final ClassLoader loader ) {
         final Principal[] roles = session.getSubject().getPrincipals().stream()
                 .filter( AuthenticationManager::isRolePrincipal ).toArray( Principal[]::new );
-        return allows( roles, everything, loader )
-                || session.isAuthenticated() && allows( userGrantPrincipals( session ), everything, loader );
+        return administer( roles, everything, loader )
+                || session.isAuthenticated() && administer( userGrantPrincipals( session ), everything, loader );
+    }
+
+    /** True when the policy grants any of {@code principals} everything, or an area of the administration. */
+    boolean administer( final Principal[] principals, final Permission everything, final ClassLoader loader ) {
+        return databasePolicy != null ? Arrays.stream( principals ).anyMatch( databasePolicy::grantsAdministration )
+                : allows( principals, everything, loader ) || allows( principals, ANY_AREA, loader );
     }
 
     /**

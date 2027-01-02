@@ -384,6 +384,22 @@ class StaffRightsTest {
         assertReader();
     }
 
+    /** The sign-out came while the callback carried the reader's binding from the old session to the new one. */
+    @Test
+    void aReadersSessionThatEndedMeanwhileIsNotBeneathIt() throws Exception {
+        start();
+        comesThrough( READERS, Duration.ZERO );
+        final Object reader = browser.getAttribute( SsoSessions.ATTRIBUTE );
+        browser.removeAttribute( SsoSessions.ATTRIBUTE );
+        signedOutAt( READERS );
+        browser.setAttribute( SsoSessions.ATTRIBUTE, reader );
+        thenComesThrough( STAFF );
+        org.junit.jupiter.api.Assertions.assertNull( browser.getAttribute( SsoSessions.ATTRIBUTE ) );
+        assertTrue( administers() );
+        signedOutAt( STAFF );
+        assertBrowserSessionEnded( true );
+    }
+
     @Test
     void aStaffSignInThatIsOverAlreadyGivesNothing() throws Exception {
         start();

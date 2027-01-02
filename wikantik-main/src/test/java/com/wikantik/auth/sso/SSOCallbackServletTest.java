@@ -188,6 +188,7 @@ class SSOCallbackServletTest {
 
     private LoginTokenStore store;
     private boolean loginThrows;
+    private boolean completes = true;
     private String signedInAs;
 
     /** Wires SSO, a store, and a callback logic that writes its redirect to the response it is handed. */
@@ -212,10 +213,11 @@ class SSOCallbackServletTest {
         when( ssoConfig.clients() ).thenReturn( List.of() );
         SSOConfigHolder.setConfig( engine, ssoConfig );
 
+        completes = true;
         final SsoCallbackLogic logic = mock( SsoCallbackLogic.class );
         doAnswer( inv -> {
             ( ( HttpServletResponse ) inv.getArgument( 3 ) ).sendRedirect( "/JSPWiki/wiki/Main" );
-            return null;
+            return completes;
         } ).when( logic ).perform( any( SSOConfig.class ), anyString(), any(), any() );
         loginThrows = false;
         signedInAs = "alice";
@@ -274,6 +276,24 @@ class SSOCallbackServletTest {
         final ArgumentCaptor< Cookie > cookie = ArgumentCaptor.forClass( Cookie.class );
         verify( response, org.mockito.Mockito.atLeastOnce() ).addCookie( cookie.capture() );
         assertTrue( cookie.getAllValues().stream().allMatch( c -> c.getMaxAge() == 0 ) );
+        verify( response ).sendRedirect( "/JSPWiki/wiki/Main" );
+    }
+
+    /** At either address: it neither takes a cookie away nor leaves one that no provider session stands behind. */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource( strings = { "/sso/staff/callback", "/sso/callback" } )
+    void aCancelledSignInLeavesTheCookiesAlone( final String path ) throws Exception {
+        enableRememberMeFlow( "true", null );
+        completes = false;
+        when( request.getServletPath() ).thenReturn( path );
+        final SSOConfig config = SSOConfigHolder.getConfig( engine );
+        when( config.staff() ).thenReturn( java.util.Optional.of( mock( StaffRealm.class ) ) );
+        when( request.getCookies() ).thenReturn( new Cookie[] { new Cookie( "WikantikUID", "from a password" ) } );
+
+        servlet.service( request, response );
+
+        org.mockito.Mockito.verifyNoInteractions( store );
+        verify( response, never() ).addCookie( any() );
         verify( response ).sendRedirect( "/JSPWiki/wiki/Main" );
     }
 

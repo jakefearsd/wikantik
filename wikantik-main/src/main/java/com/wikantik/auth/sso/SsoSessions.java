@@ -123,14 +123,22 @@ public final class SsoSessions {
         request.setAttribute( SIGN_IN, from.get() );
         final HttpSession session = request.getSession( false );
         final boolean asStaff = staff != null && staff.test( from.get().issuer() );
-        if( session != null && ( !asStaff || !( session.getAttribute( ATTRIBUTE ) instanceof Binding reader && login.equals( reader.login ) ) ) ) {
-            forget( request ); // a reader gives a staff session up, and another person's is not beneath this one
+        if( session != null && !( asStaff && isBeneath( session, login ) ) ) {
+            forget( request ); // a reader gives a staff session up, and a staff session stands alone
         }
         if( bind( session, asStaff ? STAFF_ATTRIBUTE : ATTRIBUTE, new Binding( this, from.get(), login ) ) ) {
             return true;
         }
         refuse( request );
         return false;
+    }
+
+    /**
+     * True when {@code session} holds a reader's session of that account that goes on. The callback has just carried the
+     * binding over from another browser session, and a sign-out in between did not find it in either.
+     */
+    private boolean isBeneath( final HttpSession session, final String login ) {
+        return session.getAttribute( ATTRIBUTE ) instanceof Binding reader && login.equals( reader.login ) && !hasEnded( reader.from );
     }
 
     /**

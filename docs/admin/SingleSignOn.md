@@ -149,6 +149,17 @@ provider is down.
 - Set **Backchannel logout session required** on the staff client too. In a blue/green pair, add the address only when both
   slots run a release that knows the staff provider: an older one refuses its calls.
 
+- The realm's own idle limit matters. The wiki forgets the staff ID token with the browser session (a restart, an idle hour),
+  and **Sign out** then ends only the readers' session. Whoever uses that browser next can sign in as staff without a question
+  until the staff realm's session is over, so keep its idle time short.
+
+### Passwords and mail
+
+A password still gives an administrator all their rights. Therefore, while the staff provider is on, "Forgot password" sends
+an administrator no password, only the address where staff sign in; another administrator can set one in the administration.
+In a reader's session an administrator can change neither their email address nor delete their account. Whoever holds one
+area of the administration (a grant of type `admin`) counts as an administrator here.
+
 ### Which account
 
 A person has one account for both ways in. `wikantik.sso.staff.accountLinkClaim` (default `google_sub`) names the claim in

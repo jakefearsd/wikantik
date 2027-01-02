@@ -160,4 +160,47 @@ class WithheldAdministratorAccountTest {
         signIn( Users.BOB, Users.BOB_PASS );
         assertFalse( send( "GET", "user", null ).get( "administrationWithheld" ).getAsBoolean(), "there is nothing to withhold" );
     }
+
+    /** What "forgot password" sends to an account's address, and whether the account got a new password. */
+    private String forgotten( final String login ) throws Exception {
+        PasswordResetFlow.useAttemptsForTest( new com.wikantik.auth.SlidingWindowCounter( java.time.Duration.ofHours( 1 ) ) );
+        final var profile = users().findByLoginName( login );
+        final String address = login.toLowerCase( java.util.Locale.ROOT ) + ".reset@example.com";
+        profile.setEmail( address );
+        users().save( profile );
+        final HttpServletRequest request = HttpMockFactory.createHttpRequest( "/api/auth/reset-password" );
+        Mockito.doReturn( "/reset-password" ).when( request ).getPathInfo();
+        Mockito.doReturn( new BufferedReader( new StringReader( json( "email", address ).toString() ) ) ).when( request ).getReader();
+        final HttpServletResponse response = HttpMockFactory.createHttpResponse();
+        final StringWriter out = new StringWriter();
+        Mockito.doReturn( new PrintWriter( out ) ).when( response ).getWriter();
+        final var text = org.mockito.ArgumentCaptor.forClass( String.class );
+        try( var mail = Mockito.mockStatic( com.wikantik.util.MailUtil.class ) ) {
+            servlet.doPost( request, response );
+            mail.verify( () -> com.wikantik.util.MailUtil.sendMessage( Mockito.any(), Mockito.eq( address ), Mockito.any(), text.capture() ) );
+        }
+        assertTrue( out.toString().contains( "If an account exists with that email" ), "the answer tells nobody who administers" );
+        return text.getValue();
+    }
+
+    /** Whoever reads an administrator's mail, or holds their Google account, would get a password and with it everything. */
+    @Test
+    void forgotPasswordGivesAnAdministratorNoPassword() throws Exception {
+        assertTrue( forgotten( Users.ADMIN ).contains( "New password:" ), "as ever without a sign-in for staff" );
+        engine.stop();
+        final java.util.Properties props = TestEngine.getTestProperties();
+        props.setProperty( "wikantik.sso.enabled", "true" );
+        props.setProperty( "wikantik.baseURL", "https://wiki.example" );
+        props.setProperty( "wikantik.sso.staff.enabled", "true" );
+        engine = new TestEngine( props );
+        servlet = new AuthResource( engine );
+        final String before = users().findByLoginName( Users.ADMIN ).getPassword();
+
+        final String letter = forgotten( Users.ADMIN );
+        assertFalse( letter.contains( "New password:" ), letter );
+        assertTrue( letter.contains( "https://wiki.example/sso/staff/login" ), letter );
+        assertEquals( before, users().findByLoginName( Users.ADMIN ).getPassword() );
+        assertFalse( users().findByLoginName( Users.ADMIN ).isPasswordMustChange() );
+        assertTrue( forgotten( Users.BOB ).contains( "New password:" ), "a reader gets one" );
+    }
 }

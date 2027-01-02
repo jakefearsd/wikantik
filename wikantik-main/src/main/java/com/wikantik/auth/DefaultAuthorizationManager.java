@@ -24,7 +24,6 @@ import com.wikantik.api.core.Context;
 import com.wikantik.api.core.ContextEnum;
 import com.wikantik.api.core.Engine;
 import com.wikantik.api.core.Session;
-import com.wikantik.api.exceptions.NoRequiredPropertyException;
 import com.wikantik.api.exceptions.WikiException;
 import com.wikantik.auth.acl.AclManager;
 import com.wikantik.auth.authorize.GroupManager;
@@ -292,21 +291,13 @@ public class DefaultAuthorizationManager implements AuthorizationManager {
      * @throws WikiException if there are problems finding the authorizer implementation.
      */
     private Authorizer getAuthorizerImplementation( final Properties props ) throws WikiException {
-        final String authClassName = props.getProperty( PROP_AUTHORIZER, DEFAULT_AUTHORIZER );
-        return locateImplementation( authClassName );
-    }
-
-    private Authorizer locateImplementation( final String clazz ) throws WikiException {
-        if ( clazz != null ) {
-            try {
-                return ClassUtil.buildInstance( "com.wikantik.auth.authorize", clazz );
-            } catch( final ReflectiveOperationException e ) {
-                LOG.fatal( "Authorizer {} cannot be instantiated", clazz, e );
-                throw new WikiException( "Authorizer " + clazz + " cannot be instantiated", e );
-            }
+        final String clazz = props.getProperty( PROP_AUTHORIZER, DEFAULT_AUTHORIZER );
+        try {
+            return ClassUtil.buildInstance( "com.wikantik.auth.authorize", clazz );
+        } catch( final ReflectiveOperationException e ) {
+            LOG.fatal( "Authorizer {} cannot be instantiated", clazz, e );
+            throw new WikiException( "Authorizer " + clazz + " cannot be instantiated", e );
         }
-
-        throw new NoRequiredPropertyException( "Unable to find a " + PROP_AUTHORIZER + " entry in the properties.", PROP_AUTHORIZER );
     }
 
     /** {@inheritDoc} */
@@ -319,7 +310,15 @@ public class DefaultAuthorizationManager implements AuthorizationManager {
     @Override
     public boolean isWithheldAdministrator( final Session session ) {
         return session != null && session.isAdministrationWithheld() && ( bootstrap.names( session )
-                || staticPolicy.hasFullRights( session, new AllPermission( managers.engine().getApplicationName() ), getClass().getClassLoader() ) );
+                || staticPolicy.administers( session, new AllPermission( managers.engine().getApplicationName() ), getClass().getClassLoader() ) );
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public boolean isAdministrator( final String loginName ) {
+        return loginName != null && ( loginName.equals( bootstrap.admin() ) || staticPolicy.administer(
+                PrincipalResolution.rolesAndLogin( loginName, managers ), new AllPermission( managers.engine().getApplicationName() ),
+                getClass().getClassLoader() ) );
     }
 
     /** {@inheritDoc} */
@@ -336,11 +335,8 @@ public class DefaultAuthorizationManager implements AuthorizationManager {
             if( session.isAdministrationWithheld() ) {
                 return staticPolicy.allowsReader( session, permission, getClass().getClassLoader() );
             }
-            if ( allowedByLocalPolicy( session.getRoles(), permission )
-                    || ( session.isAuthenticated() && allowedByLocalPolicy( staticPolicy.userGrantPrincipals( session ), permission ) ) ) {
-                return Boolean.TRUE;
-            }
-            return Boolean.FALSE;
+            return allowedByLocalPolicy( session.getRoles(), permission )
+                    || session.isAuthenticated() && allowedByLocalPolicy( staticPolicy.userGrantPrincipals( session ), permission );
         } );
     }
 

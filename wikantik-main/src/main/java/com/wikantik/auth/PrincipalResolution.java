@@ -27,6 +27,8 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import java.security.Principal;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -76,6 +78,22 @@ final class PrincipalResolution {
         return account
                 .map( login -> ( Principal ) new WikiPrincipal( login, WikiPrincipal.LOGIN_NAME ) )
                 .orElseGet( () -> new UnresolvedPrincipal( name ) );
+    }
+
+    /** What grants can name to reach the account {@code login} once it is signed in: the built-in roles, its groups, itself. */
+    static Principal[] rolesAndLogin( final String login, final ManagerLookup managers ) {
+        final Principal self = new WikiPrincipal( login, WikiPrincipal.LOGIN_NAME );
+        final List< Principal > all = new ArrayList<>( List.of( Role.ALL, Role.AUTHENTICATED, self ) );
+        for ( final Principal group : managers.groupManager().getRoles() ) {
+            try {
+                if ( managers.groupManager().getGroup( group.getName() ).isMember( self ) ) {
+                    all.add( group );
+                }
+            } catch ( final NoSuchPrincipalException e ) {
+                LOG.debug( "The group '{}' has gone meanwhile: {}", group.getName(), e.getMessage() );
+            }
+        }
+        return all.toArray( Principal[]::new );
     }
 
     /** The login name of the account whose login is {@code name}, if there is one. */

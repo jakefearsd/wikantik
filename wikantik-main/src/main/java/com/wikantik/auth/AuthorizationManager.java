@@ -134,6 +134,17 @@ public interface AuthorizationManager extends Initializable {
     }
 
     /**
+     * True when the account of that login name administers the wiki, or an area of it, whether or not anybody is signed in
+     * to it. Silent.
+     *
+     * @param loginName the account's login name; may be null
+     * @return false for an unknown one
+     */
+    default boolean isAdministrator( final String loginName ) {
+        return false;
+    }
+
+    /**
      * Whether {@code pageText}, read as a page's stored text, puts the page in a private cluster
      * ({@code wikantik.access.privateClusters}), whoever asks. For a page known only by its text, such as a deleted
      * page whose last text still guards its collaborative draft; a stored page gets the rule inside every page

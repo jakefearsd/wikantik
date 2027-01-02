@@ -101,7 +101,10 @@ public class SSOCallbackServlet extends HttpServlet {
             // Read BEFORE perform(), which swaps the HTTP session: the pre-authentication one is invalidated and a
             // fresh JSESSIONID issued, preventing session-fixation attacks.
             final String defaultUrl = landingUrl( request );
-            callbackLogic.perform( ssoConfig, defaultUrl, request, held );
+            if( !callbackLogic.perform( ssoConfig, defaultUrl, request, held ) ) {
+                held.release(); // cancelled: whoever was signed in stays so, with the cookies and the ID tokens they had
+                return;
+            }
 
             // Captured BEFORE login() because login() rotates the session ID again (see the
             // diagnostic below) and that rotation is only observable in relation to whether

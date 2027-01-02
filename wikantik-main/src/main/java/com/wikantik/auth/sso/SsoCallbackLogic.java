@@ -39,9 +39,10 @@ class SsoCallbackLogic {
 
     /**
      * @param landingUrl where a completed sign-in goes
+     * @return true when somebody has signed in; false after a cancelled sign-in, or a sign-out
      * @throws RuntimeException when the answer cannot be believed; nothing has been written or kept then
      */
-    void perform( final SSOConfig config, final String landingUrl, final HttpServletRequest request,
+    boolean perform( final SSOConfig config, final String landingUrl, final HttpServletRequest request,
                   final HttpServletResponse response ) throws IOException {
         final SsoClient client = ( StaffRealm.isAsked( request ) ? config.staff().flatMap( StaffRealm::client )
                 : config.clientAnswered( request.getParameter( SSOConfig.PARAM_CLIENT_NAME ) ) )
@@ -51,6 +52,7 @@ class SsoCallbackLogic {
             case SsoAnswer.SignedIn( SsoAssertion assertion ) -> {
                 config.assertions().keep( renewedSession( request ), assertion );
                 land( request, response, landingUrl );
+                return true;
             }
             case SsoAnswer.Cancelled() -> land( request, response, landingUrl );
             case SsoAnswer.SignOut signOut -> {
@@ -60,6 +62,7 @@ class SsoCallbackLogic {
                 answer( signOut, response );
             }
         }
+        return false;
     }
 
     /**

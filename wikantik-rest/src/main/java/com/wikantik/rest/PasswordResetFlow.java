@@ -22,6 +22,8 @@ import com.google.gson.JsonObject;
 import com.wikantik.api.core.Engine;
 import com.wikantik.auth.NoSuchPrincipalException;
 import com.wikantik.auth.SlidingWindowCounter;
+import com.wikantik.auth.sso.SSOConfig;
+import com.wikantik.auth.sso.SSOConfigHolder;
 import com.wikantik.auth.user.UserDatabase;
 import com.wikantik.auth.user.UserProfile;
 import com.wikantik.util.MailUtil;
@@ -35,6 +37,7 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * The password-reset flow of {@link AuthResource} ({@code POST /api/auth/reset-password}). Invariants: the response
@@ -113,6 +116,12 @@ final class PasswordResetFlow {
 
         try {
             final UserProfile profile = db.findByEmail( email );
+            final Optional< String > staffLogin = staffLoginOf( engine, profile );
+            if ( staffLogin.isPresent() ) {
+                sendStaffThere( engine, profile, staffLogin.get() );
+                servlet.sendJson( response, Map.of( "success", true, "message", RESET_GENERIC_MESSAGE ) );
+                return;
+            }
             final String randomPassword = TextUtil.generateRandomPassword();
 
             // Send email first (more likely to fail)
@@ -142,5 +151,27 @@ final class PasswordResetFlow {
 
         // Always return generic success
         servlet.sendJson( response, Map.of( "success", true, "message", RESET_GENERIC_MESSAGE ) );
+    }
+
+    /**
+     * Where the owner of this account signs in as staff; empty for a reader, and without a sign-in for staff. A password
+     * gives an administrator all their rights, so mailing one would make whoever reads that mail an administrator.
+     */
+    private Optional< String > staffLoginOf( final Engine engine, final UserProfile profile ) {
+        final SSOConfig sso = SSOConfigHolder.getConfig( engine );
+        return sso != null && servlet.getSubsystems().auth().authorization().isAdministrator( profile.getLoginName() )
+                ? sso.staffLoginAddress() : Optional.empty();
+    }
+
+    private static void sendStaffThere( final Engine engine, final UserProfile profile, final String staffLogin ) throws Exception {
+        final String name = engine.getApplicationName();
+        MailUtil.sendMessage( com.wikantik.core.subsystem.CoreSubsystemBridge.fromLegacyEngine( engine ).properties().asProperties(),
+                profile.getEmail(), name + " - No password by mail",
+                "Somebody asked for a new password for your account on " + name + ".\n\n"
+                + "You administer this wiki, so no password is sent by mail, and yours has not changed.\n"
+                + "Sign in as staff: " + staffLogin + "\n\n"
+                + "If you need a password, another administrator can set one for you. If it was not you who asked, there is "
+                + "nothing to do." );
+        LOG.info( "No password reset for '{}', who administers the wiki and signs in as staff", profile.getLoginName() );
     }
 }

@@ -188,6 +188,30 @@ class WithheldAdministrationTest {
         assertFalse( auth.isWithheldAdministrator( session ), "this one never was an administrator" );
     }
 
+    /** One area, "policy" or "users" say, leads to everything: who holds it is an administrator as well. */
+    @Test
+    void whoHoldsOneAreaCountsAsAnAdministrator() throws Exception {
+        grant( "user", Users.ADMIN, "admin", "policy", "access" );
+        assertTrue( auth.isAdministrator( Users.ADMIN ) );
+        assertFalse( auth.isAdministrator( Users.BOB ) );
+        session.limitAdministration( AdministrationLimit.withheld() );
+        assertTrue( auth.isWithheldAdministrator( session ) );
+    }
+
+    /** Asked for an account nobody is signed in to, as "forgot password" does. */
+    @Test
+    void anAdministratorIsKnownByTheLoginNameAlone() throws Exception {
+        grant( "role", "Authenticated", "page", "*", "edit" );
+        assertFalse( auth.isAdministrator( Users.ADMIN ), "the group gives nothing without a grant" );
+        grant( "role", "Admin", "all", "*", "*" );
+        assertTrue( auth.isAdministrator( Users.ADMIN ), "a member of the group Admin" );
+        assertFalse( auth.isAdministrator( Users.BOB ) );
+        assertFalse( auth.isAdministrator( "nobody.at.all" ) );
+        assertFalse( auth.isAdministrator( null ) );
+        auth.configureBootstrap( Users.BOB, 60L );
+        assertTrue( auth.isAdministrator( Users.BOB ) );
+    }
+
     /** Only administrators may read a page that names them in its access rule. */
     @Test
     void aPageForAdministratorsIsClosed() throws Exception {

@@ -26,7 +26,6 @@ import com.wikantik.api.core.Context;
 import com.wikantik.api.core.Engine;
 import com.wikantik.api.core.Page;
 import com.wikantik.api.core.Session;
-import com.wikantik.api.exceptions.NoRequiredPropertyException;
 import com.wikantik.api.exceptions.WikiException;
 import com.wikantik.auth.acl.AclManager;
 import com.wikantik.auth.acl.UnresolvedPrincipal;
@@ -744,21 +743,15 @@ class DefaultAuthorizationManagerCITest {
         assertTrue( mgr.checkPermission( session, new PagePermission( "test:AnyPage", "view" ) ) );
     }
 
-    // ==================== locateImplementation(), exercised via reflection ====================
+    // ==================== getAuthorizerImplementation(), exercised via reflection ====================
 
     @Test
-    void locateImplementationWithUnresolvableClassNameThrowsWikiException() throws Exception {
+    void anAuthorizerThatCannotBeBuiltThrowsWikiException() {
+        final Properties props = new Properties();
+        props.setProperty( DefaultAuthorizationManager.PROP_AUTHORIZER, "com.wikantik.auth.NoSuchAuthorizerClass" );
         final InvocationTargetException ite = assertThrows( InvocationTargetException.class,
-                () -> invokePrivate( "locateImplementation", new Class<?>[]{ String.class },
-                        "com.wikantik.auth.authorize.NoSuchAuthorizerXYZ" ) );
+                () -> invokePrivate( "getAuthorizerImplementation", new Class<?>[]{ Properties.class }, new Object[]{ props } ) );
         assertInstanceOf( WikiException.class, ite.getCause() );
-    }
-
-    @Test
-    void locateImplementationWithNullClassNameThrowsNoRequiredPropertyException() throws Exception {
-        final InvocationTargetException ite = assertThrows( InvocationTargetException.class,
-                () -> invokePrivate( "locateImplementation", new Class<?>[]{ String.class }, new Object[]{ null } ) );
-        assertInstanceOf( NoRequiredPropertyException.class, ite.getCause() );
     }
 
     // ==================== allowedByLocalPolicy: database-backed policy path ====================

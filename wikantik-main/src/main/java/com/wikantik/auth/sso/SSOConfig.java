@@ -364,6 +364,14 @@ public class SSOConfig {
         return staff().flatMap( StaffRealm::client ).isPresent();
     }
 
+    /**
+     * The full address where staff sign in; present whenever a reader's sign-in gives no administration, so also while the
+     * staff provider is not completely set up.
+     */
+    public Optional< String > staffLoginAddress() {
+        return staff().map( s -> postLogoutUrl + "sso/staff/login" );
+    }
+
     /** Where the staff provider describes itself; empty when staff cannot sign in through one. */
     public Optional< String > staffDiscoveryUri() {
         return staff().flatMap( StaffRealm::discoveryUri );

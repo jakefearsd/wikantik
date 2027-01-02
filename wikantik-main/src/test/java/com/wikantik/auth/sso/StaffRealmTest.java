@@ -305,6 +305,22 @@ class StaffRealmTest {
         assertTrue( reader.isInvalid() );
     }
 
+    /** "Cancel" at a provider, or a link that only looks like it, completes nothing: both sessions sign out as before. */
+    @Test
+    void aCancelledSignInChangesNothing() {
+        browser( settings() );
+        readerSignIn();
+        browser.staffCallback( Map.of( "error", "access_denied" ) );
+        assertTrue( browser.signOut().orElseThrow().startsWith( accounts.issuer + "/logout?" ), "there is no staff session to end" );
+
+        readerSignIn();
+        staffSignIn();
+        browser.callback( "GET", Map.of( "error", "access_denied" ) );
+        final String state = stateOfStaffSignOut( browser.signOut().orElseThrow() );
+        final String next = browser.staffSignedOut( Map.of( "state", state ) ).getRedirectedUrl();
+        assertEquals( accounts.issuer, issuerOf( SsoTestBrowser.query( next ).get( "id_token_hint" ) ) );
+    }
+
     private void assertRefused( final MockHttpServletResponse response, final String from ) {
         assertEquals( SsoTestBrowser.CONTEXT + "/login?error=sso_callback_failed" + from, response.getRedirectedUrl() );
         assertNull( browser.signedInAs );

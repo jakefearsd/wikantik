@@ -178,27 +178,25 @@ public class DatabasePolicy
         return implies( principal, requested, false );
     }
 
-    private boolean implies( final Principal principal, final Permission requested, final boolean fullRights )
+    /** The grants of exactly this principal, by its kind and name. */
+    private List<Permission> grantsTo( final Principal principal )
     {
-        final Map<String, List<Permission>> byName;
         if( AuthenticationManager.isRolePrincipal( principal ) )
         {
-            byName = grants.roleGrants();
+            return grants.roleGrants().getOrDefault( principal.getName(), List.of() );
         }
-        else if( isDisplayName( principal ) )
-        {
-            return false;
-        }
-        else
-        {
-            byName = grants.userGrants();
-        }
-        final List<Permission> granted = byName.get( principal.getName() );
-        if( granted == null )
-        {
-            return false;
-        }
-        for( final Permission perm : granted )
+        return isDisplayName( principal ) ? List.of() : grants.userGrants().getOrDefault( principal.getName(), List.of() );
+    }
+
+    /** True when {@code principal} is granted everything, an area of the administration, or the group that administers. */
+    boolean grantsAdministration( final Principal principal )
+    {
+        return grantsTo( principal ).stream().anyMatch( AdministrationLimit::isAdministration );
+    }
+
+    private boolean implies( final Principal principal, final Permission requested, final boolean fullRights )
+    {
+        for( final Permission perm : grantsTo( principal ) )
         {
             if( ( fullRights || !( perm instanceof AllPermission ) ) && perm.implies( requested ) )
             {

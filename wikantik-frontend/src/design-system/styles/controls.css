@@ -715,7 +715,8 @@ select.ui-select {
 
 .ui-identity-line { font-size: var(--font-size-sm); color: var(--text-secondary); overflow-wrap: anywhere; }
 
-.ui-identity-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0.25rem 0; }
+/* It scrolls down when the entries are many, and never sideways: nothing in it is wider than it. */
+.ui-identity-body { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 0.25rem 0; }
 
 .ui-identity-body > [role="group"] + [role="group"] { margin-top: 0.25rem; padding-top: 0.25rem; border-top: 1px solid var(--border); }
 
@@ -726,6 +727,9 @@ select.ui-select {
 .ui-identity-item:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 
 .ui-identity-item { display: flex; align-items: center; gap: var(--space-sm); box-sizing: border-box; text-decoration: none; }
+
+/* A menu's line reaches into the menu's padding; this list has none of its own, so the line stays inside it. */
+.ui-identity-item.is-divided::before { left: 0; right: 0; }
 
 /* A finger needs a larger target; on a phone the name is cut short so the button fits a bar. */
 @media (pointer: coarse) {

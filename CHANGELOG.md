@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Fixed: with `wikantik.ui.designSystem` on, the menu under the signed-in reader's name no longer scrolls a few pixels sideways (design system 0.3.1).
+
 ## [2.14.3] - 2027-01-02
 
 - Security: no log line holds the id of a browser session any more; whoever read one could take the session over. Denied administration requests (`Admin access denied`, field `session=`, formerly `sessionId=`) and debug lines name a session by the first 8 digits of a hash.

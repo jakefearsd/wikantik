@@ -1,7 +1,7 @@
 {
   "system": "simple-agility-design",
-  "version": "0.3.0",
-  "commit": "89637c55ed82281c3eacfe5aae69850f43d320ac",
+  "version": "0.3.1",
+  "commit": "08ea31a0f9f14e1a34a230990169173a0bf5bd4e",
   "files": {
     "Avatar.jsx": "379ed95e6e8a3b766cb8ac4282dd7c6a3a86d5d3b052964fe5b687287dd1526c",
     "Avatar.test.jsx": "af2cc197f62c994e385e86c0b04e0a59d2222577f1f9660ba801b43c52894216",
@@ -76,7 +76,7 @@
     "nameColor.js": "08f7e0f2ad4bce2ec8bda1a7c48431a4dfd6b2a70b9aff6043f443aab921490b",
     "nameColor.test.js": "c93dd76f0ff5fd9efcdfcf94c15cdd79c858ceefdfd47b60f1870e1aa58cb43e",
     "styles/base.css": "de066a8913327e0c07140e6518957352b4c7b755a4c321259039546e281dec40",
-    "styles/controls.css": "c9508ff1f63bc754d087ba246ae44d074babb44109c413d87c154d2e96917ddc",
+    "styles/controls.css": "a21443faf24d562487d7983760e92757eb1dd09127538ec0741ddb205522f94a",
     "styles/font.css": "f58f79f313342fbfaa44a0ac7b9194a7d33b50ef44e1caff94c182d7a20ec134",
     "styles/reading.css": "7ddd3f1ccb491e47bc7eddac08ecaa9c059bc0d09127f8bc01a6d6f2fc2b84fb",
     "styles/tokens.css": "7aacf3d2ed68384510bd0a1cdd55a9dce2fbc2e132cfdd1c07b6fa5322004055",

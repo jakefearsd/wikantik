@@ -157,6 +157,20 @@ class ConnectorConfigCodecTest {
         assertEquals( Set.of( "base_url", "space_key", "email" ), v.errors().keySet() );
     }
 
+    /** The account's API token goes to this address (SA-131). */
+    @Test void confluenceTokenGoesOverHttpsOrInsideAPrivateNetworkOnly() {
+        for ( final String url : new String[] { "http://acme.atlassian.net", "https://a:b@acme.atlassian.net" } ) {
+            final var v = ConnectorConfigCodec.validate( "confluence", confluenceAt( url ) );
+            assertEquals( Set.of( "base_url" ), v.errors().keySet(), url );
+            assertTrue( v.errors().get( "base_url" ).contains( ".home.arpa" ), v.errors().toString() );
+        }
+        assertTrue( ConnectorConfigCodec.validate( "confluence", confluenceAt( "http://confluence.lan:8090" ) ).ok() );
+    }
+
+    private static JsonObject confluenceAt( final String url ) {
+        return JsonParser.parseString( "{\"base_url\":\"" + url + "\",\"space_key\":\"SP\",\"email\":\"a@b.com\"}" ).getAsJsonObject();
+    }
+
     // ---- id validation -------------------------------------------------------------------------
 
     @Test void idValidation() {

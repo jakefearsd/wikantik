@@ -145,6 +145,9 @@ final class HttpConfluenceApi implements ConfluenceApi {
 
     private JsonObject getJson( final String url ) throws IOException {
         final URI target = URI.create( url );
+        if ( !com.wikantik.util.CredentialAddress.isAllowed( target ) ) {   // a configuration from before SA-131
+            throw new IOException( com.wikantik.util.CredentialAddress.refusal( "base_url" ) );
+        }
         try {
             com.wikantik.connectors.http.EgressGuard.check( target );   // SSRF: base_url is admin-supplied
         } catch ( final com.wikantik.connectors.http.EgressGuard.EgressBlockedException e ) {

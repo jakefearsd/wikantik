@@ -16,33 +16,52 @@
     specific language governing permissions and limitations
     under the License.
  */
-package com.wikantik.auth.apikeys;
+package com.wikantik.util;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import java.net.InetAddress;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.UnknownHostException;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
- * From where an identity provider's public keys may be read. Whoever can change them on their way can make tokens, so it is
- * HTTPS, or plain HTTP inside a private network only. Judged by the address as it is written: no name is looked up.
+ * To and from which addresses a password, a token or a signing key may travel (SA-131): over HTTPS to any host, over plain
+ * HTTP inside a private network only. Judged by the address as it is written: no name is looked up. Link-local addresses are
+ * refused, because a cloud machine's metadata service has one, and so is an address that carries a user name itself.
  */
-final class KeysAddress {
+public final class CredentialAddress {
 
-    private static final Logger LOG = LogManager.getLogger( KeysAddress.class );
+    private static final Logger LOG = LogManager.getLogger( CredentialAddress.class );
 
     private static final Pattern IPV4 = Pattern.compile( "\\d{1,3}(\\.\\d{1,3}){3}" );
     /** One label, as a container's name, or an ending that public DNS does not hand out. */
     private static final Pattern PRIVATE_NAME = Pattern.compile( "[a-z][a-z0-9-]*|[a-z0-9.-]+\\.(lan|internal|local|home\\.arpa)" );
 
-    private KeysAddress() {
+    private CredentialAddress() {
     }
 
-    static boolean isAllowed( final URI address ) {
+    /** What the setting or form field {@code name} must be. Never holds the refused address, which may carry a password. */
+    public static String refusal( final String name ) {
+        return name + " must be https, or http to a private IP address, to a name without a dot, or to a name ending in "
+                + ".lan, .internal, .local or .home.arpa, and must not contain a user name";
+    }
+
+    /** As {@link #isAllowed(URI)}; false for text that is no address. */
+    public static boolean isAllowed( final String address ) {
+        try {
+            return address != null && isAllowed( new URI( address.trim() ) );
+        } catch ( final URISyntaxException e ) {
+            LOG.debug( "Not an address: {}", e.getReason() );
+            return false;
+        }
+    }
+
+    /** True when a credential or a key may travel to or from {@code address}. */
+    public static boolean isAllowed( final URI address ) {
         final String host = address.getHost();
         if ( host == null || address.getScheme() == null || address.getRawUserInfo() != null ) {
             return false;
@@ -60,8 +79,8 @@ final class KeysAddress {
         }
         try {
             final InetAddress ip = InetAddress.getByName( host ); // written as a number, so nothing is looked up
-            final boolean uniqueLocal = ip.getAddress().length == 16 && ( ip.getAddress()[ 0 ] & 0xFE ) == 0xFC;
-            return ip.isLoopbackAddress() || ip.isSiteLocalAddress() || uniqueLocal;
+            final boolean v4 = ip.getAddress().length == 4;
+            return ip.isLoopbackAddress() || ( v4 ? ip.isSiteLocalAddress() : ( ip.getAddress()[ 0 ] & 0xFE ) == 0xFC );
         } catch ( final UnknownHostException e ) {
             LOG.warn( "{} is not an IP address: {}", host, e.getMessage() );
             return false;

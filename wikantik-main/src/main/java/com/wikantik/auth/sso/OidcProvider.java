@@ -30,6 +30,7 @@ import com.nimbusds.oauth2.sdk.auth.ClientAuthenticationMethod;
 import com.nimbusds.oauth2.sdk.id.ClientID;
 import com.nimbusds.openid.connect.sdk.op.OIDCProviderMetadata;
 import com.nimbusds.openid.connect.sdk.validators.IDTokenClaimsVerifier;
+import com.wikantik.util.CredentialAddress;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
@@ -38,6 +39,7 @@ import org.springframework.security.oauth2.jwt.MappedJwtClaimSetConverter;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 
 import java.net.MalformedURLException;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -91,11 +93,22 @@ final class OidcProvider {
         if( !issuers.test( metadata.getIssuer().getValue() ) ) {
             throw new IllegalArgumentException( "the provider calls itself " + metadata.getIssuer() + ", which is not its name here" );
         }
+        requireClosed( "token_endpoint", metadata.getTokenEndpointURI() ); // takes the client secret
+        requireClosed( "jwks_uri", metadata.getJWKSetURI() );
+        if( metadata.getUserInfoEndpointURI() != null ) {
+            requireClosed( "userinfo_endpoint", metadata.getUserInfoEndpointURI() ); // takes the access token
+        }
         final List< ClientAuthenticationMethod > methods = metadata.getTokenEndpointAuthMethods();
         if( methods != null && !methods.contains( ClientAuthenticationMethod.CLIENT_SECRET_BASIC ) ) {
             throw new IllegalArgumentException( "the provider does not support client_secret_basic but " + methods );
         }
         return new Known( metadata, registration( metadata ), idTokens( metadata ) );
+    }
+
+    private static void requireClosed( final String field, final URI address ) {
+        if( address == null || !CredentialAddress.isAllowed( address ) ) {
+            throw new IllegalArgumentException( CredentialAddress.refusal( field ) );
+        }
     }
 
     private ClientRegistration registration( final OIDCProviderMetadata metadata ) {

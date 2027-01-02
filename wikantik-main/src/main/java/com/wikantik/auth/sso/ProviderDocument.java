@@ -18,6 +18,7 @@
  */
 package com.wikantik.auth.sso;
 
+import com.wikantik.util.CredentialAddress;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -87,6 +88,18 @@ final class ProviderDocument< T > {
         this.reader = reader;
         this.inTime = inTime;
         this.nanoClock = nanoClock;
+    }
+
+    /**
+     * True for an address whose answer could be changed on the way (SA-131): the document says where the client secret goes
+     * and with which keys a sign-in is checked. A file is no such address.
+     */
+    static boolean isInTheOpen( final String location ) {
+        return isAddress( location.trim() ) && !CredentialAddress.isAllowed( location );
+    }
+
+    private static boolean isAddress( final String location ) {
+        return location.startsWith( "http" );
     }
 
     /**
@@ -191,7 +204,7 @@ final class ProviderDocument< T > {
     }
 
     private URL url() throws IOException {
-        if( location.startsWith( "http" ) ) {
+        if( isAddress( location ) ) {
             return URI.create( location ).toURL();
         }
         final URL packaged = SsoFiles.packaged( location );

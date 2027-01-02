@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Security: an address that a credential or a signing key travels to must be `https`, or `http` to a private IP address, to a name without a dot, or to a name ending in `.lan`, `.internal`, `.local` or `.home.arpa`, and must not contain a user name (SA-131). New for `wikantik.sso.oidc.discoveryUri`, `wikantik.sso.staff.discoveryUri` and the token, key and user information addresses their documents name, for `wikantik.sso.saml.identityProviderMetadataPath` when it is an address, for `wikantik.search.embedding.base-url` when an API key is set, and for a Confluence connector's `base_url`. **Before you upgrade:** with another `http` address, such as `http://auth.corp.example`, that sign-in, dense search or connector is off after the upgrade and the log names the setting. Use `https`, the host's IP address, or one of these names.
+
 ## [2.14.4] - 2027-01-02
 
 - Fixed: with `wikantik.ui.designSystem` on, the menu under the signed-in reader's name no longer scrolls a few pixels sideways (design system 0.3.1).

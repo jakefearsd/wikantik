@@ -209,6 +209,10 @@ encrypted `connector_credentials` table (migration `V047`; AES-256-GCM,
 with a field-keyed `422`: *"secret values must be stored via the credentials
 endpoint, not config."* This applies on both `create` and `update`.
 
+A Confluence `base_url` must be `https`, or `http` to a private IP address, to a name without a dot, or to a name ending in `.lan`, `.internal`, `.local` or `.home.arpa`, because the account's API
+token goes there. Another address is refused when you save it, and a connector already stored with one fails its sync
+with that reason.
+
 Stored credentials are also bound to the endpoint **origin** (scheme, host and port) they
 were entered for. While a connector has stored credentials, an update that changes the
 `base_url` to a different scheme, host or port is refused with HTTP `422` and

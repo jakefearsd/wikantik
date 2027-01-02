@@ -289,4 +289,15 @@ class ConnectorWiringHelperTest {
         p.setProperty( "wikantik.connectors.confluence.b.base_url", "https://x.atlassian.net" );  // no email
         assertTrue( ConnectorWiringHelper.confluenceConfigs( p ).isEmpty() );
     }
+
+    /** The account's API token would cross the internet in the clear (SA-131). */
+    @Test void confluenceConfigSkippedWhenItsTokenWouldTravelInTheOpen() {
+        Properties p = new Properties();
+        for ( final String[] c : new String[][] { { "open", "http://acme.atlassian.net" }, { "inside", "http://confluence.lan:8090" } } ) {
+            p.setProperty( "wikantik.connectors.confluence." + c[ 0 ] + ".space_key", "ENG" );
+            p.setProperty( "wikantik.connectors.confluence." + c[ 0 ] + ".base_url", c[ 1 ] );
+            p.setProperty( "wikantik.connectors.confluence." + c[ 0 ] + ".email", "bot@acme.com" );
+        }
+        assertEquals( java.util.Set.of( "inside" ), ConnectorWiringHelper.confluenceConfigs( p ).keySet() );
+    }
 }

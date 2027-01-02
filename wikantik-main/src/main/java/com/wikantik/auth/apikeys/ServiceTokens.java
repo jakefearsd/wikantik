@@ -33,6 +33,7 @@ import com.nimbusds.jwt.SignedJWT;
 import com.nimbusds.jwt.proc.BadJWTException;
 import com.nimbusds.jwt.proc.DefaultJWTClaimsVerifier;
 import com.nimbusds.jwt.proc.DefaultJWTProcessor;
+import com.wikantik.util.CredentialAddress;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -109,8 +110,8 @@ public final class ServiceTokens {
         final String audience = StringUtils.defaultIfBlank( props.getProperty( PROP_AUDIENCE ), DEFAULT_AUDIENCE ).trim();
         try {
             final URI keys = new URI( props.getProperty( PROP_KEYS_URI, "" ).trim() );
-            if ( !KeysAddress.isAllowed( keys ) ) {
-                logUnusable( PROP_KEYS_URI + " must be an https address, or an http one at a private address or a name of a private network" );
+            if ( !CredentialAddress.isAllowed( keys ) ) {
+                logUnusable( CredentialAddress.refusal( PROP_KEYS_URI ) );
                 return Optional.empty();
             }
             for ( final String clientId : SIGN_IN_CLIENTS ) {

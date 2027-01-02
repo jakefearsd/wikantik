@@ -212,7 +212,7 @@ other configured clients still load).
 
 | Property | Default | Notes |
 |----------|---------|-------|
-| `wikantik.sso.oidc.discoveryUri` | — | Provider OpenID configuration document URL. **Required.** |
+| `wikantik.sso.oidc.discoveryUri` | — | Provider OpenID configuration document URL. **Required.** It and the token, key and user information addresses in the document must be `https`, or `http` to a private IP address, to a name without a dot, or to a name ending in `.lan`, `.internal`, `.local` or `.home.arpa`; `wikantik.sso.staff.discoveryUri` and a SAML metadata address too. Otherwise that sign-in is off and the log names the setting. |
 | `wikantik.sso.oidc.clientId` | — | OAuth client ID from the provider console. **Required.** |
 | `wikantik.sso.oidc.clientSecret` | — | OAuth client secret (sensitive — keep out of git). **Required.** |
 | `wikantik.sso.oidc.scope` | `openid profile email` | Space-delimited scopes. |

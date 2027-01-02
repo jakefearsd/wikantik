@@ -144,6 +144,23 @@ class PrivateClusterAuthorizationTest {
         assertTrue( auth.checkPermission( anonymous, view( PUBLIC ) ), "a public page is unaffected" );
     }
 
+    /**
+     * An administrator who came through the readers' sign-in (SA-119) is let in as an administrator only, and that is
+     * withheld; whoever is also in a viewer group is let in by that, through either sign-in.
+     */
+    @Test
+    void anAdministratorWhoCameAsAReaderIsKeptOut() throws Exception {
+        engine.saveText( PRIVATE, PRIVATE_FM + "LAN addresses.\n" );
+        assertTrue( auth.checkPermission( admin, view( PRIVATE ) ) );
+        ( ( WikiSession ) admin ).limitAdministration( AdministrationLimit.withheld() );
+        assertFalse( auth.checkPermission( admin, view( PRIVATE ) ) );
+        assertFalse( auth.checkPermission( admin, edit( PRIVATE ) ) );
+        assertTrue( auth.checkPermission( admin, edit( PUBLIC ) ), "an editor's rights stay" );
+        ( ( WikiSession ) viewer ).limitAdministration( AdministrationLimit.withheld() );
+        assertTrue( auth.checkPermission( viewer, view( PRIVATE ) ), "the viewer group still lets in" );
+        ( ( WikiSession ) admin ).limitAdministration( AdministrationLimit.none() );
+    }
+
     @Test
     void anAuthenticatedNonMemberCanNeitherViewNorEdit() throws Exception {
         engine.saveText( PRIVATE, PRIVATE_FM + "LAN addresses.\n" );

@@ -23,6 +23,7 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.JWTParser;
 import com.wikantik.auth.AdministrationLimit;
+import com.wikantik.util.CredentialAddress;
 import com.wikantik.util.TextUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import org.apache.commons.lang3.StringUtils;
@@ -106,6 +107,11 @@ final class StaffRealm {
         }
         if( !discoveryUri.endsWith( DISCOVERY_SUFFIX ) ) {
             LOG.error( "Staff cannot sign in through their provider: {} must end with {}", PROP_DISCOVERY_URI, DISCOVERY_SUFFIX );
+            return null;
+        }
+        if( ProviderDocument.isInTheOpen( discoveryUri ) ) {
+            // LOG.error justified: staff cannot sign in through this provider until an administrator corrects the setting.
+            LOG.error( "Staff cannot sign in through their provider: {}", CredentialAddress.refusal( PROP_DISCOVERY_URI ) );
             return null;
         }
         if( readersDiscoveryUri != null && discoveryUri.equals( readersDiscoveryUri.trim() ) ) {

@@ -254,7 +254,11 @@ class ConnectorConfigServiceTest {
     }
 
     @Test void updateRefusesSchemeChangeWhileCredentialsExist() {
-        final ConnectorConfigCodec.Validation v = updateBaseUrl( "conf4", "http://acme.atlassian.net", true );
+        final ConnectorConfigService svc = service( Map.of(), Map.of(), Map.of() );
+        final String inside = "{\"base_url\":\"%s://confluence.lan\",\"space_key\":\"ENG\",\"email\":\"a@b.c\"}";
+        svc.create( "conf4", "confluence", json( inside.formatted( "https" ) ), true, 0, null, null, null );
+        credStore.put( "conf4", "api_token", "shh-real-token" );
+        final ConnectorConfigCodec.Validation v = svc.update( "conf4", json( inside.formatted( "http" ) ), true, 0, null, null, null );
         assertFalse( v.ok() );
         assertTrue( v.errors().containsKey( "base_url" ), v.errors().toString() );
     }
@@ -271,7 +275,7 @@ class ConnectorConfigServiceTest {
     }
 
     @Test void updateAllowsSchemeAndPortChangeWhenNoCredentialsAreStored() {
-        final ConnectorConfigCodec.Validation v = updateBaseUrl( "conf7", "http://acme.atlassian.net:8080", false );
+        final ConnectorConfigCodec.Validation v = updateBaseUrl( "conf7", "http://confluence.lan:8080", false );
         assertTrue( v.ok(), v.errors().toString() );
     }
 

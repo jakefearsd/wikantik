@@ -18,6 +18,7 @@
  */
 package com.wikantik.search.embedding;
 
+import com.wikantik.util.CredentialAddress;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -27,7 +28,7 @@ import java.util.Optional;
 
 /**
  * Builds a {@link TextEmbeddingClient} from an {@link EmbeddingConfig}, or
- * returns {@link Optional#empty()} when the master flag is off. The factory is
+ * returns {@link Optional#empty()} when the master flag is off, or when the key would travel in the open (SA-131). The factory is
  * the single decision point for backend selection so that callers never see
  * backend types directly — the rest of the system holds an
  * {@code Optional<TextEmbeddingClient>} and nothing more.
@@ -55,6 +56,12 @@ public final class EmbeddingClientFactory {
         if( !config.enabled() ) {
             LOG.info( "Hybrid embedding disabled ({}=false); no embedding client created",
                       EmbeddingConfig.PROP_ENABLED );
+            return Optional.empty();
+        }
+        if( config.apiKey() != null && !CredentialAddress.isAllowed( config.baseUrl() ) ) {
+            // LOG.error justified: searches find words only until an administrator corrects the setting.
+            LOG.error( "No embedding client, because {} is set: {}", EmbeddingConfig.PROP_API_KEY,
+                       CredentialAddress.refusal( EmbeddingConfig.PROP_BASE_URL ) );
             return Optional.empty();
         }
         return Optional.of( build( config, httpClient ) );

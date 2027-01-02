@@ -19,6 +19,7 @@
 package com.wikantik.auth.sso;
 
 import com.wikantik.auth.AdministrationLimit;
+import com.wikantik.util.CredentialAddress;
 import com.wikantik.auth.login.CookieAuthenticationLoginModule;
 import jakarta.servlet.http.HttpServletRequest;
 import org.apache.commons.lang3.StringUtils;
@@ -232,6 +233,11 @@ public class SSOConfig {
                 PROP_OIDC_DISCOVERY_URI, PROP_OIDC_CLIENT_ID, PROP_OIDC_CLIENT_SECRET );
             return null;
         }
+        if( ProviderDocument.isInTheOpen( discoveryUri ) ) {
+            // LOG.error justified: nobody can sign in through this provider until an administrator corrects the setting.
+            LOG.error( "OIDC SSO is enabled but not available: {}", CredentialAddress.refusal( PROP_OIDC_DISCOVERY_URI ) );
+            return null;
+        }
 
         try {
             final OidcProvider provider = new OidcProvider( discoveryUri, clientId, clientSecret, scope, redirectUri,
@@ -257,6 +263,11 @@ public class SSOConfig {
         if( StringUtils.isAnyBlank( idpMetadata, spEntityId ) ) {
             LOG.error( "SAML SSO is enabled but missing required properties: {}, {}",
                 PROP_SAML_IDP_METADATA, PROP_SAML_SP_ENTITY_ID );
+            return null;
+        }
+        if( ProviderDocument.isInTheOpen( idpMetadata ) ) {
+            // LOG.error justified: nobody can sign in through this provider until an administrator corrects the setting.
+            LOG.error( "SAML SSO is enabled but not available: {}", CredentialAddress.refusal( PROP_SAML_IDP_METADATA ) );
             return null;
         }
 

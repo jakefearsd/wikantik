@@ -19,6 +19,8 @@
 package com.wikantik.search.embedding;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.net.http.HttpClient;
 import java.util.Optional;
@@ -62,5 +64,17 @@ class EmbeddingClientFactoryTest {
             EmbeddingConfig.DEFAULT_PROFILE );
         assertThrows( IllegalArgumentException.class,
             () -> EmbeddingClientFactory.create( c, HttpClient.newHttpClient() ) );
+    }
+
+    /** A key goes to the embedder with every request (SA-131); without one there is nothing to protect. */
+    @ParameterizedTest
+    @CsvSource( nullValues = "-", value = { "http://embed.example.com:11434, key, false", "http://embed.example.com:11434, -, true",
+            "https://embed.example.com, key, true", "http://inference.lan:11434, key, true" } )
+    void aKeyGoesOverHttpsOrInsideAPrivateNetworkOnly( final String url, final String key, final boolean made ) {
+        final EmbeddingConfig c = new EmbeddingConfig(
+            true, "ollama", url, key,
+            EmbeddingModel.BGE_M3, null, 30_000, 32, EmbeddingConfig.DEFAULT_COMMIT_BATCH_SIZE,
+            EmbeddingConfig.DEFAULT_PROFILE );
+        assertEquals( made, EmbeddingClientFactory.create( c, HttpClient.newHttpClient() ).isPresent() );
     }
 }

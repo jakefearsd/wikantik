@@ -20,6 +20,7 @@ package com.wikantik.connectors.config;
 
 import com.google.gson.JsonObject;
 import com.wikantik.connectors.confluence.ConfluenceConfig;
+import com.wikantik.util.CredentialAddress;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -49,6 +50,9 @@ final class ConfluenceCodec implements ConnectorTypeCodec< ConfluenceConfig > {
     public ConnectorConfigCodec.Validation validate( final JsonObject config ) {
         final Map< String, String > errors = new LinkedHashMap<>();
         ConfigValidationSupport.requireHttpUrl( errors, config, "base_url" );
+        if ( !errors.containsKey( "base_url" ) && !CredentialAddress.isAllowed( JsonFieldSupport.str( config, "base_url" ) ) ) {
+            errors.put( "base_url", CredentialAddress.refusal( "base_url" ) ); // the API token goes there (SA-131)
+        }
         ConfigValidationSupport.requireNonBlank( errors, config, "space_key" );
         ConfigValidationSupport.requireNonBlank( errors, config, "email" );
         ConfigValidationSupport.requireMinInt( errors, config, "max_pages", 500, 0 );

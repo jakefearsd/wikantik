@@ -41,6 +41,7 @@ import com.wikantik.connectors.web.FeedConfig;
 import com.wikantik.connectors.web.SitemapConfig;
 import com.wikantik.connectors.web.WebCrawlerConfig;
 import com.wikantik.util.AesGcmCipher;
+import com.wikantik.util.CredentialAddress;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -325,6 +326,10 @@ public final class ConnectorWiringHelper {
             if ( spaceKey == null ) return Optional.empty();
             if ( baseUrl == null || email == null ) {
                 LOG.warn( "confluence '{}': missing base_url/email — skipping", id );
+                return Optional.empty();
+            }
+            if ( !CredentialAddress.isAllowed( baseUrl ) ) {
+                LOG.warn( "confluence '{}': {} — skipping", id, CredentialAddress.refusal( idPrefix + "base_url" ) );
                 return Optional.empty();
             }
             return Optional.of( new ConfluenceConfig( baseUrl, spaceKey, email,

@@ -65,4 +65,12 @@ class HttpConfluenceApiEgressTest {
         assertTrue( e.getMessage().contains( "egress policy" ), e.getMessage() );
         assertEquals( 0, hits.get(), "the internal server must not have been contacted" );
     }
+
+    /** A configuration stored before the rule (SA-131). Refused before the name is looked up. */
+    @Test
+    void neverSendsTheTokenInTheOpen() {
+        final HttpConfluenceApi api = new HttpConfluenceApi( "http://acme.invalid", "ENG", "bot@acme.com", "TOK" );
+        final IOException e = assertThrows( IOException.class, () -> api.listPages( 10 ) );
+        assertTrue( e.getMessage().startsWith( "base_url must be https" ), e.getMessage() );
+    }
 }

@@ -200,7 +200,7 @@ export default function AddConnectorWizard() {
       >
         ← Connectors
       </Link>
-      <PageHeader title="Add Connector" description="Set up a new external source to sync into the wiki." />
+      <PageHeader title="Add Connector" toolTitle="Add connector" description="Set up a new external source to sync into the wiki." />
 
       {step === 'type' && <TypePicker onSelect={selectType} />}
 

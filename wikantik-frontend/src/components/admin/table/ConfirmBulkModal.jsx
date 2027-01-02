@@ -1,4 +1,7 @@
 import { useState } from 'react';
+import TextArea from '../../../design-system/TextArea';
+import ToolConfirm from '../../../tools/ToolConfirm';
+import { useToolScope } from '../../../tools/ToolScope';
 import '../../../styles/admin.css';
 
 const SAMPLE_LIMIT = 5;
@@ -25,6 +28,7 @@ export default function ConfirmBulkModal({
 }) {
   const [reason, setReason] = useState('');
   const [reasonError, setReasonError] = useState(null);
+  const tool = useToolScope();
 
   const N = selectedRows.length;
   const confirmCfg = typeof action.confirm === 'object' ? action.confirm : null;
@@ -73,6 +77,23 @@ export default function ConfirmBulkModal({
     onConfirm(action.reason ? reason : undefined);
   };
 
+  const changeReason = (text) => {
+    setReason(text);
+    if (reasonError) setReasonError(null);
+  };
+
+  if (tool) {
+    return (
+      <ToolConfirm title={title} confirmLabel={confirmLabel} danger={isDanger} onConfirm={handleConfirm} onCancel={onCancel}>
+        {body}
+        {action.reason && (
+          <TextArea label={action.reason.label ?? 'Reason'} required={action.reason.required} rows={3} error={reasonError}
+            placeholder={action.reason.placeholder ?? ''} value={reason} onChange={changeReason} />
+        )}
+      </ToolConfirm>
+    );
+  }
+
   return (
     <div className="modal-overlay" role="dialog" aria-modal="true" aria-label={title}>
       <div className="modal-content admin-modal">
@@ -95,10 +116,7 @@ export default function ConfirmBulkModal({
               rows={3}
               placeholder={action.reason.placeholder ?? ''}
               value={reason}
-              onChange={(e) => {
-                setReason(e.target.value);
-                if (reasonError) setReasonError(null);
-              }}
+              onChange={(e) => changeReason(e.target.value)}
             />
             {reasonError && (
               <p style={{ color: 'var(--danger, #c0392b)', fontSize: '0.8rem', marginTop: 4 }} role="alert">

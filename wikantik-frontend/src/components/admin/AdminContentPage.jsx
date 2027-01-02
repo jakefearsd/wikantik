@@ -17,6 +17,7 @@ export default function AdminContentPage() {
     <div className="admin-content-page page-enter">
       <PageHeader
         title="Content & Index"
+        toolTitle="Content and index"
         description="Rebuild indexes, refresh content, inspect chunks."
       />
       <div className="admin-tabs">

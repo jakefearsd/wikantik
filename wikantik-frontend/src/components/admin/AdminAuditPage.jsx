@@ -138,6 +138,7 @@ export default function AdminAuditPage() {
     <div className="admin-users page-enter">
       <PageHeader
         title="Audit Log"
+        toolTitle="Audit log"
         description="Tamper-evident record of authentication, authorization, content, and admin events."
         actions={
           <div style={{ display: 'flex', gap: 'var(--space-sm)', alignItems: 'center', flexWrap: 'wrap' }}>

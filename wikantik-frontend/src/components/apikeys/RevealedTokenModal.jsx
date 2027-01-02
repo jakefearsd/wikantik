@@ -1,4 +1,6 @@
-import { useState, useRef, useEffect } from 'react';
+import { useToolScope } from '../../tools/ToolScope';
+import TokenDialog from '../../tools/TokenDialog';
+import { useTokenCopy } from './useTokenCopy';
 
 /**
  * One-time display of a freshly issued API key. `token` is the plaintext secret (never shown again),
@@ -6,25 +8,13 @@ import { useState, useRef, useEffect } from 'react';
  * address as `internalBaseUrl` (never the one in the browser); `onClose` is the only way out (the
  * overlay has no backdrop-click handler, so the token is not dismissed by accident).
  */
-function RevealedTokenModal({ token, record, onClose }) {
-  const [copied, setCopied] = useState(false);
-  const [copyFailed, setCopyFailed] = useState(false);
-  const copiedTimer = useRef(null);
-  useEffect(() => () => clearTimeout(copiedTimer.current), []);
+function RevealedTokenModal(props) {
+  return useToolScope() ? <TokenDialog {...props} /> : <WikiTokenModal {...props} />;
+}
 
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(token);
-      setCopyFailed(false);
-      setCopied(true);
-      clearTimeout(copiedTimer.current);
-      copiedTimer.current = setTimeout(() => setCopied(false), 2000);
-    } catch (e) {
-      console.warn('RevealedTokenModal: clipboard copy failed', e);
-      setCopied(false);
-      setCopyFailed(true);
-    }
-  };
+/** The dialog in the wiki's own look. */
+function WikiTokenModal({ token, record, onClose }) {
+  const { copied, copyFailed, copy } = useTokenCopy(token);
 
   return (
     <div className="modal-overlay">

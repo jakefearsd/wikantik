@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatRelative, formatDate, formatDateTime, formatTime } from './datetime.js';
+import { formatRecent, formatRelative, formatDate, formatDateTime, formatTime } from './datetime.js';
 
 // Fixed reference point for deterministic relative-time tests.
 // 2026-05-30T12:00:00Z  →  epoch ms = 1748606400000
@@ -140,5 +140,18 @@ describe('formatTime', () => {
     const iso = '2026-05-30T12:00:00Z';
     const expected = new Date(iso).toLocaleTimeString();
     expect(formatTime(iso)).toBe(expected);
+  });
+});
+
+describe('formatRecent', () => {
+  it('writes an age within the past day and the date otherwise', () => {
+    expect(formatRecent(before(3 * 3600 * 1000), NOW)).toBe('3h ago');
+    expect(formatRecent(before(24 * 3600 * 1000), NOW)).toBe(formatDate(before(24 * 3600 * 1000)));
+    expect(formatRecent(after(3600 * 1000), NOW_MS)).toBe(formatDate(after(3600 * 1000)));
+  });
+
+  it('keeps an empty or unreadable value as the others do', () => {
+    expect(formatRecent(null)).toBe('');
+    expect(formatRecent('bad-input')).toBe('bad-input');
   });
 });

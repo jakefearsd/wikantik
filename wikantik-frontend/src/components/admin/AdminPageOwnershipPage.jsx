@@ -124,6 +124,7 @@ export default function AdminPageOwnershipPage() {
     >
       <PageHeader
         title="Page Ownership"
+        toolTitle="Page ownership"
         description="Reassign ownership of pages, including those orphaned by deleted users."
       />
 

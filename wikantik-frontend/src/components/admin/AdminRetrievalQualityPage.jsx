@@ -79,6 +79,7 @@ export default function AdminRetrievalQualityPage() {
     <AdminPage loading={loading} error={error} loadingLabel="Loading retrieval-quality runs…">
       <PageHeader
         title="Retrieval Quality"
+        toolTitle="Retrieval quality"
         description="Nightly retrieval evaluation runs and trends."
       />
       <div className="admin-toolbar">

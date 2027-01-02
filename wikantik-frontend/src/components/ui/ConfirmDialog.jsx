@@ -1,3 +1,6 @@
+import ToolConfirm from '../../tools/ToolConfirm';
+import { useToolScope } from '../../tools/ToolScope';
+
 // ConfirmDialog.jsx
 // Shared modal confirmation dialog for destructive/impactful admin actions: render it
 // while a confirmation is pending and unmount it from `onConfirm`/`onCancel`. A click on
@@ -12,6 +15,14 @@ export default function ConfirmDialog({
   onConfirm,
   onCancel,
 }) {
+  const tool = useToolScope();
+  if (tool) {
+    return (
+      <ToolConfirm title={title} confirmLabel={confirmLabel} cancelLabel={cancelLabel} danger={danger} onConfirm={onConfirm} onCancel={onCancel}>
+        <p>{message}</p>
+      </ToolConfirm>
+    );
+  }
   return (
     <div className="modal-overlay" onClick={onCancel}>
       <div className="modal-content admin-modal" role="dialog" onClick={(e) => e.stopPropagation()}>

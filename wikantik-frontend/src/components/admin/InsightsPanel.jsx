@@ -52,6 +52,7 @@ export default function InsightsPanel() {
       <AdminPage loading={loading} error={error} loadingLabel="Loading search visibility…">
         <PageHeader
           title="Search Visibility"
+          toolTitle="Search visibility"
           description="Search-engine acquisition — clicks, impressions, CTR, and average position from search-visibility snapshots."
         />
 

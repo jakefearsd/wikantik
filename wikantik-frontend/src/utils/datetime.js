@@ -59,6 +59,20 @@ export function formatTime(iso) {
 }
 
 /**
+ * A date as a table shows it: an age within the past day ("3h ago"), else the date.
+ *
+ * @param {string|null|undefined} iso
+ * @param {Date|number} [now] - as for formatRelative
+ * @returns {string}
+ */
+export function formatRecent(iso, now) {
+  const date = parseDate(iso);
+  if (date === null) return '';
+  const age = (now == null ? Date.now() : Number(now)) - date.getTime();
+  return age >= 0 && age < 24 * 60 * 60 * 1000 ? formatRelative(iso, now) : formatDate(iso);
+}
+
+/**
  * Format an ISO date string as a human-friendly relative time string.
  *
  * @param {string|null|undefined} iso - The date to format.

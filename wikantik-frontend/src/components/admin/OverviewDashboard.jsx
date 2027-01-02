@@ -3,6 +3,7 @@ import { api } from '../../api/client';
 import { useAdminResource } from '../../queries/admin';
 import PageHeader from './PageHeader';
 import MetricCard from './MetricCard';
+import { useToolScope } from '../../tools/ToolScope';
 import '../../styles/admin.css';
 
 const POLL_MS = 20000; // live cards (load, embeddingActivity) refresh on this cadence
@@ -34,6 +35,8 @@ function metricCards() {
 }
 
 export default function OverviewDashboard() {
+  // In the design system a section starts with a heading; in the wiki's own look with a line of text.
+  const SectionTitle = useToolScope() ? 'h2' : 'div';
   // Polled every POLL_MS; an error replaces the page until the next poll succeeds.
   const { data, error } = useAdminResource(
     ['admin', 'overview'],
@@ -50,13 +53,13 @@ export default function OverviewDashboard() {
   return (
     <div className="dashboard page-enter" data-testid="admin-overview">
       <PageHeader title="Overview" description="Everything you administer, at a glance." />
-      <div className="dashboard-section-title">Status &amp; action</div>
+      <SectionTitle className="dashboard-section-title">{SectionTitle === 'h2' ? 'Status' : 'Status & action'}</SectionTitle>
       <div className="dashboard-grid status">
         {statusCards().map(({ key, render }) => (
           <div key={key} data-testid={`metric-card-${key}`}>{render(cards[key])}</div>
         ))}
       </div>
-      <div className="dashboard-section-title">System metrics</div>
+      <SectionTitle className="dashboard-section-title">System metrics</SectionTitle>
       <div className="dashboard-grid metrics">
         {metricCards().map(({ key, render }) => (
           <div key={key} data-testid={`metric-card-${key}`}>{render(cards[key])}</div>

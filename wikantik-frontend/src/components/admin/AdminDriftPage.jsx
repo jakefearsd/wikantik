@@ -175,6 +175,7 @@ export default function AdminDriftPage() {
     <AdminPage loading={loading} error={error} loadingLabel="Loading drift sweeps…">
       <PageHeader
         title="Metadata Drift"
+        toolTitle="Metadata drift"
         description="Frontmatter drift burn-down across sweeps."
         actions={
           <button type="button" data-testid="drift-run-now" disabled={sweeping} onClick={runNow}>

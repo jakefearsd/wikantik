@@ -929,6 +929,16 @@ A PostgreSQL **major** change (for example 18 to 19) is not an image swap: the d
 
 **pgvector is separate.** The extension version is the image's `0.8.7` and a PostgreSQL major upgrade restores the extension as the dump recorded it. After a pgvector image bump (minor or major) run `ALTER EXTENSION vector UPDATE;` in the database, then re-check search, as a deliberate step in its own release; pgvector 1.0.0 is a new major and is held back (`docs/developer/dependency-upgrade-log.md`).
 
+### 1.19 The design system switch
+
+`wikantik.ui.designSystem` (in the container `WIKANTIK_UI_DESIGN_SYSTEM`) decides how the **tool screens** look. It is `false` by default: every screen has the wiki's own look. With `true` the administration area (`/admin`) and the dialogs it opens are drawn with the Simple Agility design system ("Petrol"). Articles, the sidebar beside them, search, the editor, the account pages and sign-in look the same either way.
+
+- **On:** set `wikantik.ui.designSystem = true` in `wikantik-custom.properties`, or `WIKANTIK_UI_DESIGN_SYSTEM=true` in `.env`, and restart the wiki (in the container: recreate it).
+- **Off:** set it back to `false`, or remove the line, and restart. Nothing is stored, so there is nothing to undo.
+- **Check:** `curl -s http://localhost:8080/api/capabilities` answers `"designSystem": true` or `false`. A page that is already open keeps its look until it is loaded again. If the browser cannot read that address, it shows the wiki's own look.
+
+Both looks offer the same acts and ask the server the same questions. Users, API keys, the navigation, the page headers and the shared table are built from the system's controls. The overview and the other administration screens take its colours and type only. The rules are on the wiki page `SimpleAgilityDesignSystem`.
+
 ## 2. Backup & Disaster Recovery
 
 See **[BackupAndRecovery.md](BackupAndRecovery.md)** for the complete guide: the 3-2-1 topology

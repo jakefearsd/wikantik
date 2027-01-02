@@ -25,12 +25,14 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import java.security.Principal;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.Set;
 
 /**
  * Reads SSO configuration from {@code wikantik.properties} and builds the
@@ -181,24 +183,28 @@ public class SSOConfig {
                 props.getProperty( PROP_OIDC_DISCOVERY_URI ) ).orElse( null ) : null;
 
         if( enabled ) {
-            final List< SsoClient > built = new ArrayList<>();
-            final boolean oidc = "oidc".equalsIgnoreCase( ssoType ) || "both".equalsIgnoreCase( ssoType );
-            final boolean saml = "saml".equalsIgnoreCase( ssoType ) || "both".equalsIgnoreCase( ssoType );
-            // The SAML client first, only because the OIDC client's address depends on whether there is one: see oidcCallback.
-            final SsoClient samlClient = saml ? buildSamlClient( props, callbackUrl, "both".equalsIgnoreCase( ssoType ) ) : null;
-            final SsoClient oidcClient = oidc ? buildOidcClient( props, oidcCallback( callbackUrl, samlClient != null ) ) : null;
-            if( oidcClient != null ) {
-                built.add( oidcClient );
-            }
-            if( samlClient != null ) {
-                built.add( samlClient );
-            }
-            this.clients = List.copyOf( built );
+            this.clients = buildClients( props, callbackUrl );
             LOG.info( "SSO enabled with type '{}', {} client(s) configured.", ssoType, clients.size() );
         } else {
             this.clients = null;
             LOG.info( "SSO is disabled." );
         }
+    }
+
+    private List< SsoClient > buildClients( final Properties props, final String callbackUrl ) {
+        final List< SsoClient > built = new ArrayList<>();
+        final boolean oidc = "oidc".equalsIgnoreCase( ssoType ) || "both".equalsIgnoreCase( ssoType );
+        final boolean saml = "saml".equalsIgnoreCase( ssoType ) || "both".equalsIgnoreCase( ssoType );
+        // The SAML client first, only because the OIDC client's address depends on whether there is one: see oidcCallback.
+        final SsoClient samlClient = saml ? buildSamlClient( props, callbackUrl, "both".equalsIgnoreCase( ssoType ) ) : null;
+        final SsoClient oidcClient = oidc ? buildOidcClient( props, oidcCallback( callbackUrl, samlClient != null ) ) : null;
+        if( oidcClient != null ) {
+            built.add( oidcClient );
+        }
+        if( samlClient != null ) {
+            built.add( samlClient );
+        }
+        return List.copyOf( built );
     }
 
     /**
@@ -326,19 +332,26 @@ public class SSOConfig {
     }
 
     /**
-     * Until when the sign-in that this request completes, or restores from a remember-me record, may administer. Empty when
-     * it is not limited: administrators have no provider of their own, or a password was used.
+     * Until when the sign-in that this request completes, or restores from a remember-me record, may administer. There is
+     * no limit when administrators have no provider of their own, or a password was used.
+     *
+     * @param config null without single sign-on
+     * @param signedIn who; empty when nobody was signed in
      */
-    public Optional< AdministrationLimit > administrationLimit( final HttpServletRequest request, final boolean remembered ) {
-        if( staff == null || remembered && request.getAttribute( CookieAuthenticationLoginModule.PASSWORD_LOGIN ) != null ) {
-            return Optional.empty();
-        }
+    public static AdministrationLimit administrationLimit( final SSOConfig config, final HttpServletRequest request,
+                                                           final Set< Principal > signedIn, final boolean remembered ) {
+        return config == null || config.staff == null || signedIn.isEmpty() ? AdministrationLimit.none()
+                : config.administrationLimit( request, remembered );
+    }
+
+    private AdministrationLimit administrationLimit( final HttpServletRequest request, final boolean remembered ) {
         if( remembered ) {
-            return Optional.of( AdministrationLimit.withheld() );
+            return request.getAttribute( CookieAuthenticationLoginModule.PASSWORD_LOGIN ) == null
+                    ? AdministrationLimit.withheld() : AdministrationLimit.none();
         }
         final AdministrationLimit limit = staff.administrationLimit( SsoSignOut.idToken( request ).orElse( null ) );
         sessions().holdAdministration( request, limit );
-        return Optional.of( limit );
+        return limit;
     }
 
     /** The claim that joins a person from the staff provider to their account; empty for any other issuer. */

@@ -82,8 +82,7 @@ public class SSORedirectServlet extends HttpServlet {
         final String from = StaffRealm.errorSuffix( request );
         final String clientName = forStaff ? "(staff)" : request.getParameter( SSOConfig.PARAM_CLIENT_NAME );
         try {
-            final Optional< SsoClient > clientOpt = forStaff
-                    ? ssoConfig.staff().flatMap( StaffRealm::client ) : ssoConfig.clientFor( clientName );
+            final Optional< SsoClient > clientOpt = forStaff ? ssoConfig.staff().flatMap( StaffRealm::client ) : ssoConfig.clientFor( clientName );
             if( clientOpt.isEmpty() ) {
                 LOG.error( "No SSO client found for name: {}", clientName );
                 response.sendRedirect( request.getContextPath() + "/login?error=no_sso_client" + from );
@@ -91,8 +90,7 @@ public class SSORedirectServlet extends HttpServlet {
             }
 
             final SsoClient client = clientOpt.get();
-            final boolean reachable = forStaff ? ssoConfig.staff().orElseThrow().isReachable() : ssoConfig.isOidcProviderReachable();
-            if( client instanceof OidcSsoClient && !reachable ) {
+            if( client instanceof OidcSsoClient && !isReachable( ssoConfig, forStaff ) ) {
                 LOG.warn( "Single sign-on is unavailable: the identity provider does not answer" );
                 response.sendRedirect( request.getContextPath() + "/login?error=sso_unavailable" + from );
                 return;
@@ -102,8 +100,7 @@ public class SSORedirectServlet extends HttpServlet {
 
             final Optional< String > location = client.start( request, response );
             if( location.isPresent() ) {
-                final String maxAge = forStaff ? ssoConfig.staff().orElseThrow().maxAge( request ) : "";
-                response.sendRedirect( withAccountChooser( request, client, location.get() ) + maxAge );
+                response.sendRedirect( withAccountChooser( request, client, location.get() ) + maxAge( ssoConfig, request ) );
             } else {
                 // The binding wants a page that posts itself, which the content security policy forbids.
                 response.setStatus( HttpServletResponse.SC_OK );
@@ -112,6 +109,14 @@ public class SSORedirectServlet extends HttpServlet {
             LOG.error( "Failed to initiate SSO redirect", e );
             response.sendRedirect( request.getContextPath() + "/login?error=sso_redirect_failed" + from );
         }
+    }
+
+    private static boolean isReachable( final SSOConfig config, final boolean forStaff ) {
+        return forStaff ? config.staff().orElseThrow().isReachable() : config.isOidcProviderReachable();
+    }
+
+    private static String maxAge( final SSOConfig config, final HttpServletRequest request ) {
+        return StaffRealm.isAsked( request ) ? config.staff().orElseThrow().maxAge( request ) : "";
     }
 
     /**

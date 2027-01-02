@@ -119,7 +119,7 @@ class WithheldAdministrationTest {
         assertTrue( may( ALL ) );
         clock.now = clock.now.plusMillis( 1 );
         assertFalse( may( ALL ) );
-        session.limitAdministration( null );
+        session.limitAdministration( AdministrationLimit.none() );
         assertTrue( may( ALL ) );
     }
 
@@ -201,7 +201,7 @@ class WithheldAdministrationTest {
             session.limitAdministration( AdministrationLimit.withheld() );
             assertFalse( may( view ) );
         } finally {
-            session.limitAdministration( null );
+            session.limitAdministration( AdministrationLimit.none() );
             engine.deleteQuietly( "ForAdministrators" );
         }
     }

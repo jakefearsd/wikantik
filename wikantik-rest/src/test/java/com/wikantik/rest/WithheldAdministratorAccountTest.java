@@ -119,7 +119,7 @@ class WithheldAdministratorAccountTest {
         same.addProperty( "editorMode", "live" );
         assertFalse( send( "PUT", "profile", same ).has( "error" ), "the profile page always sends the address along" );
 
-        session.limitAdministration( null );
+        session.limitAdministration( AdministrationLimit.none() );
         final JsonObject back = json( "email", "admin.new@example.com" );
         assertEquals( "admin.new@example.com", send( "PUT", "profile", back ).get( "email" ).getAsString() );
         send( "PUT", "profile", json( "email", before ) );
@@ -155,7 +155,7 @@ class WithheldAdministratorAccountTest {
     @Test
     void thePageLearnsThatAdministrationIsWithheld() throws Exception {
         assertTrue( send( "GET", "user", null ).get( "administrationWithheld" ).getAsBoolean() );
-        session.limitAdministration( null );
+        session.limitAdministration( AdministrationLimit.none() );
         assertFalse( send( "GET", "user", null ).get( "administrationWithheld" ).getAsBoolean() );
         signIn( Users.BOB, Users.BOB_PASS );
         assertFalse( send( "GET", "user", null ).get( "administrationWithheld" ).getAsBoolean(), "there is nothing to withhold" );

@@ -18,6 +18,8 @@
  */
 package com.wikantik.auth;
 
+import com.wikantik.WikiSession;
+import com.wikantik.api.core.Session;
 import com.wikantik.auth.permissions.AdminPermission;
 import com.wikantik.auth.permissions.AllPermission;
 import com.wikantik.auth.permissions.GroupPermission;
@@ -55,6 +57,11 @@ public final class AdministrationLimit {
                 || permission instanceof GroupPermission group && ADMINISTRATORS.equals( group.getGroup() );
     }
 
+    /** As long as the session lasts. */
+    public static AdministrationLimit none() {
+        return until( Instant.MAX, Clock.systemUTC() );
+    }
+
     /** Not at all. */
     public static AdministrationLimit withheld() {
         return new AdministrationLimit( Instant.MIN, Clock.systemUTC() );
@@ -63,6 +70,18 @@ public final class AdministrationLimit {
     /** Up to that moment. */
     public static AdministrationLimit until( final Instant moment, final Clock clock ) {
         return new AdministrationLimit( moment, clock );
+    }
+
+    /** True when {@code principal} is the administrators' and a session with this limit may not use it. */
+    public boolean withholds( final Principal principal ) {
+        return isAdministrators( principal ) && isOver();
+    }
+
+    /** Puts the limit on {@code session}, in place of an earlier one. Only the wiki's own sessions carry one. */
+    void applyTo( final Session session ) {
+        if( session instanceof WikiSession limited ) {
+            limited.limitAdministration( this );
+        }
     }
 
     public boolean isOver() {

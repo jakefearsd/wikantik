@@ -161,6 +161,21 @@ final class StaticSecurityPolicy {
         return false;
     }
 
+    /** What the policy allows a session from which administration is withheld: all that does not come from full rights. */
+    boolean allowsReader( final Session session, final Permission permission, final ClassLoader loader ) {
+        return !AdministrationLimit.isAdministration( permission )
+                && ( allows( session.getRoles(), permission, loader, false )
+                    || session.isAuthenticated() && allows( userGrantPrincipals( session ), permission, loader, false ) );
+    }
+
+    /** True when the policy grants {@code everything} to the person, also while the session may not use it. */
+    boolean hasFullRights( final Session session, final Permission everything, final ClassLoader loader ) {
+        final Principal[] roles = session.getSubject().getPrincipals().stream()
+                .filter( AuthenticationManager::isRolePrincipal ).toArray( Principal[]::new );
+        return allows( roles, everything, loader )
+                || session.isAuthenticated() && allows( userGrantPrincipals( session ), everything, loader );
+    }
+
     /**
      * The principals a user-targeted policy grant may match. Database grants name a user by login, so
      * only the session's login principal is offered; the user's full and wiki names are editable

@@ -140,6 +140,22 @@ final class SelfProfile {
     }
 
     /**
+     * True, with a 403 written, for a new address asked for by an administrator whose session may not administer. With an
+     * address of their own and "forgot password", whoever holds such a session would get a password, and with it the
+     * administration that the session does not have.
+     */
+    private boolean refusesEmailChange( final Session session, final UserProfile profile, final String email,
+                                        final HttpServletResponse response ) throws IOException {
+        if ( email == null || email.equals( profile.getEmail() )
+                || !servlet.getSubsystems().auth().authorization().isWithheldAdministrator( session ) ) {
+            return false;
+        }
+        servlet.sendError( response, HttpServletResponse.SC_FORBIDDEN,
+                "You administer this wiki. Sign in as staff to change your email address." );
+        return true;
+    }
+
+    /**
      * Updates the authenticated user's own profile (self-service). 401 when anonymous; 400 for a malformed field or a
      * weak new password; 403 for a wrong current password; 409/400 from the display-name rules; 404 when the account has
      * no stored profile.
@@ -166,14 +182,7 @@ final class SelfProfile {
             final UserProfile profile = db.findByLoginName( loginName );
 
             final String email = servlet.getJsonString( body, "email" );
-            if ( email != null && !email.equals( profile.getEmail() )
-                    && servlet.getSubsystems().auth().authorization().isWithheldAdministrator( session ) ) {
-                // With an address of their own and "forgot password", whoever holds a reader's session would get a
-                // password, and with it the administration that this session does not have.
-                servlet.sendError( response, HttpServletResponse.SC_FORBIDDEN,
-                        "You administer this wiki. Sign in as staff to change your email address." );
-                return;
-            }
+            if ( refusesEmailChange( session, profile, email, response ) ) return;
 
             // Validate the editor-mode preference first so a 400 leaves the profile entirely unchanged.
             final EditorModeChange editorMode = parseEditorMode( body, response );

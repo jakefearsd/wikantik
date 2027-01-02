@@ -31,6 +31,7 @@ import org.apache.logging.log4j.Logger;
 
 import javax.security.auth.Subject;
 import java.security.Principal;
+import java.util.function.Supplier;
 
 /**
  * Copies a user profile's principals (wiki name, full name, login name) into a session's {@link Subject}
@@ -53,14 +54,20 @@ final class SessionProfilePrincipals {
      * Looks the profile up by login name and adds its principals to the subject.
      *
      * @param subject          the session subject receiving the principals
-     * @param loginName        the login principal's name
+     * @param loginName        the login principal's name; with null nothing is added
      * @param userPrincipal    the session's current user principal
-     * @param database         the user database; {@code null} is an error
+     * @param databaseSource   the user database, asked for only when there is a name; {@code null} is an error
      * @return the session's user principal after injection
      * @throws IllegalStateException if the database is null
      */
     static Principal inject( final Subject subject, final String loginName, final Principal userPrincipal,
-                             final UserDatabase database ) {
+                             final Supplier< UserDatabase > databaseSource ) {
+        if( loginName == null ) {
+            // Oh dear, this wasn't an authenticated user after all
+            LOG.info( "Refresh principals failed because WikiSession had no user Principal; maybe not logged in?" );
+            return userPrincipal;
+        }
+        final UserDatabase database = databaseSource.get();
         if( database == null ) {
             throw new IllegalStateException( "User database cannot be null." );
         }
@@ -96,7 +103,7 @@ final class SessionProfilePrincipals {
      * @param managerSource resolves the group manager; called only after the stale group principals are flushed
      * @param session the session whose membership is tested
      */
-    static void injectGroups( final Subject subject, final java.util.function.Supplier< GroupManager > managerSource,
+    static void injectGroups( final Subject subject, final Supplier< GroupManager > managerSource,
                               final WikiSession session ) {
         // Flush the existing GroupPrincipals BEFORE resolving the manager: if resolution fails, the session must already
         // have lost its stale group memberships (the original order, kept deliberately).

@@ -318,22 +318,8 @@ public class DefaultAuthorizationManager implements AuthorizationManager {
     /** {@inheritDoc} */
     @Override
     public boolean isWithheldAdministrator( final Session session ) {
-        if( session == null || !session.isAdministrationWithheld() ) {
-            return false;
-        }
-        final Permission everything = new AllPermission( managers.engine().getApplicationName() );
-        final Principal[] roles = session.getSubject().getPrincipals().stream()
-                .filter( AuthenticationManager::isRolePrincipal ).toArray( Principal[]::new );
-        return bootstrap.names( session ) || allowedByLocalPolicy( roles, everything )
-                || session.isAuthenticated() && allowedByLocalPolicy( staticPolicy.userGrantPrincipals( session ), everything );
-    }
-
-    /** What the policy allows a session from which administration is withheld: all that does not come from full rights. */
-    private boolean allowedToReader( final Session session, final Permission permission ) {
-        final ClassLoader loader = getClass().getClassLoader();
-        return !AdministrationLimit.isAdministration( permission )
-                && ( staticPolicy.allows( session.getRoles(), permission, loader, false )
-                    || session.isAuthenticated() && staticPolicy.allows( staticPolicy.userGrantPrincipals( session ), permission, loader, false ) );
+        return session != null && session.isAdministrationWithheld() && ( bootstrap.names( session )
+                || staticPolicy.hasFullRights( session, new AllPermission( managers.engine().getApplicationName() ), getClass().getClassLoader() ) );
     }
 
     /** {@inheritDoc} */
@@ -348,7 +334,7 @@ public class DefaultAuthorizationManager implements AuthorizationManager {
             // User-principal grants apply only to authenticated sessions; an asserted (remembered-name)
             // session is limited to its roles.
             if( session.isAdministrationWithheld() ) {
-                return allowedToReader( session, permission );
+                return staticPolicy.allowsReader( session, permission, getClass().getClassLoader() );
             }
             if ( allowedByLocalPolicy( session.getRoles(), permission )
                     || ( session.isAuthenticated() && allowedByLocalPolicy( staticPolicy.userGrantPrincipals( session ), permission ) ) ) {

@@ -42,9 +42,9 @@ import java.security.Principal;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-
 
 /**
  * <p>Default implementation for {@link Session}.</p>
@@ -77,8 +77,8 @@ public final class WikiSession implements Session {
     /** Set only by {@link #agentReaderSession}, before the session is handed out. */
     private boolean agentReader;
 
-    /** Null: this session may use every right its person has. */
-    private volatile AdministrationLimit administration;
+    /** Until when this session may use its person's rights as an administrator. */
+    private volatile AdministrationLimit administration = AdministrationLimit.none();
 
     private String antiCsrfToken;
     private String status            = ANONYMOUS;
@@ -217,9 +217,7 @@ public final class WikiSession implements Session {
         // Add all the GroupPrincipals possessed by the Subject directly
         roles.addAll( subject.getPrincipals( GroupPrincipal.class ) );
 
-        if( isAdministrationWithheld() ) {
-            roles.removeIf( AdministrationLimit::isAdministrators );
-        }
+        roles.removeIf( administration::withholds );
 
         // Return a defensive copy
         final Principal[] roleArray = roles.toArray( new Principal[0] );
@@ -230,8 +228,7 @@ public final class WikiSession implements Session {
     /** {@inheritDoc} */
     @Override
     public boolean hasPrincipal( final Principal principal ) {
-        return subject.getPrincipals().contains( principal )
-                && !( AdministrationLimit.isAdministrators( principal ) && isAdministrationWithheld() );
+        return subject.getPrincipals().contains( principal ) && !administration.withholds( principal );
     }
 
     /**
@@ -280,11 +277,10 @@ public final class WikiSession implements Session {
     /** {@inheritDoc} */
     @Override
     public boolean isAdministrationWithheld() {
-        final AdministrationLimit limit = administration;
-        return limit != null && limit.isOver();
+        return administration.isOver();
     }
 
-    /** Sets until when this session may administer; null: as long as it lasts. */
+    /** Sets until when this session may administer. */
     public void limitAdministration( final AdministrationLimit limit ) {
         administration = limit;
     }
@@ -319,17 +315,8 @@ public final class WikiSession implements Session {
      * this method is never called during anonymous or asserted sessions.</em>
      */
     void injectUserProfilePrincipals() {
-        // Search for the user profile
-        final String searchId = loginPrincipal.getName();
-        if ( searchId == null ) {
-            // Oh dear, this wasn't an authenticated user after all
-            LOG.info("Refresh principals failed because WikiSession had no user Principal; maybe not logged in?");
-            return;
-        }
-
-        // Look up the user and go get the new Principals
-        final UserManager um = userManager != null ? userManager : AuthSubsystemBridge.fromLegacyEngine( engine ).users();
-        userPrincipal = SessionProfilePrincipals.inject( subject, searchId, userPrincipal, um.getUserDatabase() );
+        userPrincipal = SessionProfilePrincipals.inject( subject, loginPrincipal.getName(), userPrincipal,
+                () -> Optional.ofNullable( userManager ).orElseGet( () -> AuthSubsystemBridge.fromLegacyEngine( engine ).users() ).getUserDatabase() );
     }
 
     /**
@@ -372,7 +359,7 @@ public final class WikiSession implements Session {
         }
         RequestScopedSessions.close( request );
         // Only a session that exists: looking one up must not create it.
-        java.util.Optional.ofNullable( request.getSession( false ) ).ifPresent( SessionMonitor.getInstance( engine )::remove );
+        Optional.ofNullable( request.getSession( false ) ).ifPresent( SessionMonitor.getInstance( engine )::remove );
         guestSession.remove();
     }
 

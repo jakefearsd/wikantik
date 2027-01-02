@@ -18,6 +18,10 @@
  */
 package com.wikantik.rest;
 
+import com.wikantik.WikiSession;
+import com.wikantik.api.core.Engine;
+import com.wikantik.api.core.Session;
+import com.wikantik.api.spi.Wiki;
 import com.wikantik.auth.apikeys.ApiKeyPrincipalRequest;
 import com.wikantik.auth.apikeys.ApiKeyService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -90,5 +94,16 @@ final class ApiKeyRequests {
         public String getAuthType() {
             return ApiKeyPrincipalRequest.AUTH_TYPE;
         }
+    }
+
+    /**
+     * Whose rights count for reading pages. A program that brought an access token ({@link ServiceTokenFilter}) reads as a
+     * guest, or, when its record holds {@code mcp_agent}, as a coding agent does, who also sees private clusters.
+     * Everybody else, a caller with an API key included, has the session of the request.
+     */
+    static Session readerSession( final Engine engine, final HttpServletRequest request ) {
+        return request.getAttribute( ApiKeyPrincipalRequest.ATTR_API_KEY_RECORD ) instanceof ApiKeyService.Record caller
+                && caller.isService() && caller.scope().matches( ApiKeyService.Scope.MCP_AGENT )
+                ? WikiSession.agentReaderSession( engine ) : Wiki.session().find( engine, request );
     }
 }

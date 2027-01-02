@@ -195,7 +195,7 @@ class ApprovalOnTextSurfacesTest {
         final McpSyncServerExchange exchange = mock( McpSyncServerExchange.class );
         when( exchange.transportContext() ).thenReturn( McpTransportContext.create( Map.of( com.wikantik.mcp.McpCallContext.KEY,
                 new ApiKeyService.Record( 1, "hash", "jake", "label", scope, Instant.EPOCH, "jake", null, null, null,
-                        false ) ) ) );
+                        false, null ) ) ) );
         return views.pick( name, CallerView.of( exchange ) );
     }
 

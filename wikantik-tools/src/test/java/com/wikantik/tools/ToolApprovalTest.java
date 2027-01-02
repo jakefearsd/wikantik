@@ -146,7 +146,7 @@ class ToolApprovalTest {
         if ( scope != null ) {
             Mockito.doReturn( "Bearer k" ).when( request ).getHeader( "Authorization" );
             when( keys.verify( "k" ) ).thenReturn( Optional.of( new ApiKeyService.Record( 1, "hash", "jake", "label",
-                    scope, Instant.EPOCH, "jake", null, null, null, false ) ) );
+                    scope, Instant.EPOCH, "jake", null, null, null, false, null ) ) );
         }
         final Properties props = new Properties();
         props.setProperty( "tools.access.allowedCidrs", "10.0.0.0/8" );

@@ -127,6 +127,17 @@
       ]
     },
     {
+      "name": "ServiceTokenFilter",
+      "class": "com.wikantik.rest.ServiceTokenFilter",
+      "chain": "springSecurityFilterChain",
+      "async": true,
+      "initParams": {},
+      "patterns": [
+        "/api/pages/*",
+        "/api/structure/pages"
+      ]
+    },
+    {
       "name": "RememberMeAuthFilter",
       "class": "com.wikantik.rest.RememberMeAuthFilter",
       "chain": "springSecurityFilterChain",

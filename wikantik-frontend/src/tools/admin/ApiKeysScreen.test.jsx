@@ -58,6 +58,22 @@ describe('API keys in the design system', () => {
     expect(screen.queryByText('wkk_secret')).toBeNull();
   });
 
+  it('registers a program that brings an access token: no secret is made, so none is shown', async () => {
+    const program = key(9, 'dora', 'svc-oncall', { scope: 'mcp_agent', kind: 'service', subject: 'sub-1', fingerprint: null });
+    const make = vi.spyOn(api.admin, 'createApiKey').mockResolvedValue(program);
+    await open();
+    press('New API key');
+    fireEvent.change(dialog().getByLabelText(/Runs as/), { target: { value: 'dora' } });
+    fireEvent.change(dialog().getByLabelText(/Subject/), { target: { value: 'sub-1' } });
+    fireEvent.change(dialog().getByLabelText('Scope'), { target: { value: 'mcp_agent' } });
+    api.admin.listApiKeys.mockResolvedValue({ keys: [...KEYS, program] });
+    press('Create key', dialog());
+    const row = (await screen.findByText('svc-oncall')).closest('tr');
+    expect(within(row).getByText('Access token')).toHaveAttribute('title', 'Subject sub-1');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(make).toHaveBeenCalledWith({ principalLogin: 'dora', label: '', scope: 'mcp_agent', subject: 'sub-1' });
+  });
+
   it('copies the key, and says so when it cannot', async () => {
     const writeText = vi.fn().mockResolvedValueOnce().mockRejectedValueOnce(new Error('denied'));
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });

@@ -28,7 +28,6 @@ import com.wikantik.api.core.Engine;
 import com.wikantik.api.core.Page;
 import com.wikantik.api.core.Session;
 import com.wikantik.api.managers.SystemPageRegistry;
-import com.wikantik.api.spi.Wiki;
 import com.wikantik.auth.permissions.PermissionFilter;
 import com.wikantik.http.mvc.HttpController;
 
@@ -337,7 +336,7 @@ public abstract class RestServletBase extends HttpController {
                                           final String pageName,
                                           final String action ) {
         final Engine eng = getEngine();
-        final Session session = Wiki.session().find( eng, request );
+        final Session session = ApiKeyRequests.readerSession( eng, request );
         return new PermissionFilter( eng ).canAccessQuietly( session, pageName, action );
     }
 
@@ -349,7 +348,7 @@ public abstract class RestServletBase extends HttpController {
      */
     protected boolean isHiddenAsMissing( final HttpServletRequest request, final String pageName ) {
         final Engine eng = getEngine();
-        final Session session = Wiki.session().find( eng, request );
+        final Session session = ApiKeyRequests.readerSession( eng, request );
         if ( !getSubsystems().auth().authorization().isHiddenByPrivateCluster( session, pageName ) ) {
             return false;
         }
@@ -365,7 +364,7 @@ public abstract class RestServletBase extends HttpController {
                                             final String pageName,
                                             final String action ) throws IOException {
         final Engine eng = getEngine();
-        final Session session = Wiki.session().find( eng, request );
+        final Session session = ApiKeyRequests.readerSession( eng, request );
         if ( new PermissionFilter( eng ).canAccess( session, pageName, action ) ) {
             return true;
         }
@@ -386,7 +385,7 @@ public abstract class RestServletBase extends HttpController {
     protected java.util.Set< String > filterViewable( final HttpServletRequest request,
                                                        final java.util.Collection< String > pageNames ) {
         final Engine eng = getEngine();
-        final Session session = Wiki.session().find( eng, request );
+        final Session session = ApiKeyRequests.readerSession( eng, request );
         return new PermissionFilter( eng ).filterViewableQuietly( session, pageNames );
     }
 

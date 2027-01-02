@@ -60,7 +60,7 @@ class ApiCalledOnRestTest {
                                                        final Scope scope ) throws Exception {
         final ApiKeyService keys = mock( ApiKeyService.class );
         when( keys.verify( "wkk_x" ) ).thenReturn( scope == null ? Optional.empty() : Optional.of( new ApiKeyService.Record(
-                5, "h", "alice", "label", scope, Instant.now(), "admin", null, null, null, false ) ) );
+                5, "h", "alice", "label", scope, Instant.now(), "admin", null, null, null, false, null ) ) );
         final HttpServletRequest request = mock( HttpServletRequest.class );
         when( request.getMethod() ).thenReturn( method );
         when( request.getRequestURI() ).thenReturn( path );

@@ -1,6 +1,6 @@
 import { isDesignOn } from '../../tools/designOn';
 import ApiKeysScreen from '../../tools/admin/ApiKeysScreen';
-import { SCOPE_OPTIONS, useApiKeyAdmin, useApiKeyForm } from './useApiKeyAdmin';
+import { SCOPE_OPTIONS, SUBJECT_HINT, useApiKeyAdmin, useApiKeyForm } from './useApiKeyAdmin';
 import AdminPage from './AdminPage';
 import PageHeader from './PageHeader';
 import { AdminTable } from './table';
@@ -48,7 +48,9 @@ const COLUMNS = [
   {
     id: 'fingerprint',
     label: 'Fingerprint',
-    render: (k) => <code title="SHA-256 prefix">{k.fingerprint}…</code>,
+    render: (k) => (k.kind === 'service'
+      ? <span title={`Subject ${k.subject}`}>Access token</span>
+      : <code title="SHA-256 prefix">{k.fingerprint}…</code>),
   },
   {
     id: 'createdAt',
@@ -218,6 +220,12 @@ function ApiKeyFormModal({ isOpen, onClose, onSave }) {
               ))}
             </select>
             {scopeDescription && <p className="form-hint">{scopeDescription}</p>}
+          </div>
+
+          <div className="form-field">
+            <label htmlFor="apikey-subject">Subject at the identity provider</label>
+            <input id="apikey-subject" type="text" value={form.subject} onChange={set('subject')} />
+            <p className="form-hint">{SUBJECT_HINT}</p>
           </div>
 
           <div className="modal-actions" style={{ marginTop: 'var(--space-lg)' }}>

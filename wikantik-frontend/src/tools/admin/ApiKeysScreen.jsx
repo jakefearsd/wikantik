@@ -9,7 +9,7 @@ import Tag from '../../design-system/Tag';
 import TextField from '../../design-system/TextField';
 import AdminPage from '../../components/admin/AdminPage';
 import PageHeader from '../../components/admin/PageHeader';
-import { SCOPE_OPTIONS, useApiKeyAdmin, useApiKeyForm } from '../../components/admin/useApiKeyAdmin';
+import { SCOPE_OPTIONS, SUBJECT_HINT, useApiKeyAdmin, useApiKeyForm } from '../../components/admin/useApiKeyAdmin';
 import RevealedTokenModal from '../../components/apikeys/RevealedTokenModal';
 import useAsyncAction from '../../hooks/useAsyncAction';
 import ToolConfirm from '../ToolConfirm';
@@ -32,7 +32,9 @@ const COLUMNS = [
       </span>
     ),
   },
-  { id: 'fingerprint', label: 'Fingerprint', render: (k) => <code title="The start of the key's SHA-256">{k.fingerprint}…</code> },
+  { id: 'fingerprint', label: 'Fingerprint', render: (k) => (k.kind === 'service'
+    ? <span title={`Subject ${k.subject}`}>Access token</span>
+    : <code title="The start of the key's SHA-256">{k.fingerprint}…</code>) },
   { id: 'createdAt', label: 'Created', sortable: true, render: (k) => <When at={k.createdAt} /> },
   { id: 'lastUsedAt', label: 'Last used', sortable: true, render: (k) => <When at={k.lastUsedAt} never="Never" /> },
 ];
@@ -104,6 +106,7 @@ function ApiKeyDialog({ onClose, onSave }) {
         <Field label="Scope" hint={scopeDescription}>
           {({ id }) => <Select id={id} options={SCOPE_OPTIONS} {...field('scope')} />}
         </Field>
+        <TextField label="Subject at the identity provider" {...field('subject')} hint={SUBJECT_HINT} />
         <div className="modal-actions">
           <Button variant="subtle" onClick={onClose} disabled={saving}>Cancel</Button>
           <Button variant="primary" type="submit" loading={saving}>Create key</Button>

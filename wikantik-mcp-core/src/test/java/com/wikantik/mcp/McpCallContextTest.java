@@ -71,7 +71,7 @@ class McpCallContextTest {
     private static final String SESSION_ID = "Mcp-Session-Id";
     private static final String TRACE = "4bf92f3577b34da6a3ce929d0e0e4736";
     private static final ApiKeyService.Record KEY = new ApiKeyService.Record( 17, "the-hash", "alice", "laptop agent",
-            ApiKeyService.Scope.MCP_READ, Instant.now(), "admin", null, null, null, false );
+            ApiKeyService.Scope.MCP_READ, Instant.now(), "admin", null, null, null, false, null );
 
     private final AtomicReference< String > session = new AtomicReference<>();
     private final AtomicReference< Thread > toolThread = new AtomicReference<>();

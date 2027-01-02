@@ -126,7 +126,9 @@ public class SelfApiKeysResource extends RestServletBase {
 
         final List< Map< String, Object > > rows = new ArrayList<>();
         for ( final ApiKeyService.Record r : svc.listByPrincipal( login ) ) {
-            rows.add( SelfApiKeyOps.selfRow( r ) );
+            if ( !r.isService() ) { // a calling program's record is an administrator's
+                rows.add( SelfApiKeyOps.selfRow( r ) );
+            }
         }
         sendJson( response, Map.of( "keys", rows ) );
     }

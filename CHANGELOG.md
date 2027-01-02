@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Added: a program with its own account at the identity provider can read pages with an access token from there instead of an API key, on `GET /api/pages/{name}` and `GET /api/structure/pages` only (SA-125, ICL-12). Off until `wikantik.serviceTokens.issuer` and `.keysUri` are set (`WIKANTIK_SERVICE_TOKENS_*` in the container). What a program may read stands in a record an administrator makes under Administration > API keys (`mcp_read` or `mcp_agent`); without one it is refused. Migration V112.
+
 ## [2.13.1] - 2027-01-01
 
 - Changed: with `wikantik.ui.designSystem` on, an article takes its type, sizes and widths from version 0.3.0 of the design system instead of the wiki's own copy of them. Muted text, red, green and three callout colours are a little darker in the light theme, and the smaller headings start at a window of 600px, not 768px. With the switch off nothing changes (SA-122).

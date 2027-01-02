@@ -54,7 +54,7 @@ class ApiCallEventTest {
     private final HttpServletResponse response = mock( HttpServletResponse.class );
 
     private static ApiKeyService.Record key( final String label ) {
-        return new ApiKeyService.Record( 17, "the-hash", "alice", label, Scope.TOOLS, Instant.now(), "admin", null, null, null, false );
+        return new ApiKeyService.Record( 17, "the-hash", "alice", label, Scope.TOOLS, Instant.now(), "admin", null, null, null, false, null );
     }
 
     /** What the request correlation filter has put in the log context before any key filter runs. */
@@ -187,7 +187,7 @@ class ApiCallEventTest {
             throws Exception {
         final ApiKeyService keys = mock( ApiKeyService.class );
         when( keys.verify( "wkk_x" ) ).thenReturn( java.util.Optional.ofNullable( scope == null ? null
-                : new ApiKeyService.Record( 17, "h", "alice", "k", scope, Instant.now(), "admin", null, null, null, false ) ) );
+                : new ApiKeyService.Record( 17, "h", "alice", "k", scope, Instant.now(), "admin", null, null, null, false, null ) ) );
         when( request.getHeader( "Authorization" ) ).thenReturn( "Bearer wkk_x" );
         when( request.getRemoteAddr() ).thenReturn( "10.0.0.1" );
         when( response.getWriter() ).thenReturn( new java.io.PrintWriter( new java.io.StringWriter() ) );

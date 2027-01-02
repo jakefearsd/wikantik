@@ -4,7 +4,7 @@ import useAsyncAction from '../../hooks/useAsyncAction';
 import { api } from '../../api/client';
 
 const UNSET = Symbol('unset');
-const EMPTY_KEY_FORM = { principalLogin: '', label: '', scope: 'tools' };
+const EMPTY_KEY_FORM = { principalLogin: '', label: '', scope: 'tools', subject: '' };
 
 export const SCOPE_OPTIONS = [
   { value: 'tools', label: 'Tools (OpenAPI)' },
@@ -19,6 +19,9 @@ export const SCOPE_OPTIONS = [
       + 'clusters included, and does nothing else. No other scope, not even All, includes it.',
   },
 ];
+
+export const SUBJECT_HINT = 'Leave empty for a key. For a program that brings an access token of the identity provider: its subject (sub) '
+  + 'there. Give its client name as the label; its scope is MCP read or MCP agent.';
 
 const NO_KEYS = [];
 
@@ -43,9 +46,9 @@ export function useApiKeyAdmin() {
     return showRevoked ? keys : keys.filter(k => k.active);
   }, [keys, showRevoked]);
 
-  const handleGenerate = async (form) => {
-    const result = await api.admin.createApiKey(form);
-    setRevealed({ token: result.token, record: result });
+  const handleGenerate = async ({ subject, ...form }) => {
+    const result = await api.admin.createApiKey(subject.trim() ? { ...form, subject: subject.trim() } : form);
+    if (result.token) setRevealed({ token: result.token, record: result }); // a program's record has no secret to show
     await loadKeys();
   };
 

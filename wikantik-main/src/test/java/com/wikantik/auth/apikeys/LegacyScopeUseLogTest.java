@@ -105,7 +105,7 @@ class LegacyScopeUseLogTest {
 
     private static ApiKeyService.Record key( final int id, final boolean legacy ) {
         return new ApiKeyService.Record( id, "hash-" + id, "harness-bot", "nightly-sync", ApiKeyService.Scope.MCP_ADMIN,
-                Instant.EPOCH, "admin", null, null, null, legacy );
+                Instant.EPOCH, "admin", null, null, null, legacy, null );
     }
 
     private static HttpServletRequest request( final String ip, final String userAgent ) {

@@ -48,7 +48,7 @@ class ToolViewsTest {
     private static McpTransportContext context( final Scope scope ) {
         return scope == null ? McpTransportContext.EMPTY
                 : McpTransportContext.create( Map.of( com.wikantik.mcp.McpCallContext.KEY, new ApiKeyService.Record(
-                        1, "hash", "jake", "label", scope, Instant.EPOCH, "jake", null, null, null, false ) ) );
+                        1, "hash", "jake", "label", scope, Instant.EPOCH, "jake", null, null, null, false, null ) ) );
     }
 
     private static McpTool tool( final String name ) {

@@ -157,7 +157,7 @@
       "pattern": "/api/pages/*",
       "summary": "Reads one page: its body, parsed frontmatter, version, content hash and the caller's permissions, optionally with rendered HTML.",
       "auth": "anonymous",
-      "authNote": "Requires view permission on the page.",
+      "authNote": "Requires view permission on the page. A program's access token is taken in place of a sign-in when wikantik.serviceTokens.issuer is set: with a record of scope mcp_agent the program also reads private clusters.",
       "rateTier": "standard",
       "params": [
         {
@@ -263,6 +263,18 @@
         }
       ],
       "errors": [
+        {
+          "status": 401,
+          "when": "a program's access token is not good"
+        },
+        {
+          "status": 403,
+          "when": "a program's access token is good, but the program has no record here that lets it read"
+        },
+        {
+          "status": 503,
+          "when": "a program's access token cannot be checked now"
+        },
         {
           "status": 403,
           "when": "the page's own access rules keep the caller out (anonymous callers get 403 too, not 401)"
@@ -2357,10 +2369,10 @@
     {
       "method": "GET",
       "path": "/api/structure/pages",
-      "pattern": "/api/structure/*",
+      "pattern": "/api/structure/pages",
       "summary": "Lists page descriptors filtered by type, cluster, tags and update time, in canonical_id order with cursor paging.",
       "auth": "anonymous",
-      "authNote": "Requires no login; every listing is limited to pages the caller may view. Responses use the envelope {\"data\": {...}}.",
+      "authNote": "Requires no login; every listing is limited to pages the caller may view. Responses use the envelope {\"data\": {...}}. A program's access token is taken in place of a sign-in when wikantik.serviceTokens.issuer is set: with a record of scope mcp_agent the program also reads private clusters.",
       "rateTier": "standard",
       "params": [
         {
@@ -2469,6 +2481,18 @@
         }
       ],
       "errors": [
+        {
+          "status": 401,
+          "when": "a program's access token is not good"
+        },
+        {
+          "status": 403,
+          "when": "a program's access token is good, but the program has no record here that lets it read"
+        },
+        {
+          "status": 503,
+          "when": "a program's access token cannot be checked now"
+        },
         {
           "status": 400,
           "when": "updated_since is not an ISO-8601 instant"

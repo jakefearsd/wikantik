@@ -70,7 +70,7 @@ class SelfApiKeysResourceTest {
     private static ApiKeyService.Record rec( final int id, final String principal,
             final String label, final ApiKeyService.Scope scope ) {
         return new ApiKeyService.Record( id, "hash" + id, principal, label, scope,
-                Instant.parse( "2026-04-01T10:00:00Z" ), "admin", null, null, null, false );
+                Instant.parse( "2026-04-01T10:00:00Z" ), "admin", null, null, null, false, null );
     }
 
     private static HttpServletResponse mockResponse( final StringWriter sw ) throws Exception {
@@ -237,6 +237,32 @@ class SelfApiKeysResourceTest {
         servlet.doPost( request, response );
 
         verify( response ).setStatus( HttpServletResponse.SC_NOT_FOUND );
+        verify( mockService, never() ).revoke( anyInt(), anyString() );
+        verify( mockService, never() ).generate( anyString(), any(), any(), anyString() );
+    }
+
+    /** SA-125: the record of a calling program names its owner but is an administrator's: rotating it here would mint a key from it. */
+    @Test
+    void aCallingProgramsRecordIsNotOneOfItsOwnersKeys() throws Exception {
+        stubAdmin = true;
+        final ApiKeyService.Record program = new ApiKeyService.Record( 7, null, "alice", "svc-x", ApiKeyService.Scope.MCP_AGENT,
+                java.time.Instant.EPOCH, "admin", null, null, null, false, new ApiKeyService.ServiceIdentity( "https://auth.example.com", "sub-1" ) );
+        when( mockService.findById( 7 ) ).thenReturn( Optional.of( program ) );
+        when( mockService.listByPrincipal( "alice" ) ).thenReturn( List.of( program, rec( 8, "alice", "my-key", ApiKeyService.Scope.TOOLS ) ) );
+        final HttpServletRequest get = mock( HttpServletRequest.class );
+        final StringWriter listed = new StringWriter();
+        newServlet().doGet( get, mockResponse( listed ) );
+        assertTrue( listed.toString().contains( "my-key" ), "control: " + listed );
+        assertFalse( listed.toString().contains( "svc-x" ), listed.toString() );
+
+        final HttpServletResponse rotated = mockResponse( new StringWriter() );
+        newServlet().doPost( postRequest( "/7/rotate", null ), rotated );
+        verify( rotated ).setStatus( HttpServletResponse.SC_NOT_FOUND );
+        final HttpServletRequest delete = mock( HttpServletRequest.class );
+        when( delete.getPathInfo() ).thenReturn( "/7" );
+        final HttpServletResponse deleted = mockResponse( new StringWriter() );
+        newServlet().doDelete( delete, deleted );
+        verify( deleted ).setStatus( HttpServletResponse.SC_NOT_FOUND );
         verify( mockService, never() ).revoke( anyInt(), anyString() );
         verify( mockService, never() ).generate( anyString(), any(), any(), anyString() );
     }
@@ -448,7 +474,7 @@ class SelfApiKeysResourceTest {
     @Test
     void anUnknownStoredScopeKeyIsListedAsUnknownAndRefusesRotationButRevokes() throws Exception {
         final ApiKeyService.Record old = new ApiKeyService.Record( 8, "h", "alice", "old", ApiKeyService.Scope.UNKNOWN,
-                java.time.Instant.parse( "2026-04-01T10:00:00Z" ), "admin", null, null, null, false );
+                java.time.Instant.parse( "2026-04-01T10:00:00Z" ), "admin", null, null, null, false, null );
         when( mockService.listByPrincipal( "alice" ) ).thenReturn( java.util.List.of( old ) );
         when( mockService.findById( 8 ) ).thenReturn( Optional.of( old ) );
         when( mockService.revoke( 8, "alice" ) ).thenReturn( true );

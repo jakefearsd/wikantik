@@ -175,10 +175,10 @@ class AdminOverviewResourceFullTest {
         final ApiKeyService apiKeys = mock( ApiKeyService.class );
         final ApiKeyService.Record active = new ApiKeyService.Record(
                 1, "hash1", "alice", "laptop", ApiKeyService.Scope.ALL,
-                Instant.EPOCH, "alice", null, null, null, false );
+                Instant.EPOCH, "alice", null, null, null, false, null );
         final ApiKeyService.Record revoked = new ApiKeyService.Record(
                 2, "hash2", "bob", "phone", ApiKeyService.Scope.MCP_ADMIN,
-                Instant.EPOCH, "bob", null, Instant.EPOCH, "admin", false );
+                Instant.EPOCH, "bob", null, Instant.EPOCH, "admin", false, null );
         when( apiKeys.list() ).thenReturn( List.of( active, revoked ) );
         ApiKeyServiceHolder.setForTesting( apiKeys );
 

@@ -25,6 +25,7 @@ import com.wikantik.auth.NoSuchPrincipalException;
 import com.wikantik.auth.UserManager;
 import com.wikantik.auth.apikeys.ApiKeyService;
 import com.wikantik.auth.apikeys.LegacyScopeUseLog;
+import com.wikantik.auth.apikeys.ServiceTokens;
 import com.wikantik.auth.apikeys.ApiKeyServiceHolder;
 import com.wikantik.auth.user.UserDatabase;
 import com.wikantik.util.BaseUrlResolver;
@@ -33,6 +34,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -42,7 +44,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -56,7 +57,8 @@ import java.util.Map;
  * <ul>
  *   <li>{@code GET  /admin/apikeys} — list keys (hash masked)</li>
  *   <li>{@code POST /admin/apikeys} — generate a new key; response contains
- *       the plaintext once and never again</li>
+ *       the plaintext once and never again. With a {@code subject} it makes no key but the record of a
+ *       program that brings an access token of the identity provider (SA-125)</li>
  *   <li>{@code DELETE /admin/apikeys/{id}} — revoke a key</li>
  * </ul>
  */
@@ -98,7 +100,7 @@ public class AdminApiKeysResource extends RestServletBase {
         }
         final List< Map< String, Object > > rows = new ArrayList<>();
         for ( final ApiKeyService.Record r : svc.list() ) {
-            rows.add( toJsonRow( r ) );
+            rows.add( ApiKeyRows.toJson( r ) );
         }
         sendJson( response, Map.of( "keys", rows ) );
     }
@@ -152,6 +154,10 @@ public class AdminApiKeysResource extends RestServletBase {
         }
 
         final String createdBy = RestAuditSupport.currentLogin( getEngine(), request );
+        if ( body.has( "subject" ) ) {
+            registerService( response, svc, getJsonString( body, "subject" ), label, principal, scope, createdBy );
+            return;
+        }
         try {
             final ApiKeyService.Generated generated = svc.generate( principal, label, scope, createdBy );
             LOG.info( "API key generated: id={}, principal={}, scope={}, by={}",
@@ -163,7 +169,7 @@ public class AdminApiKeysResource extends RestServletBase {
             RestAuditSupport.recordApiKeyAudit( getEngine(), "apikey.issue", createdBy,
                 generated.record().id(), generated.record().label() );
 
-            final Map< String, Object > payload = new LinkedHashMap<>( toJsonRow( generated.record() ) );
+            final Map< String, Object > payload = new LinkedHashMap<>( ApiKeyRows.toJson( generated.record() ) );
             payload.put( "token", generated.plaintext() );
             BaseUrlResolver.internal( getEngine().getWikiProperties() ).ifPresent( url -> payload.put( "internalBaseUrl", url ) );
             response.setStatus( HttpServletResponse.SC_CREATED );
@@ -173,6 +179,34 @@ public class AdminApiKeysResource extends RestServletBase {
         } catch ( final IllegalStateException e ) {
             LOG.error( "Failed to generate API key: {}", e.getMessage(), e );
             sendError( response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Key generation failed" );
+        }
+    }
+
+    /** The record of a program that brings an access token: no secret is made, so none is answered. */
+    private void registerService( final HttpServletResponse response, final ApiKeyService svc, final String subject, final String name,
+                                  final String owner, final ApiKeyService.Scope scope, final String createdBy ) throws IOException {
+        final String issuer = ServiceTokens.from( getSubsystems().core().properties().asProperties() ).map( ServiceTokens::issuer ).orElse( null );
+        if ( issuer == null ) {
+            sendError( response, HttpServletResponse.SC_BAD_REQUEST, "Programs cannot bring an access token: "
+                    + ServiceTokens.PROP_ISSUER + " and " + ServiceTokens.PROP_KEYS_URI + " are not set" );
+            return;
+        }
+        try {
+            final ApiKeyService.Record made = svc.registerService( new ApiKeyService.ServiceIdentity( issuer, StringUtils.trim( subject ) ),
+                    StringUtils.trim( name ), owner, scope, createdBy ).orElse( null );
+            if ( made == null ) {
+                sendError( response, HttpServletResponse.SC_CONFLICT, "This program has an active record already; revoke that one first" );
+                return;
+            }
+            LOG.info( "Calling program registered: id={}, name={}, owner={}, scope={}, by={}", made.id(), made.label(), owner, scope.wire(), createdBy );
+            RestAuditSupport.recordApiKeyAudit( getEngine(), "apikey.issue", createdBy, made.id(), made.label() );
+            response.setStatus( HttpServletResponse.SC_CREATED );
+            sendJson( response, ApiKeyRows.toJson( made ) );
+        } catch ( final IllegalArgumentException e ) {
+            sendError( response, HttpServletResponse.SC_BAD_REQUEST, e.getMessage() );
+        } catch ( final IllegalStateException e ) {
+            LOG.error( "Failed to register a calling program: {}", e.getMessage(), e );
+            sendError( response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Registering the program failed" );
         }
     }
 
@@ -291,31 +325,5 @@ public class AdminApiKeysResource extends RestServletBase {
             LOG.debug( "No user with login '{}': {}", login, e.getMessage() );
             return false;
         }
-    }
-
-    /** Converts a Record to the API shape. The key_hash is exposed as a short fingerprint only. */
-    private static Map< String, Object > toJsonRow( final ApiKeyService.Record r ) {
-        final Map< String, Object > m = new LinkedHashMap<>();
-        m.put( "id", r.id() );
-        m.put( "principalLogin", r.principalLogin() );
-        m.put( "label", r.label() );
-        m.put( "scope", r.scope().wire() );
-        m.put( "legacyScope", r.legacyScope() );
-        m.put( "fingerprint", fingerprint( r.keyHash() ) );
-        m.put( "createdAt", toIso( r.createdAt() ) );
-        m.put( "createdBy", r.createdBy() );
-        m.put( "lastUsedAt", toIso( r.lastUsedAt() ) );
-        m.put( "revokedAt", toIso( r.revokedAt() ) );
-        m.put( "revokedBy", r.revokedBy() );
-        m.put( "active", r.isActive() );
-        return m;
-    }
-
-    private static String fingerprint( final String hash ) {
-        return hash != null && hash.length() >= 12 ? hash.substring( 0, 12 ) : hash;
-    }
-
-    private static String toIso( final Instant i ) {
-        return i != null ? i.toString() : null;
     }
 }

@@ -67,7 +67,7 @@ final class SelfApiKeyOps {
 
         // Ownership gate: unknown OR not-owned OR already-revoked all collapse to 404 (no oracle).
         final Optional< ApiKeyService.Record > rec = svc.findById( id );
-        if ( rec.isEmpty() || !login.equals( rec.get().principalLogin() ) || !rec.get().isActive() ) {
+        if ( rec.filter( r -> isOwnKey( r, login ) ).isEmpty() ) {
             servlet.sendNotFound( response, "Key not found: " + id );
             return;
         }
@@ -120,7 +120,7 @@ final class SelfApiKeyOps {
     private void rotate( final ApiKeyService svc, final String login, final int id, final boolean admin,
             final HttpServletResponse response ) throws IOException {
         final Optional< ApiKeyService.Record > rec = svc.findById( id );
-        if ( rec.isEmpty() || !login.equals( rec.get().principalLogin() ) || !rec.get().isActive() ) {
+        if ( rec.filter( r -> isOwnKey( r, login ) ).isEmpty() ) {
             servlet.sendNotFound( response, "Key not found: " + id );
             return;
         }
@@ -144,6 +144,14 @@ final class SelfApiKeyOps {
             LOG.error( "Self API key rotate (reissue) failed for {}: {}", login, e.getMessage(), e );
             servlet.sendError( response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Key rotation failed" );
         }
+    }
+
+    /**
+     * True for a key of this login that still works. Not for the record of a calling program this login answers for
+     * (SA-125): that is an administrator's, and rotating it would turn it into a key.
+     */
+    private static boolean isOwnKey( final ApiKeyService.Record key, final String login ) {
+        return login.equals( key.principalLogin() ) && key.isActive() && !key.isService();
     }
 
     /** True if a caller with the given admin standing may hold a self-minted key of {@code scope}. */

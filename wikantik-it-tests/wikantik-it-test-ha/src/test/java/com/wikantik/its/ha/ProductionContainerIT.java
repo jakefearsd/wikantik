@@ -52,13 +52,17 @@ class ProductionContainerIT {
 
     private static TwoNodeHarness ha;
     private static HttpClient client;
+    private static TokenIssuer issuer;
 
     @BeforeAll
     static void startOneNode() throws Exception {
         client = HttpClient.newBuilder().followRedirects( HttpClient.Redirect.NEVER ).build();
         ha = TwoNodeHarness.fromSystemProperties();
+        issuer = new TokenIssuer();
         ha.start( BLUE, Map.of( "wikantik.ha.mode", "single", "wikantik.proxy.address", "localhost",
-                "wikantik.use.external.logconfig", "true", "log4j2.configurationFile", System.getProperty( "it.ha.ecsLog" ) ) );
+                "wikantik.use.external.logconfig", "true", "log4j2.configurationFile", System.getProperty( "it.ha.ecsLog" ),
+                "wikantik.serviceTokens.issuer", TokenIssuer.NAME, "wikantik.serviceTokens.keysUri", issuer.keysUri(),
+                "wikantik.access.privateClusters", "program-it" ) );
         final long deadline = System.nanoTime() + BOOT.toNanos();
         while ( ha.readyStatus( BLUE ) != 200 ) {
             assertTrue( System.nanoTime() < deadline, "the node is not ready after " + BOOT + ", see " + ha.log( BLUE ) );
@@ -70,6 +74,9 @@ class ProductionContainerIT {
     static void stopNode() {
         if ( ha != null ) {
             ha.close();
+        }
+        if ( issuer != null ) {
+            issuer.close();
         }
     }
 
@@ -204,6 +211,32 @@ class ProductionContainerIT {
         assertFalse( event.has( "url.path" ), event.toString() );
         assertNames( key, event );
         assertEquals( List.of(), ha.logSince( BLUE, 0 ).lines().filter( l -> l.contains( read ) && l.contains( "\"api_called\"" ) ).toList() );
+    }
+
+    /** SA-125: a program's access token counts on two reads, and its record here decides what it sees. */
+    @Test
+    void aProgramReadsWithItsAccessTokenWhatItsRecordAllows() throws Exception {
+        final HttpResponse< String > saved = ha.send( BLUE, "PUT", "/api/pages/ProgramIT",
+                "{\"content\":\"---\\ncluster: program-it\\n---\\nFor programs.\"}" );
+        assertTrue( saved.statusCode() / 100 == 2, saved.statusCode() + " " + saved.body() );
+        final String page = "/api/pages/ProgramIT";
+        final String token = "Bearer " + issuer.token( "sub-it", 300 );
+        assertEquals( 404, get( page ).statusCode(), "control: hidden from a guest" );
+        assertEquals( 403, get( page, "Authorization", token ).statusCode(), "a good token without a record" );
+
+        final HttpResponse< String > made = ha.send( BLUE, "POST", "/admin/apikeys", "{\"principalLogin\":\""
+                + System.getProperty( "it-wikantik.login.janne.username" ) + "\",\"label\":\"svc-it\",\"scope\":\"mcp_agent\",\"subject\":\"sub-it\"}" );
+        assertEquals( 201, made.statusCode(), made.body() );
+        assertFalse( made.body().contains( "\"token\"" ), made.body() );
+
+        final HttpResponse< String > read = get( page, "Authorization", token );
+        assertEquals( 200, read.statusCode(), read.body() );
+        assertTrue( read.body().contains( "For programs." ), read.body() );
+        assertEquals( List.of( "private, no-store" ), read.headers().allValues( "Cache-Control" ) );
+        assertEquals( List.of(), read.headers().allValues( "Set-Cookie" ), "a program gets no session" );
+        assertEquals( 200, get( "/api/structure/pages", "Authorization", token ).statusCode() );
+        assertEquals( 404, get( page + "/similar", "Authorization", token ).statusCode(), "on any other path the token is nothing" );
+        assertEquals( 401, get( page, "Authorization", "Bearer " + issuer.token( "sub-it", -300 ) ).statusCode(), "an expired token" );
     }
 
     /** A malformed URL never reaches the application, so the container writes this answer itself. */

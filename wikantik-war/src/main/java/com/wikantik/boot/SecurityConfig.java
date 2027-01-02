@@ -35,6 +35,7 @@ import com.wikantik.rest.BasicAuthFilter;
 import com.wikantik.rest.MustChangePasswordFilter;
 import com.wikantik.rest.PinsApiKeyFilter;
 import com.wikantik.rest.RememberMeAuthFilter;
+import com.wikantik.rest.ServiceTokenFilter;
 import com.wikantik.scim.ScimAccessFilter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -98,6 +99,8 @@ class SecurityConfig {
         final ChainedFilter attachmentKey = ChainedFilter.of( "AttachmentApiKeyFilter", new AttachmentApiKeyFilter() );
         // Bearer keys on the session-start briefing; the same place, for the same reason.
         final ChainedFilter briefingKey = ChainedFilter.of( "BriefingApiKeyFilter", new BriefingApiKeyFilter() );
+        // A program's access token on two reads; the same place again.
+        final ChainedFilter serviceToken = ChainedFilter.of( "ServiceTokenFilter", new ServiceTokenFilter() );
         // Bearer keys holding attest on /api/pins and /api/attestations, and nothing else there: first in its chain, because it answers every
         // other request itself, so no Basic header is tried and no session is made (DPA-01).
         final ChainedFilter pinsKey = ChainedFilter.of( "PinsApiKeyFilter", new PinsApiKeyFilter() );
@@ -119,6 +122,8 @@ class SecurityConfig {
                 chain( "/api/attestations", pinsKey, basic, rememberMe, mustChange, reader ),
                 chain( "/api/attachments/*", basic, attachmentKey, rememberMe, mustChange, reader ),
                 chain( "/api/briefing", basic, briefingKey, rememberMe, mustChange, reader ),
+                chain( "/api/pages/*", basic, serviceToken, rememberMe, mustChange, reader ),
+                chain( "/api/structure/pages", basic, serviceToken, rememberMe, mustChange, reader ),
                 chain( "/api/*", basic, rememberMe, mustChange, reader ),
                 chain( "/admin/*", basic, rememberMe, mustChange, admin, reader ),
                 chain( "/scim/v2/*", scim, reader ),

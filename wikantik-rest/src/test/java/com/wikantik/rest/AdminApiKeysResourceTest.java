@@ -115,12 +115,12 @@ class AdminApiKeysResourceTest {
     void listReturnsMaskedRows() throws Exception {
         final ApiKeyService.Record active = new ApiKeyService.Record(
                 1, "abcdef0123456789aa", "alice", "laptop", ApiKeyService.Scope.TOOLS,
-                Instant.parse( "2026-04-01T10:00:00Z" ), "admin", null, null, null, false );
+                Instant.parse( "2026-04-01T10:00:00Z" ), "admin", null, null, null, false, null );
         final ApiKeyService.Record revoked = new ApiKeyService.Record(
                 2, "ffffffffffffffffff", "bob", null, ApiKeyService.Scope.MCP_ADMIN,
                 Instant.parse( "2026-04-02T10:00:00Z" ), "admin",
                 Instant.parse( "2026-04-03T12:00:00Z" ),
-                Instant.parse( "2026-04-04T12:00:00Z" ), "admin", false );
+                Instant.parse( "2026-04-04T12:00:00Z" ), "admin", false, null );
         when( mockService.list() ).thenReturn( List.of( active, revoked ) );
 
         final JsonObject obj = gson.fromJson( doGet(), JsonObject.class );
@@ -161,7 +161,7 @@ class AdminApiKeysResourceTest {
     void createMintsKeyAndReturnsPlaintextOnce() throws Exception {
         final ApiKeyService.Record record = new ApiKeyService.Record(
                 5, "hash-hash-hash-hash", "alice", "laptop", ApiKeyService.Scope.ALL,
-                Instant.parse( "2026-04-19T09:00:00Z" ), "admin", null, null, null, false );
+                Instant.parse( "2026-04-19T09:00:00Z" ), "admin", null, null, null, false, null );
         when( mockService.generate( anyString(), any(), any( ApiKeyService.Scope.class ), any() ) )
                 .thenReturn( new ApiKeyService.Generated( "wkk_plaintext-once", record ) );
 
@@ -190,7 +190,7 @@ class AdminApiKeysResourceTest {
     void createNamesTheInsideAddressWhenOneIsSet() throws Exception {
         when( mockService.generate( anyString(), any(), any( ApiKeyService.Scope.class ), any() ) )
                 .thenReturn( new ApiKeyService.Generated( "wkk_x", new ApiKeyService.Record( 5, "hash-hash-hash-hash", "janne", "laptop",
-                        ApiKeyService.Scope.ALL, Instant.parse( "2026-04-19T09:00:00Z" ), "admin", null, null, null, false ) ) );
+                        ApiKeyService.Scope.ALL, Instant.parse( "2026-04-19T09:00:00Z" ), "admin", null, null, null, false, null ) ) );
         final HttpServletResponse response = HttpMockFactory.createHttpResponse();
         final StringWriter sw = new StringWriter();
         Mockito.doReturn( new PrintWriter( sw ) ).when( response ).getWriter();
@@ -207,10 +207,10 @@ class AdminApiKeysResourceTest {
     void listFlagsAKeyStoredUnderTheLegacyMcpScope() throws Exception {
         final ApiKeyService.Record legacy = new ApiKeyService.Record(
                 3, "abcdef0123456789aa", "alice", "old-harness", ApiKeyService.Scope.MCP_ADMIN,
-                Instant.parse( "2026-04-01T10:00:00Z" ), "admin", null, null, null, true );
+                Instant.parse( "2026-04-01T10:00:00Z" ), "admin", null, null, null, true, null );
         final ApiKeyService.Record current = new ApiKeyService.Record(
                 4, "bbbbbbbbbbbbbbbbbb", "alice", "new-harness", ApiKeyService.Scope.MCP_ADMIN,
-                Instant.parse( "2026-04-01T10:00:00Z" ), "admin", null, null, null, false );
+                Instant.parse( "2026-04-01T10:00:00Z" ), "admin", null, null, null, false, null );
         when( mockService.list() ).thenReturn( List.of( legacy, current ) );
 
         final JsonArray keys = gson.fromJson( doGet(), JsonObject.class ).getAsJsonArray( "keys" );
@@ -223,7 +223,7 @@ class AdminApiKeysResourceTest {
     void listShowsAnUnknownStoredScopeAsUnknown() throws Exception {
         when( mockService.list() ).thenReturn( List.of( new ApiKeyService.Record(
                 3, "abcdef0123456789aa", "alice", "old", ApiKeyService.Scope.UNKNOWN,
-                Instant.parse( "2026-04-01T10:00:00Z" ), "admin", null, null, null, false ) ) );
+                Instant.parse( "2026-04-01T10:00:00Z" ), "admin", null, null, null, false, null ) ) );
 
         final JsonArray keys = gson.fromJson( doGet(), JsonObject.class ).getAsJsonArray( "keys" );
 
@@ -249,7 +249,7 @@ class AdminApiKeysResourceTest {
     void createWithTheLegacyMcpNameMintsAnMcpAdminKey() throws Exception {
         final ApiKeyService.Record record = new ApiKeyService.Record(
                 6, "hash-hash-hash-hash", "janne", "agent", ApiKeyService.Scope.MCP_ADMIN,
-                Instant.parse( "2026-04-19T09:00:00Z" ), "admin", null, null, null, false );
+                Instant.parse( "2026-04-19T09:00:00Z" ), "admin", null, null, null, false, null );
         when( mockService.generate( anyString(), any(), any( ApiKeyService.Scope.class ), any() ) )
                 .thenReturn( new ApiKeyService.Generated( "wkk_plaintext-once", record ) );
         final JsonObject body = new JsonObject();
@@ -261,6 +261,54 @@ class AdminApiKeysResourceTest {
 
         verify( mockService ).generate( eq( "janne" ), eq( "agent" ), eq( ApiKeyService.Scope.MCP_ADMIN ), any() );
         assertEquals( "mcp_admin", payload.get( "scope" ).getAsString() );
+    }
+
+    private static final String ISSUER = "https://auth.example.com/realms/internal";
+
+    /** With the identity provider set, as a wiki that takes programs' access tokens has it. */
+    private JsonObject register( final String json ) throws Exception {
+        final java.util.Properties settings = engine.getWikiProperties();
+        settings.setProperty( "wikantik.serviceTokens.issuer", ISSUER );
+        settings.setProperty( "wikantik.serviceTokens.keysUri", "http://localhost:1/certs" );
+        try {
+            return gson.fromJson( doPost( json ), JsonObject.class );
+        } finally {
+            settings.remove( "wikantik.serviceTokens.issuer" );
+            settings.remove( "wikantik.serviceTokens.keysUri" );
+        }
+    }
+
+    private static final String PROGRAM = "{\"principalLogin\":\"janne\",\"label\":\"svc-wikantikoncall\",\"scope\":\"mcp_agent\",\"subject\":\" sub-1 \"}";
+
+    /** SA-125: a program that brings an access token gets a record and no secret; the issuer is the wiki's setting, never the caller's word. */
+    @Test
+    void aSubjectMakesTheRecordOfACallingProgram() throws Exception {
+        final ApiKeyService.ServiceIdentity caller = new ApiKeyService.ServiceIdentity( ISSUER, "sub-1" );
+        when( mockService.registerService( eq( caller ), eq( "svc-wikantikoncall" ), eq( "janne" ), eq( ApiKeyService.Scope.MCP_AGENT ), any() ) )
+                .thenReturn( Optional.of( new ApiKeyService.Record( 9, null, "janne", "svc-wikantikoncall", ApiKeyService.Scope.MCP_AGENT,
+                        Instant.parse( "2026-04-19T09:00:00Z" ), "admin", null, null, null, false, caller ) ) );
+        final JsonObject made = register( PROGRAM.replace( "{\"p", "{\"issuer\":\"https://evil.example.com\",\"p" ) );
+        assertEquals( 9, made.get( "id" ).getAsInt() );
+        assertEquals( "service", made.get( "kind" ).getAsString() );
+        assertEquals( "sub-1", made.get( "subject" ).getAsString() );
+        assertEquals( ISSUER, made.get( "issuer" ).getAsString() );
+        assertFalse( made.has( "token" ), "there is no secret to show" );
+        verify( mockService, Mockito.never() ).generate( anyString(), any(), any( ApiKeyService.Scope.class ), any() );
+    }
+
+    @Test
+    void aProgramThatCannotBeRegisteredIsToldWhy() throws Exception {
+        when( mockService.registerService( any(), any(), any(), any(), any() ) ).thenReturn( Optional.empty() );
+        assertEquals( 409, register( PROGRAM ).get( "status" ).getAsInt() );
+        final JsonObject off = gson.fromJson( doPost( PROGRAM ), JsonObject.class );
+        assertEquals( 400, off.get( "status" ).getAsInt() );
+        assertTrue( off.get( "message" ).getAsString().contains( "wikantik.serviceTokens.issuer" ) );
+        Mockito.doThrow( new IllegalArgumentException( "may hold mcp_read or mcp_agent" ) ).when( mockService ).registerService( any(), any(), any(), any(), any() );
+        assertEquals( 400, register( PROGRAM ).get( "status" ).getAsInt() );
+        // null or a number is no subject, and must not become a key
+        Mockito.doThrow( new IllegalArgumentException( "needs a subject" ) ).when( mockService ).registerService( any(), any(), any(), any(), any() );
+        assertEquals( 400, register( PROGRAM.replace( "\" sub-1 \"", "null" ) ).get( "status" ).getAsInt() );
+        verify( mockService, Mockito.never() ).generate( anyString(), any(), any( ApiKeyService.Scope.class ), any() );
     }
 
     @Test
@@ -312,7 +360,7 @@ class AdminApiKeysResourceTest {
         when( mockService.generate( anyString(), any(), any( ApiKeyService.Scope.class ), any() ) )
                 .thenAnswer( inv -> new ApiKeyService.Generated( "wkk_t", new ApiKeyService.Record(
                         8, "h", inv.getArgument( 0 ), null, inv.getArgument( 2 ),
-                        Instant.now(), "admin", null, null, null, false ) ) );
+                        Instant.now(), "admin", null, null, null, false, null ) ) );
 
         final JsonObject body = new JsonObject();
         body.addProperty( "principalLogin", "janne" );
@@ -342,7 +390,7 @@ class AdminApiKeysResourceTest {
     void createDefaultsScopeToAllWhenOmitted() throws Exception {
         final ApiKeyService.Record record = new ApiKeyService.Record(
                 7, "h", "alice", null, ApiKeyService.Scope.ALL,
-                Instant.now(), "admin", null, null, null, false );
+                Instant.now(), "admin", null, null, null, false, null );
         when( mockService.generate( anyString(), any(), any( ApiKeyService.Scope.class ), any() ) )
                 .thenReturn( new ApiKeyService.Generated( "wkk_t", record ) );
 
@@ -389,7 +437,7 @@ class AdminApiKeysResourceTest {
     void createRecordsCurrentUserAsCreatedBy() throws Exception {
         final ApiKeyService.Record record = new ApiKeyService.Record(
                 9, "h", "alice", null, ApiKeyService.Scope.TOOLS,
-                Instant.now(), "ops-user", null, null, null, false );
+                Instant.now(), "ops-user", null, null, null, false, null );
         when( mockService.generate( anyString(), any(), any( ApiKeyService.Scope.class ), any() ) )
                 .thenReturn( new ApiKeyService.Generated( "wkk_t", record ) );
 
@@ -751,7 +799,7 @@ class AdminApiKeysResourceTest {
     void aKeyWithAnUnknownStoredScopeIsStillRevocableByAnAdmin() throws Exception {
         final AdminApiKeysResource real = RestTestSupport.initServlet( e -> new AdminApiKeysResource( e ), engine );
         when( mockService.findById( 42 ) ).thenReturn( Optional.of( new ApiKeyService.Record( 42, "h", "alice", "w",
-            ApiKeyService.Scope.UNKNOWN, Instant.parse( "2026-04-01T10:00:00Z" ), "admin", null, null, null, false ) ) );
+            ApiKeyService.Scope.UNKNOWN, Instant.parse( "2026-04-01T10:00:00Z" ), "admin", null, null, null, false, null ) ) );
         when( mockService.revoke( Mockito.eq( 42 ), any() ) ).thenReturn( true );
         final HttpServletResponse response = HttpMockFactory.createHttpResponse();
         final StringWriter sw = new StringWriter();

@@ -42,7 +42,7 @@ public final class CallerFields {
             fields.put( KIND, "none" );
             return fields;
         }
-        fields.put( KIND, "agent" );
+        fields.put( KIND, key.isService() ? "service" : "agent" );
         fields.put( "caller.id", Integer.toString( key.id() ) );
         putUnlessBlank( fields, "caller.name", key.label() );
         putUnlessBlank( fields, "caller.owner", key.principalLogin() );

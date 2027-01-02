@@ -103,6 +103,10 @@
 #                                _CLIENT_SECRET (sensitive), _SCOPE,
 #                                _ACCOUNT_LINK_CLAIM (default google_sub) and
 #                                _ADMINISTRATION_HOURS (default 10)
+#   WIKANTIK_SERVICE_TOKENS_ISSUER  identity provider whose access tokens programs may bring to two
+#                                read paths instead of a key (default: none), with
+#                                WIKANTIK_SERVICE_TOKENS_KEYS_URI (where its public keys are; needed)
+#                                and WIKANTIK_SERVICE_TOKENS_AUDIENCE (default api-wikantik)
 #   WIKANTIK_SSO_CLAIM_LOGIN_NAME IdP claim mapped to wiki login name
 #                                (default preferred_username; Google sends none,
 #                                so set to "email" for Google)
@@ -610,6 +614,18 @@ wikantik.sso.staff.accountLinkClaim = ${WIKANTIK_SSO_STAFF_ACCOUNT_LINK_CLAIM:-g
 wikantik.sso.staff.administrationHours = ${WIKANTIK_SSO_STAFF_ADMINISTRATION_HOURS:-10}
 EOF
   fi
+fi
+
+# Optional: programs that bring an access token of the identity provider instead of an API key (SA-125).
+# Without an issuer nothing is written.
+if [ -n "${WIKANTIK_SERVICE_TOKENS_ISSUER:-}" ]; then
+  cat >> "${CONF_DIR}/wikantik-custom.properties" <<EOF
+
+# Access tokens of programs (entrypoint-injected from env).
+wikantik.serviceTokens.issuer = ${WIKANTIK_SERVICE_TOKENS_ISSUER}
+wikantik.serviceTokens.keysUri = ${WIKANTIK_SERVICE_TOKENS_KEYS_URI:-}
+wikantik.serviceTokens.audience = ${WIKANTIK_SERVICE_TOKENS_AUDIENCE:-api-wikantik}
+EOF
 fi
 
 # Optional: replica overlay (blue/green stage E). Must stay the LAST write to wikantik-custom.properties.

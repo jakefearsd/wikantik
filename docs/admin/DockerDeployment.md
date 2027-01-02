@@ -278,6 +278,7 @@ Defaults below are copied from `docs/ConfigurationReference.md`; that page is au
 | `DB_EXPORTER_PASSWORD` | *(none)* | passed to V031 via `migrate.sh` as `:exporter_password` | Password for the `wikantik_exporter` monitoring role created by migration V031. Required in prod to let the jakemon postgres-exporter authenticate. |
 | `WIKANTIK_MIGRATIONS` | `apply` | entrypoint only | `apply` (also when empty) runs pending migrations before the wiki starts. `check` changes nothing and refuses to start, exit non-zero, if any are pending. Run `docker compose run --rm wikantik migrate` (or `docker run … wikantik:latest migrate`; the image's entrypoint already is `/entrypoint.sh`) to apply them as a separate step; it starts nothing and exits with `migrate.sh`'s status. |
 | `WIKANTIK_SEED_DEV_USERS` | `false` | entrypoint only | Set `true` to ensure the default admin (admin/admin123, must-change-on-first-login) exists on start (via `bin/db/seed-users.sql`). Fresh databases get the same flagged admin from migrations V002+V039 regardless. **Never set in production.** |
+| `WIKANTIK_SERVICE_TOKENS_ISSUER`, `_KEYS_URI`, `_AUDIENCE` | *(none)*, *(none)*, `api-wikantik` | entrypoint only | The identity provider whose access tokens programs may bring to two read paths instead of an API key; off without an issuer. See [ApiKeys.md](ApiKeys.md#programs-that-bring-an-access-token-instead-of-a-key). |
 
 #### Base URL — five properties, two env vars
 

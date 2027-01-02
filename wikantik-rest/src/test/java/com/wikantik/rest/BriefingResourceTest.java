@@ -186,7 +186,7 @@ class BriefingResourceTest {
         final HttpServletRequest keyed = req( "A", null, null, null, null, "md" );
         when( keyed.getAttribute( com.wikantik.auth.apikeys.ApiKeyPrincipalRequest.ATTR_API_KEY_RECORD ) ).thenReturn(
                 new com.wikantik.auth.apikeys.ApiKeyService.Record( 1, "h", "alice", "k",
-                        com.wikantik.auth.apikeys.ApiKeyService.Scope.MCP_AGENT, java.time.Instant.EPOCH, "a", null, null, null, false ) );
+                        com.wikantik.auth.apikeys.ApiKeyService.Scope.MCP_AGENT, java.time.Instant.EPOCH, "a", null, null, null, false, null ) );
         for ( final HttpServletRequest request : List.of( keyed, req( "A", null, null, null, null, "md" ) ) ) {
             final HttpServletResponse resp = mock( HttpServletResponse.class );
             when( resp.getWriter() ).thenReturn( new PrintWriter( new StringWriter() ) );

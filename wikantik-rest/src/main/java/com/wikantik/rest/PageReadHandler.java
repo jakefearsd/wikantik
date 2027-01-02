@@ -32,6 +32,8 @@ import com.wikantik.api.managers.PageManager;
 import com.wikantik.api.providers.PageProvider;
 import com.wikantik.api.spi.Wiki;
 import com.wikantik.auth.acl.AclDirectiveText;
+import com.wikantik.auth.apikeys.ApiKeyPrincipalRequest;
+import com.wikantik.auth.apikeys.ApiKeyService;
 import com.wikantik.auth.permissions.AllPermission;
 import com.wikantik.content.WikiToMarkdownConverter;
 import com.wikantik.event.WikiPageEvent;
@@ -241,6 +243,18 @@ final class PageReadHandler {
         return aclVisible == rawText ? parsedVisible.metadata() : FrontmatterParser.parse( rawText ).metadata();
     }
 
+    /** Who reads, in the audit log's words; a program is recorded by its record's id, with the login of its owner. */
+    private record Reader( String id, String login, String type ) { }
+
+    private static Reader reader( final Engine engine, final HttpServletRequest request ) {
+        if ( request.getAttribute( ApiKeyPrincipalRequest.ATTR_API_KEY_RECORD ) instanceof ApiKeyService.Record caller ) {
+            return new Reader( Integer.toString( caller.id() ), caller.principalLogin(), "apikey" );
+        }
+        final Session session = Wiki.session().find( engine, request );
+        return session.isAuthenticated() ? new Reader( null, session.getUserPrincipal().getName(), "user" )
+                : new Reader( null, null, "anonymous" );
+    }
+
     /**
      * Audits sensitive reads only when the page opts in (default: no-op). The policy guard short-circuits cheaply —
      * the normal path is allocation-free. A failing audit is logged and never breaks the read.
@@ -254,17 +268,15 @@ final class PageReadHandler {
             return;
         }
         try {
-            final com.wikantik.api.core.Session auditSession = Wiki.session().find( engine, request );
-            final String principalName = auditSession.isAuthenticated()
-                    ? auditSession.getUserPrincipal().getName()
-                    : null;
+            final Reader reader = reader( engine, request );
             auditService.record( com.wikantik.audit.AuditEntry.builder()
                     .eventTime( java.time.Instant.now() )
                     .category( com.wikantik.audit.AuditCategory.READ )
                     .eventType( "page.read" )
                     .outcome( com.wikantik.audit.AuditOutcome.SUCCESS )
-                    .actorPrincipal( principalName )
-                    .actorType( principalName == null ? "anonymous" : "user" )
+                    .actorId( reader.id() )
+                    .actorPrincipal( reader.login() )
+                    .actorType( reader.type() )
                     .targetType( "page" ).targetId( pageName ).targetLabel( pageName )
                     .sourceIp( request.getRemoteAddr() )
                     .userAgent( request.getHeader( "User-Agent" ) )

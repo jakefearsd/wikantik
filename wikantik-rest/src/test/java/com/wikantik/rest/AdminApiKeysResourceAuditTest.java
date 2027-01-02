@@ -110,7 +110,7 @@ class AdminApiKeysResourceAuditTest {
 
     private static ApiKeyService.Record key( final int id, final String owner, final String label ) {
         return new ApiKeyService.Record( id, "hash" + id, owner, label, ApiKeyService.Scope.TOOLS,
-                Instant.parse( "2026-04-01T10:00:00Z" ), "admin", null, null, null, false );
+                Instant.parse( "2026-04-01T10:00:00Z" ), "admin", null, null, null, false, null );
     }
 
     private List< AuditEntry > recorded( final int expected ) {

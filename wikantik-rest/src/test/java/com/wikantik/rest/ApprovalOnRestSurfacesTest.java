@@ -376,7 +376,7 @@ class ApprovalOnRestSurfacesTest {
         if ( agentKey ) {
             when( request.getAttribute( ApiKeyPrincipalRequest.ATTR_API_KEY_RECORD ) ).thenReturn(
                     new ApiKeyService.Record( 1, "h", "alice", "k", ApiKeyService.Scope.MCP_AGENT, Instant.EPOCH,
-                            "a", null, null, null, false ) );
+                            "a", null, null, null, false, null ) );
         }
         return body( r -> resource.doGet( request, r ) );
     }

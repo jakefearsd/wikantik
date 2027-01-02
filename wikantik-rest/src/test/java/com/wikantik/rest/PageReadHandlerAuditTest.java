@@ -27,6 +27,8 @@ import com.wikantik.audit.AuditOutcome;
 import com.wikantik.audit.AuditReadPolicy;
 import com.wikantik.audit.AuditService;
 
+import com.wikantik.auth.apikeys.ApiKeyPrincipalRequest;
+import com.wikantik.auth.apikeys.ApiKeyService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -89,11 +91,16 @@ class PageReadHandlerAuditTest {
     }
 
     private void read( final String page, final String version ) throws Exception {
+        read( page, version, null );
+    }
+
+    private void read( final String page, final String version, final ApiKeyService.Record program ) throws Exception {
         final HttpServletRequest request = HttpMockFactory.createIsolatedHttpRequest( "/api/pages/" + page );
         Mockito.doReturn( "/" + page ).when( request ).getPathInfo();
         Mockito.doReturn( version ).when( request ).getParameter( "version" );
         Mockito.doReturn( "203.0.113.9" ).when( request ).getRemoteAddr();
         Mockito.doReturn( "probe-agent/1.0" ).when( request ).getHeader( "User-Agent" );
+        Mockito.doReturn( program ).when( request ).getAttribute( ApiKeyPrincipalRequest.ATTR_API_KEY_RECORD );
         final HttpServletResponse response = HttpMockFactory.createHttpResponse();
         Mockito.doReturn( new PrintWriter( new StringWriter() ) ).when( response ).getWriter();
         servlet.doGet( request, response );
@@ -116,6 +123,19 @@ class PageReadHandlerAuditTest {
         assertNull( e.actorPrincipal() );
         assertEquals( "203.0.113.9", e.sourceIp() );
         assertEquals( "probe-agent/1.0", e.userAgent() );
+    }
+
+    /** SA-125: a program that reads with its access token is named, not recorded as somebody unknown. */
+    @Test
+    void aProgramsReadNamesTheProgram() throws Exception {
+        read( "AuditedRead", null, new ApiKeyService.Record( 7, null, "alice", "svc-x", ApiKeyService.Scope.MCP_READ, java.time.Instant.EPOCH,
+                "admin", null, null, null, false, new ApiKeyService.ServiceIdentity( "https://auth.example.com", "sub-1" ) ) );
+
+        final ArgumentCaptor< AuditEntry > entry = ArgumentCaptor.forClass( AuditEntry.class );
+        verify( audit, times( 1 ) ).record( entry.capture() );
+        assertEquals( "apikey", entry.getValue().actorType() );
+        assertEquals( "7", entry.getValue().actorId() );
+        assertEquals( "alice", entry.getValue().actorPrincipal() );
     }
 
     @Test

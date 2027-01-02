@@ -19,11 +19,10 @@
 package com.wikantik.auth.apikeys;
 
 import java.util.function.BooleanSupplier;
-import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.stats.CacheStats;
 import com.wikantik.jdbc.Jdbc;
 import com.wikantik.jdbc.SqlBinder;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -36,15 +35,11 @@ import java.security.SecureRandom;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /**
  * DB-backed store for API keys used by the MCP and OpenAPI tool servers.
@@ -73,40 +68,22 @@ public class ApiKeyService {
     public static final String TOKEN_PREFIX = "wkk_";
 
     private static final String TABLE = "api_keys";
+    private static final String SELECT = "SELECT id, key_hash, principal_login, label, scope, created_at, created_by,"
+            + " last_used_at, revoked_at, revoked_by, token_issuer, token_subject FROM " + TABLE;
     private static final int TOKEN_BYTES = 32;
+    private static final String UNIQUE_VIOLATION = "23505";
 
     private final Jdbc jdbc;
     private final SecureRandom rng = new SecureRandom();
 
-    /** Short TTL: a revoked key keeps working at most this long. (Operator chose short-TTL-only.) */
-    private static final long VERIFY_TTL_SECONDS = 60L;
-
-    private final Cache< String, Optional< Record > > verifyCache = Caffeine.newBuilder()
-            .expireAfterWrite( Duration.ofSeconds( VERIFY_TTL_SECONDS ) )
-            .maximumSize( 10_000 )
-            .recordStats()
-            .build();
-
-    /** Off-request-thread last_used_at writer so the metadata UPDATE never blocks a worker. */
-    private final ExecutorService touchExecutor = Executors.newSingleThreadExecutor( r -> {
-        final Thread t = new Thread( r, "apikey-touch" );
-        t.setDaemon( true );
-        return t;
-    } );
+    private final VerifiedKeys verified = new VerifiedKeys( this::touchLastUsed );
 
     /**
-     * Reverse index: {@code id → key_hash} so {@link #revoke} can evict the specific
-     * cache entry and take effect immediately rather than waiting for TTL expiry.
-     * Populated lazily on cache miss; entries survive until the verifyCache evicts them.
+     * Installs the gate for the last-used touch ({@code Ha::isActive} in production): a standby verifies keys but never
+     * writes. The default is always-true.
      */
-    private final ConcurrentHashMap< Integer, String > idToHash = new ConcurrentHashMap<>();
-
-    /** Gate for the last-used touch ({@code Ha::isActive} in production): a standby verifies keys but never writes. */
-    private volatile BooleanSupplier touchGate = () -> true;
-
-    /** Installs the touch gate; the default is always-true. */
     public void setTouchGate( final BooleanSupplier touchGate ) {
-        this.touchGate = java.util.Objects.requireNonNull( touchGate, "touchGate" );
+        verified.setTouchGate( touchGate );
     }
 
     public ApiKeyService( final DataSource dataSource ) {
@@ -222,7 +199,13 @@ public class ApiKeyService {
         }
     }
 
-    /** A key record as stored (no plaintext). */
+    /** Who a program is, as its access token says: the token's issuer and its subject there. */
+    public record ServiceIdentity( String issuer, String subject ) { }
+
+    /**
+     * A key record as stored (no plaintext), or the record of a program that brings an access token instead of a key: then
+     * {@code service} says who it is, {@code label} is its client's name and {@code keyHash} is null.
+     */
     public record Record(
             int id,
             String keyHash,
@@ -235,9 +218,38 @@ public class ApiKeyService {
             Instant revokedAt,
             String revokedBy,
             /** True when the row stores the scope under its pre-2.4.54 name {@code "mcp"}. */
-            boolean legacyScope
+            boolean legacyScope,
+            /** Set for a program that brings an access token; null for a key. */
+            ServiceIdentity service
     ) {
         public boolean isActive() { return revokedAt == null; }
+
+        /** True for a program that brings an access token instead of a key. */
+        public boolean isService() { return service != null; }
+
+        private static Record of( final ResultSet rs ) throws SQLException {
+            final String scope = rs.getString( "scope" );
+            final Scope parsed = Scope.fromStored( scope );
+            return new Record(
+                    rs.getInt( "id" ),
+                    rs.getString( "key_hash" ),
+                    rs.getString( "principal_login" ),
+                    rs.getString( "label" ),
+                    parsed,
+                    rs.getTimestamp( "created_at" ).toInstant(),
+                    rs.getString( "created_by" ),
+                    toInstant( rs.getTimestamp( "last_used_at" ) ),
+                    toInstant( rs.getTimestamp( "revoked_at" ) ),
+                    rs.getString( "revoked_by" ),
+                    Scope.isLegacyWire( scope ),
+                    rs.getString( "token_subject" ) == null ? null
+                            : new ServiceIdentity( rs.getString( "token_issuer" ), rs.getString( "token_subject" ) )
+            );
+        }
+
+        private static Instant toInstant( final Timestamp ts ) {
+            return ts != null ? ts.toInstant() : null;
+        }
     }
 
     /**
@@ -288,7 +300,7 @@ public class ApiKeyService {
                 ps.setString( 6, createdBy );
             }, rs -> rs.getInt( 1 ) ).orElseThrow( () -> new SQLException( "INSERT yielded no generated key" ) );
             final Record record = new Record( id, hash, principalLogin, label,
-                    scope, createdAt, createdBy, null, null, null, false );
+                    scope, createdAt, createdBy, null, null, null, false, null );
             return new Generated( plaintext, record );
         } catch ( final SQLException e ) {
             // LOG.error justified: key generation failure blocks operator admin work and becomes HTTP 500.
@@ -300,7 +312,7 @@ public class ApiKeyService {
     /**
      * Looks up an active key by its plaintext bearer token. Returns empty for
      * unknown tokens or revoked keys. Updates {@code last_used_at} asynchronously
-     * on a cache miss (approximately once per {@value VERIFY_TTL_SECONDS} seconds
+     * on a cache miss (approximately once per {@value VerifiedKeys#TTL_SECONDS} seconds
      * per key); cache hits do zero DB work.
      *
      * @throws LookupFailedException when the key store cannot be read; that outcome is not cached
@@ -310,47 +322,92 @@ public class ApiKeyService {
             return Optional.empty();
         }
         final String hash = sha256Hex( plaintext );
-        return verifyCache.get( hash, h -> {
-            final Optional< Record > looked = lookupByHash( h );
-            looked.ifPresent( rec -> {
-                if ( touchGate.getAsBoolean() ) {
-                    touchExecutor.submit( () -> touchLastUsed( rec.id() ) );
-                } else {
-                    LOG.debug( "API key last-used touch dropped: container is not active" );
-                }
-            } );
-            return looked;
+        return cached( hash, " WHERE key_hash = ? AND revoked_at IS NULL", ps -> ps.setString( 1, hash ) );
+    }
+
+    /**
+     * The active record of the program a checked access token names; empty when it has none. Cached and touched as
+     * {@link #verify} does.
+     *
+     * @throws LookupFailedException when the key store cannot be read; that outcome is not cached
+     */
+    public Optional< Record > findService( final ServiceIdentity caller ) {
+        return cached( cacheKey( caller ), " WHERE token_issuer = ? AND token_subject = ? AND revoked_at IS NULL", ps -> {
+            ps.setString( 1, caller.issuer() );
+            ps.setString( 2, caller.subject() );
         } );
     }
 
-    /** DB lookup for a token hash; no caching, no touch. Populates {@link #idToHash} on hit. */
-    private Optional< Record > lookupByHash( final String hash ) {
-        final String sql = "SELECT id, key_hash, principal_login, label, scope,"
-                + " created_at, created_by, last_used_at, revoked_at, revoked_by"
-                + " FROM " + TABLE + " WHERE key_hash = ? AND revoked_at IS NULL";
+    /** No SHA-256 in hex, so never a key's. */
+    private static String cacheKey( final ServiceIdentity caller ) {
+        return "service " + caller.issuer() + " " + caller.subject();
+    }
+
+    private Optional< Record > cached( final String credential, final String where, final SqlBinder binder ) {
+        return verified.get( credential, () -> {
+            try {
+                return jdbc.queryOne( SELECT + where, binder, Record::of );
+            } catch ( final SQLException | RuntimeException e ) {
+                // Thrown out of the cache's loader, so nothing is kept for this credential.
+                LOG.warn( "API key verify failed (not cached; answered as retryable): {}", e.getMessage() );
+                throw new LookupFailedException( e );
+            }
+        } );
+    }
+
+    /**
+     * Makes the record of a program that brings an access token (ICL-12). It may hold {@link Scope#MCP_READ} or
+     * {@link Scope#MCP_AGENT}, the two that say what a reader of pages sees: no path that asks for more takes such a token.
+     *
+     * @param name  the client's name at the identity provider, shown as the record's label
+     * @param owner the login of the account that answers for the program
+     * @return the record; empty when this caller has an active one
+     * @throws IllegalArgumentException for a blank value or another scope
+     * @throws IllegalStateException if it cannot be stored
+     */
+    public Optional< Record > registerService( final ServiceIdentity caller, final String name, final String owner,
+                                               final Scope scope, final String createdBy ) {
+        if ( StringUtils.isAnyBlank( caller.issuer(), caller.subject(), name, owner ) ) {
+            throw new IllegalArgumentException( "A calling program needs an issuer, a subject, a name and an owner" );
+        }
+        if ( scope != Scope.MCP_READ && scope != Scope.MCP_AGENT ) {
+            throw new IllegalArgumentException( "A calling program may hold mcp_read or mcp_agent" );
+        }
+        final Instant createdAt = Instant.now();
         try {
-            final Optional< Record > found = jdbc.queryOne( sql, ps -> ps.setString( 1, hash ), ApiKeyService::readRow );
-            found.ifPresent( record -> idToHash.put( record.id(), hash ) );
-            return found;
-        } catch ( final SQLException | RuntimeException e ) {
-            // Thrown out of the cache loader, so Caffeine stores nothing for this hash.
-            LOG.warn( "API key verify failed (not cached; answered as retryable): {}", e.getMessage() );
-            throw new LookupFailedException( e );
+            final int id = jdbc.insertReturningKey( "INSERT INTO " + TABLE
+                    + " (token_issuer, token_subject, principal_login, label, scope, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)", ps -> {
+                        ps.setString( 1, caller.issuer() );
+                        ps.setString( 2, caller.subject() );
+                        ps.setString( 3, owner );
+                        ps.setString( 4, name );
+                        ps.setString( 5, scope.wire() );
+                        ps.setTimestamp( 6, Timestamp.from( createdAt ) );
+                        ps.setString( 7, createdBy );
+                    }, rs -> rs.getInt( 1 ) ).orElseThrow( () -> new SQLException( "INSERT yielded no generated key" ) );
+            verified.forget( cacheKey( caller ) ); // it may hold the answer from before there was a record
+            return Optional.of( new Record( id, null, owner, name, scope, createdAt, createdBy, null, null, null, false, caller ) );
+        } catch ( final SQLException e ) {
+            if ( UNIQUE_VIOLATION.equals( e.getSQLState() ) ) {
+                LOG.info( "The calling program {} has an active record already", name );
+                return Optional.empty();
+            }
+            // LOG.error justified: as in generate.
+            LOG.error( "Failed to register the calling program {}: {}", name, e.getMessage() );
+            throw new IllegalStateException( "Registering the calling program failed", e );
         }
     }
 
     /** Test/metrics hook: stats for the verify cache. */
     public CacheStats verifyCacheStats() {
-        return verifyCache.stats();
+        return verified.stats();
     }
 
     /** Lists all keys (active and revoked), newest first. */
     public List< Record > list() {
-        final String sql = "SELECT id, key_hash, principal_login, label, scope,"
-                + " created_at, created_by, last_used_at, revoked_at, revoked_by"
-                + " FROM " + TABLE + " ORDER BY created_at DESC";
+        final String sql = SELECT + " ORDER BY created_at DESC";
         try {
-            return jdbc.query( sql, SqlBinder.NONE, ApiKeyService::readRow );
+            return jdbc.query( sql, SqlBinder.NONE, Record::of );
         } catch ( final SQLException e ) {
             LOG.warn( "API key list failed: {}", e.getMessage() );
             return new ArrayList<>();
@@ -359,13 +416,11 @@ public class ApiKeyService {
 
     /** Lists a principal's ACTIVE keys, newest first. */
     public List< Record > listByPrincipal( final String principalLogin ) {
-        final String sql = "SELECT id, key_hash, principal_login, label, scope,"
-                + " created_at, created_by, last_used_at, revoked_at, revoked_by"
-                + " FROM " + TABLE
+        final String sql = SELECT
                 + " WHERE principal_login = ? AND revoked_at IS NULL"
                 + " ORDER BY created_at DESC";
         try {
-            return jdbc.query( sql, ps -> ps.setString( 1, principalLogin ), ApiKeyService::readRow );
+            return jdbc.query( sql, ps -> ps.setString( 1, principalLogin ), Record::of );
         } catch ( final SQLException e ) {
             LOG.warn( "API key listByPrincipal failed for '{}': {}", principalLogin, e.getMessage() );
             return new ArrayList<>();
@@ -374,11 +429,9 @@ public class ApiKeyService {
 
     /** Looks up a key by id (active or revoked); empty if not found. */
     public Optional< Record > findById( final int id ) {
-        final String sql = "SELECT id, key_hash, principal_login, label, scope,"
-                + " created_at, created_by, last_used_at, revoked_at, revoked_by"
-                + " FROM " + TABLE + " WHERE id = ?";
+        final String sql = SELECT + " WHERE id = ?";
         try {
-            return jdbc.queryOne( sql, ps -> ps.setInt( 1, id ), ApiKeyService::readRow );
+            return jdbc.queryOne( sql, ps -> ps.setInt( 1, id ), Record::of );
         } catch ( final SQLException e ) {
             LOG.warn( "API key findById failed for id={}: {}", id, e.getMessage() );
             return Optional.empty();
@@ -402,10 +455,7 @@ public class ApiKeyService {
                 ps.setInt( 3, id );
             } ) > 0;
             if ( revoked ) {
-                final String hash = idToHash.remove( id );
-                if ( hash != null ) {
-                    verifyCache.invalidate( hash );
-                }
+                verified.forget( id );
             }
             return revoked;
         } catch ( final SQLException e ) {
@@ -444,8 +494,7 @@ public class ApiKeyService {
         } );
         // Evict any cached verify entries whose id we know so the revocation
         // takes effect without waiting for TTL expiry.
-        idToHash.forEach( ( id, hash ) -> verifyCache.invalidate( hash ) );
-        idToHash.clear();
+        verified.forgetEveryRecord();
         LOG.info( "Revoked {} API key(s) for principal '{}'", count, principalLogin );
     }
 
@@ -454,28 +503,6 @@ public class ApiKeyService {
         final byte[] raw = new byte[ TOKEN_BYTES ];
         rng.nextBytes( raw );
         return TOKEN_PREFIX + Base64.getUrlEncoder().withoutPadding().encodeToString( raw );
-    }
-
-    private static Record readRow( final ResultSet rs ) throws SQLException {
-        final String scope = rs.getString( "scope" );
-        final Scope parsed = Scope.fromStored( scope );
-        return new Record(
-                rs.getInt( "id" ),
-                rs.getString( "key_hash" ),
-                rs.getString( "principal_login" ),
-                rs.getString( "label" ),
-                parsed,
-                rs.getTimestamp( "created_at" ).toInstant(),
-                rs.getString( "created_by" ),
-                toInstant( rs.getTimestamp( "last_used_at" ) ),
-                toInstant( rs.getTimestamp( "revoked_at" ) ),
-                rs.getString( "revoked_by" ),
-                Scope.isLegacyWire( scope )
-        );
-    }
-
-    private static Instant toInstant( final Timestamp ts ) {
-        return ts != null ? ts.toInstant() : null;
     }
 
     private void touchLastUsed( final int id ) {

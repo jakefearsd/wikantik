@@ -485,6 +485,15 @@ done
 if grep -q staff-x "${REP_DIR}/stdout" "${REP_DIR}/stderr"; then fail "the staff secret was printed"; fi
 ok "WIKANTIK_SSO_STAFF_* adds the staff provider only with both switches on, beside the readers' settings"
 
+TOKEN_ISSUER=https://auth.example.invalid/realms/internal
+rep tokens-half WIKANTIK_SERVICE_TOKENS_KEYS_URI=http://keys.example.invalid/certs WIKANTIK_SERVICE_TOKENS_AUDIENCE=x
+cmp -s "${TMP}/unset/${CUSTOM}" "${REP_DIR}/${CUSTOM}" || fail "programs' token settings without an issuer changed the render"
+rep tokens-on WIKANTIK_SERVICE_TOKENS_ISSUER="${TOKEN_ISSUER}" WIKANTIK_SERVICE_TOKENS_KEYS_URI=http://keys.example.invalid/certs
+for want in "issuer=${TOKEN_ISSUER}" keysUri=http://keys.example.invalid/certs audience=api-wikantik; do
+    [[ "$(last_value "${REP_DIR}/${CUSTOM}" "wikantik.serviceTokens.${want%%=*}")" == "${want#*=}" ]] || fail "programs' tokens: ${want} not rendered"
+done
+ok "WIKANTIK_SERVICE_TOKENS_* takes effect only with an issuer"
+
 rep rep-on "${REP_OPTS[@]}" WIKANTIK_REPLICA=true
 [[ "${REP_RC}" == 0 && -f "${REP_DIR}/started" ]] || fail "WIKANTIK_REPLICA=true did not start: rc=${REP_RC} $(cat "${REP_DIR}/stderr")"
 cmp -s <(cat "${TMP}/rep-off/${CUSTOM}"; printf '\n'; cat "${REPLICA_PROPS}") "${REP_DIR}/${CUSTOM}" \

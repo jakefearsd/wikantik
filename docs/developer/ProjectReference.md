@@ -542,6 +542,7 @@ CLAUDE.md was trimmed toward 23 KB. Every rule, "never", "must" and silent hazar
 ### API-key scopes
 
 - MCP API-key scopes (`ApiKeyService.Scope`): `mcp_read` (`/knowledge-mcp` only) ⊂ `mcp_agent` (adds private clusters, and `/api/briefing` via `BriefingApiKeyFilter`) ⊂ `mcp_admin` (the full admin MCP). Legacy `mcp` is an alias for `mcp_admin`, WARNed by `LegacyScopeUseLog`. Admin keys stay fully privileged (#62). `mcp_admin` keys also work on `/api/attachments/*`. `tools` matches only the `/tools/*` surface; `all` matches every key-protected surface except one requiring `attest`. `attest` (design approvals, DPA-01; admin-issued on `/admin/apikeys` only, never self-service) is satisfied only by an `attest` key and satisfies nothing else; no endpoint requires it yet. `UNKNOWN` is not a scope anyone can mint: it is what a stored row whose scope this build does not recognise reads as (a later release's new scope after a rollback, say); it matches nothing.
+- A row of `api_keys` with `token_issuer`/`token_subject` instead of `key_hash` is the record of a program that brings an access token (SA-125): `Record.isService()`, checked by `ServiceTokens`, let in by `ServiceTokenFilter` on `GET /api/pages/{name}` and `GET /api/structure/pages` only. Its scope is `mcp_read` or `mcp_agent`; `RestServletBase` gives the latter the agent's reading session.
 
 ### Cluster declaration details
 

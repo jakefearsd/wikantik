@@ -811,7 +811,7 @@ class AttachmentResourceTest {
 
     private static ApiKeyService.Record keyRecord( final ApiKeyService.Scope scope ) {
         return new ApiKeyService.Record( 42, "hash", "keyowner", "label", scope, java.time.Instant.now(), "admin",
-                null, null, null, false );
+                null, null, null, false, null );
     }
 
     private HttpServletRequest keyRequest( final String method, final String path, final ApiKeyService.Record record,

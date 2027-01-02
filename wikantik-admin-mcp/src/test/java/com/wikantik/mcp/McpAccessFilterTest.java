@@ -198,7 +198,7 @@ class McpAccessFilterTest {
                                            final ApiKeyService.Scope scope ) {
         return new ApiKeyService.Record(
                 id, "hash-" + id, principal, "label", scope,
-                Instant.now(), "admin", null, null, null, false );
+                Instant.now(), "admin", null, null, null, false, null );
     }
 
     private McpAccessFilter createFilterWithDbService( final ApiKeyService svc,

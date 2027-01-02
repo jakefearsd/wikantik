@@ -194,7 +194,8 @@ whichever account it is bound to, so treat those keys as admin credentials. Use
 A key with the wrong scope for the endpoint receives HTTP 403 "Key not
 authorized for MCP" (or the tools-equivalent). The `/api/*` REST surface uses
 standard session/JAAS authentication; it accepts API keys only on `/api/attachments/*` (`mcp_admin`) and
-`/api/briefing` (`mcp_agent`).
+`/api/briefing` (`mcp_agent`), and access tokens of programs on
+[two read paths](#programs-that-bring-an-access-token-instead-of-a-key).
 
 ## How keys authenticate requests
 
@@ -220,6 +221,36 @@ address has no key, so no scope check applies to it: an allowlisted address reac
 whole endpoint, including `/wikantik-admin-mcp`. There is no
 property-file bearer-token list — DB-backed API keys are the only bearer-token
 mechanism.
+
+## Programs that bring an access token instead of a key
+
+A program of the suite that has an account of its own at the identity provider (a service account in Keycloak) can
+read pages with an access token from there, and needs no key of this wiki. It is off until the issuer is set:
+
+| Property | Container variable | Value |
+|----------|--------------------|-------|
+| `wikantik.serviceTokens.issuer` | `WIKANTIK_SERVICE_TOKENS_ISSUER` | the issuer as the tokens name it, e.g. `https://auth.example.com/realms/internal` |
+| `wikantik.serviceTokens.keysUri` | `WIKANTIK_SERVICE_TOKENS_KEYS_URI` | where its public keys are (for Keycloak `<realm>/protocol/openid-connect/certs`); may be an inside address |
+| `wikantik.serviceTokens.audience` | `WIKANTIK_SERVICE_TOKENS_AUDIENCE` | the audience meant for this wiki, default `api-wikantik` |
+
+**Where it works.** `GET` and `HEAD` on `/api/pages/{name}` and `/api/structure/pages`. Everywhere else a token is
+ignored, as before, and an API key (`wkk_…`) is still ignored on these two paths.
+
+**What a program may read** stands in its record, never in the token. An administrator makes the record under
+Administration > API keys: the login of the person who answers for it, its client name as the label, the scope, and
+its subject (the `sub` of its tokens). No secret is made. `mcp_read` reads what a signed-out reader reads; `mcp_agent` reads
+pages in private clusters too. A page's own access rule keeps both out. No other scope can be given. Revoking the
+record shuts the program out at once on the container that revokes it, and within 60 seconds on any other.
+
+| Answer | Why |
+|--------|-----|
+| 401 | the token is expired, badly signed, from another issuer, for another audience or for more than one, or no access token |
+| 403 | the token is good, but its subject has no active record |
+| 503 | the provider's keys have never been read and cannot be read now, or the key store is down; try again |
+
+Once read, the provider's keys stay in use while it is down. A program's record is not among the owner's own keys at
+`/api/self/apikeys`. Log events name the program with `caller.kind=service`, and a read of a page with read auditing
+is recorded under the record's id.
 
 ## REST endpoint reference
 
@@ -269,6 +300,11 @@ Generate a new key. Request body:
   "scope": "tools"
 }
 ```
+
+With a `subject` the request makes the record of a
+[program that brings an access token](#programs-that-bring-an-access-token-instead-of-a-key) instead: the answer then has
+no `token`, and `kind` is `service` with `issuer` and `subject` beside it. `400` when no issuer is set or the scope is
+not `mcp_read` or `mcp_agent`; `409` when the program has an active record.
 
 Response (HTTP 201) includes the transient `token` field — this is the only
 time it appears:

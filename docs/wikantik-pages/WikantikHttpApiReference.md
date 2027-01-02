@@ -1020,7 +1020,7 @@ Example response:
 
 Reads one page: its body, parsed frontmatter, version, content hash and the caller's permissions, optionally with rendered HTML.
 
-**Auth:** `anonymous` (Requires view permission on the page.). **Rate tier:** `standard`. **Served by:** `PageResource`, mapped at `/api/pages/*`.
+**Auth:** `anonymous` (Requires view permission on the page. A program's access token is taken in place of a sign-in when wikantik.serviceTokens.issuer is set: with a record of scope mcp_agent the program also reads private clusters.). **Rate tier:** `standard`. **Served by:** `PageResource`, mapped at `/api/pages/*`.
 
 **Parameters**
 
@@ -1055,6 +1055,9 @@ Reads one page: its body, parsed frontmatter, version, content hash and the call
 
 | Status | When |
 |---|---|
+| 401 | a program's access token is not good |
+| 403 | a program's access token is good, but the program has no record here that lets it read |
+| 503 | a program's access token cannot be checked now |
 | 403 | the page's own access rules keep the caller out (anonymous callers get 403 too, not 401) |
 | 400 | version is not an integer, or the page name is missing |
 | 404 | the page (or the requested version) does not exist, or a private cluster hides it from the caller |
@@ -2257,7 +2260,7 @@ Example response:
 
 Lists page descriptors filtered by type, cluster, tags and update time, in canonical_id order with cursor paging.
 
-**Auth:** `anonymous` (Requires no login; every listing is limited to pages the caller may view. Responses use the envelope {"data": \{...}}.). **Rate tier:** `standard`. **Served by:** `StructureResource`, mapped at `/api/structure/*`.
+**Auth:** `anonymous` (Requires no login; every listing is limited to pages the caller may view. Responses use the envelope {"data": \{...}}. A program's access token is taken in place of a sign-in when wikantik.serviceTokens.issuer is set: with a record of scope mcp_agent the program also reads private clusters.). **Rate tier:** `standard`. **Served by:** `StructureResource`, mapped at `/api/structure/pages`.
 
 **Parameters**
 
@@ -2292,6 +2295,9 @@ Lists page descriptors filtered by type, cluster, tags and update time, in canon
 
 | Status | When |
 |---|---|
+| 401 | a program's access token is not good |
+| 403 | a program's access token is good, but the program has no record here that lets it read |
+| 503 | a program's access token cannot be checked now |
 | 400 | updated_since is not an ISO-8601 instant |
 | 500 | the structure request failed |
 | 503 | the structural index is unavailable |

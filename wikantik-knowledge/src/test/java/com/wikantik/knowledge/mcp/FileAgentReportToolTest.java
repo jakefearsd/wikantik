@@ -39,7 +39,7 @@ class FileAgentReportToolTest {
 
     private static ApiKeyService.Record key( final String login ) {
         return new ApiKeyService.Record( 7, "hash", login, "label", ApiKeyService.Scope.MCP_READ,
-                Instant.EPOCH, "x", null, null, null, false );
+                Instant.EPOCH, "x", null, null, null, false, null );
     }
 
     private static McpSyncServerExchange exchange( final String client, final ApiKeyService.Record key ) {

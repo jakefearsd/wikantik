@@ -111,6 +111,7 @@ import DraftRestoreBanner from './DraftRestoreBanner';
 import ApprovalNotice from './editor/ApprovalNotice';
 import { approvalWords } from '../utils/approval';
 import { usePageApproval } from '../hooks/usePageApproval';
+import { proseClass } from '../tools/designOn';
 import KeyboardShortcutsDialog from './KeyboardShortcutsDialog';
 import '../styles/article.css';
 import '../styles/admin.css';
@@ -1339,7 +1340,7 @@ export default function PageEditor({ collabTransport } = {}) {
           {previewShown ? (
           <div className="editor-preview" ref={previewRef} onScroll={syncEditor}>
             <FrontmatterPreview content={fullText} />
-            <article className="article-prose" ref={previewArticleRef} onClick={handlePreviewClick}>
+            <article className={proseClass()} ref={previewArticleRef} onClick={handlePreviewClick}>
               <EditorPreviewMarkdown content={previewSource} components={previewComponents} costMeter={previewCost}
                 remarkPlugins={previewRemarkPlugins} rehypePlugins={previewRehypePlugins} />
             </article>

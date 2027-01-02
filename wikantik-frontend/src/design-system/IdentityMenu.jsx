@@ -39,7 +39,10 @@ export function placeIdentityPanel(button, panel, want, view) {
 
 function signInLine(signIn) {
   if (!signIn) return null;
-  if (signIn.via === 'suite') return signIn.provider ? `Signed in with Simple Agility (${signIn.provider})` : 'Signed in with Simple Agility';
+  if (signIn.via === 'suite') {
+    const suite = typeof signIn.suite === 'string' && signIn.suite.trim() ? signIn.suite.trim() : 'Simple Agility';
+    return signIn.provider ? `Signed in with ${suite} (${signIn.provider})` : `Signed in with ${suite}`;
+  }
   if (signIn.via === 'password') return 'Signed in with this tool\'s own password';
   return null;
 }
@@ -50,8 +53,8 @@ function signInLine(signIn) {
  * application's own menu, the way to the other tools, and Sign out, always last and apart. Everything shown comes from
  * props; it fetches nothing and names no product.
  *
- * Props: `name` (required); `detail` (an address or login name); `signIn` ({ via: 'suite', provider? } or
- * { via: 'password' }); `role` (a short line: what the person is in this tool); `toolName` (names the application's
+ * Props: `name` (required); `detail` (an address or login name); `signIn` ({ via: 'suite', suite?, provider? } or
+ * { via: 'password' }; `suite` names the sign-in the person used, default "Simple Agility", for an install with its own); `role` (a short line: what the person is in this tool); `toolName` (names the application's
  * group); `appItems` (the application's menu, whole: { id, label, onSelect | href, icon?, disabled?, divided? });
  * `links` (the other tools, never the one the person is in: { label, href }); `onSignOut` (the tool does the sign-out); `placement` ('down', 'up' for a
  * button in a bottom bar, or 'auto'); `compact` (the avatar alone in the button, for a narrow bar; the accessible name

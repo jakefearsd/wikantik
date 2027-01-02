@@ -10,6 +10,7 @@ import { fillFenceEnvelope } from '../fences/envelope';
 import { TableWidget } from './tableWidget';
 import { FenceHeaderWidget, picker, fromPicker, calloutTypeOptions, calloutTypeChange } from './headers';
 import { requestLinkCard } from './linkCard';
+import { proseClass } from '../../tools/designOn';
 
 const el = (tag, cls, text) => {
   const node = document.createElement(tag);
@@ -249,7 +250,7 @@ export class EmbedWidget extends WidgetType {
       : Promise.reject(new Error('no embed loader configured'));
     load.then((r) => {
       if (r?.state === 'ok') {
-        body.className = 'cm-lp-embed-body article-prose';
+        body.className = `cm-lp-embed-body ${proseClass()}`;
         body.innerHTML = r.html || ''; // server-rendered, view-ACL'd HTML — what the preview's WikiEmbed shows
         renderMath(body);
         // Diagrams in the embedded page, drawn by the reader's pass; it stops writing once the widget is gone.

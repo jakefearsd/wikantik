@@ -1,18 +1,6 @@
-/* A page for long reading, with the design system on: an article and what stands around it. Written from the system's
-   tokens; the sizes it has none for are the --reading-* tokens below. The build limits every rule here to a page that
-   has the system on (scripts/toolScope.js). */
-
-/* A real italic for the system's face; the system has none, and a slanted upright is not one. Fetched where used. */
-@font-face {
-  font-family: 'DM Sans Variable'; font-style: italic; font-weight: 100 1000; font-display: swap;
-  src: url('../fonts/dm-sans-italic-latin-ext.woff2') format('woff2');
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
-}
-@font-face {
-  font-family: 'DM Sans Variable'; font-style: italic; font-weight: 100 1000; font-display: swap;
-  src: url('../fonts/dm-sans-italic-latin.woff2') format('woff2');
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
+/* A page for long reading, with the design system on: what stands around an article, and what the wiki's articles have
+   beyond the system's reading.css (class `ui-reading`), which sets their type, sizes and widths. The build limits
+   every rule here to a page that has the system on (scripts/toolScope.js). */
 
 /* Stands in for the text's face until that has loaded, scaled to its width (as 'DM Sans stand-in' in wiki.css). */
 @font-face { font-family: 'Source Serif stand-in'; font-weight: 100 500; src: local('Times New Roman'), local('Liberation Serif'); size-adjust: 113.5%; }
@@ -20,47 +8,32 @@
 @font-face { font-family: 'Source Serif stand-in'; font-style: italic; font-weight: 100 1000; src: local('Times New Roman Italic'), local('Liberation Serif Italic'); size-adjust: 104.7%; }
 
 :root {
-  /* Running text. `var(--font-body)` here turns it back to the face of everything else. */
+  /* The system's family with the stand-in after the face. */
   --reading-family: 'Source Serif 4', 'Source Serif stand-in', Georgia, 'Times New Roman', serif;
-  --reading-visited: #5B6F8F;
-  --reading-size: 1.0625rem;
-  --reading-leading: 1.65;
-  --reading-text: 50rem;      /* running text at its widest: the one value to change */
-  --reading-wide: calc(var(--reading-text) + 12rem); /* tables, code, pictures and diagrams */
   --reading-rail: 13.5rem;    /* the table of contents */
-  --reading-gap: 2.5rem;
-  --reading-beside: calc(var(--reading-rail) + var(--reading-gap));
-  --reading-h1: 2.125rem;
-  --reading-h2: 1.5rem;
-  --reading-h3: 1.1875rem;
-  --reading-rhythm: 1.25rem;  /* between two blocks of text */
-  /* These two of the system's code colours stay below 4.5:1 on a code ground in the light theme. */
-  --code-comment: var(--text-muted);
-  --code-number: var(--warning);
+  --reading-rail-gap: 2.5rem;
+  --reading-beside: calc(var(--reading-rail) + var(--reading-rail-gap));
+  --reading-text: var(--reading-measure); /* running text at its widest, as the system has it */
 }
-[data-theme="dark"] { --reading-visited: #9DB4E0; }
 /* Below 1200px the text would be narrower than 38rem beside the table of contents, so that goes. */
 @media (max-width: 1200px) { :root { --reading-beside: 0rem; } }
 /* The text gives way first as the window narrows, down to 38rem, so that what is wide stays wider than it. The last
    rem is the window's scroll bar. */
-:root, .app-main.expanded {
+#root, .app-main.expanded {
   --reading-measure: clamp(38rem, 100vw - var(--reading-side, var(--sidebar-width)) - 2 * var(--space-xl) - var(--reading-beside) - 4rem, var(--reading-text));
 }
 .app-main.expanded { --reading-side: 0rem; }
-@media (max-width: 768px) {
-  :root { --reading-h1: 1.75rem; --reading-h2: 1.3125rem; --reading-h3: 1.125rem; }
-}
 
 /* ---- The page: text in one column, the table of contents beside it from the very top ---- */
 .reading {
   display: grid; justify-content: center; align-items: start;
-  grid-template-columns: minmax(0, var(--reading-wide)) var(--reading-rail); column-gap: var(--reading-gap);
+  grid-template-columns: minmax(0, var(--reading-measure-wide)) var(--reading-rail); column-gap: var(--reading-rail-gap);
 }
 .reading > *, .reading > .page-toc-wrapper > .article-prose { grid-column: 1; min-width: 0; }
 .reading > .page-toc-wrapper { display: contents; }
 .reading > .page-toc-wrapper > .page-toc { grid-column: 2; grid-row: 1 / span 20; width: auto; }
 @media (max-width: 1200px) {
-  .reading { grid-template-columns: minmax(0, var(--reading-wide)); }
+  .reading { grid-template-columns: minmax(0, var(--reading-measure-wide)); }
   .reading > .page-toc-wrapper > .page-toc { display: none; }
 }
 
@@ -83,11 +56,11 @@
 
 /* ---- The server's own text, shown until the app has started: in the article's place, so that little moves ---- */
 #root:has(> [data-block]) {
-  display: grid; justify-content: center; grid-template-columns: minmax(0, var(--reading-wide)) var(--reading-rail); column-gap: var(--reading-gap);
-  padding: calc(var(--frame-bar) + 6.0625rem) var(--space-xl) 0 calc(var(--sidebar-width) + var(--space-xl)); font-family: var(--reading-family); font-size: var(--reading-size); line-height: var(--reading-leading);
+  display: grid; justify-content: center; grid-template-columns: minmax(0, var(--reading-measure-wide)) var(--reading-rail); column-gap: var(--reading-rail-gap);
+  padding: calc(var(--frame-bar) + 6.0625rem) var(--space-xl) 0 calc(var(--sidebar-width) + var(--space-xl)); font-family: var(--reading-family); font-size: var(--reading-size); line-height: var(--reading-line);
 }
 #root:has(> [data-block]) > :is(h1, h2, h3, h4, h5, h6, table) { font-family: var(--font-display); }
-#root:has(> [data-block]) > * { grid-column: 1; min-width: 0; max-width: var(--reading-measure); margin-bottom: var(--reading-rhythm); }
+#root:has(> [data-block]) > * { grid-column: 1; min-width: 0; max-width: var(--reading-measure); margin-bottom: var(--reading-gap); }
 #root:has(> [data-block]) > h1 { font-size: var(--reading-h1); line-height: 1.18; letter-spacing: -0.022em; margin-bottom: var(--space-lg); text-wrap: balance; }
 #root:has(> [data-block]) > h2 { font-size: var(--reading-h2); line-height: 1.28; letter-spacing: -0.016em; margin: 2rem 0 var(--space-md); padding-top: 1.125rem; }
 #root:has(> [data-block]) > h3 { font-size: var(--reading-h3); margin: 1rem 0 var(--space-sm); }
@@ -95,96 +68,77 @@
 #root:has(> [data-block]) > :is(table, pre, figure, p:has(> img:not(.outlink))) { max-width: none; }
 #root:has(> [data-block]) > blockquote { margin: 0.25rem 0 1.75rem; }
 #root:has(> [data-block]) :is(img, pre, table) { max-width: 100%; overflow: auto; }
-@media (max-width: 1200px) { #root:has(> [data-block]) { grid-template-columns: minmax(0, var(--reading-wide)); } }
+@media (max-width: 1200px) { #root:has(> [data-block]) { grid-template-columns: minmax(0, var(--reading-measure-wide)); } }
 @media (max-width: 768px) { #root:has(> [data-block]) { padding: calc(var(--frame-bar) + 5.5625rem) var(--space-md) 0; } }
 
-/* ---- Running text ---- */
-.reading .article-prose { font-family: var(--reading-family); font-size: var(--reading-size); line-height: var(--reading-leading); }
-.reading .article-prose > :not(.table-scroll, table, pre, figure, .wk-fence, .math-display, p:has(> img:not(.outlink))) { max-width: var(--reading-measure); }
-.article-prose p, .article-prose ul, .article-prose ol { margin-bottom: var(--reading-rhythm); }
-.article-prose p { text-wrap: pretty; hanging-punctuation: first; }
-.article-prose ul, .article-prose ol { padding-left: 1.375em; }
-.article-prose li { margin-bottom: 0.375em; }
-.article-prose li > :is(ul, ol) { margin: 0.375em 0 0; }
-.article-prose li::marker { color: var(--accent); font-variant-numeric: tabular-nums; }
-.article-prose strong { font-weight: var(--font-weight-bold); }
-
-/* The title is the largest thing on the page and the chapters are parted by a hairline that starts in the accent. */
-.reading .article-prose :is(h5, h6, table, caption, figcaption, .table-note, .callout-title, p:has(> img:only-child) + p:has(> em:only-child)) { font-family: var(--font-body); }
-.article-prose :is(h1, h2, h3, h4) { font-family: var(--font-display); font-weight: var(--font-weight-bold); color: var(--text); text-wrap: balance; scroll-margin-top: 2rem; }
-.article-prose h1 { font-size: var(--reading-h1); line-height: 1.18; letter-spacing: -0.022em; margin: 0 0 var(--space-lg); }
-.article-prose h2 {
-  font-size: var(--reading-h2); line-height: 1.28; letter-spacing: -0.016em; margin: 3.25rem 0 var(--space-md); padding: 1.125rem 0 0; border: 0;
-  background: linear-gradient(var(--accent), var(--accent)) 0 0 / 2.5rem 2px no-repeat, linear-gradient(var(--border), var(--border)) 0 0 / 100% 1px no-repeat;
-}
-.article-prose h3 { font-size: var(--reading-h3); line-height: 1.35; letter-spacing: -0.008em; margin: 2.25rem 0 var(--space-sm); }
-.article-prose h4 { font-size: var(--reading-size); line-height: 1.4; letter-spacing: 0; text-transform: none; margin: 1.75rem 0 var(--space-xs); color: var(--text-secondary); }
-.article-prose h2 + h3 { margin-top: var(--space-md); }
+/* ---- Running text: what the system's reading.css has not, or article.css says otherwise ---- */
+.ui-reading > :is(.table-scroll, .wk-fence, p:has(> img:not(.outlink))) { max-width: var(--reading-measure-wide); }
+/* The editor's preview, a comparison of versions and a page embedded in the editor keep the sans at any width. */
+.ui-reading:where(:not(.reading *)) { --reading-measure: 100%; --reading-measure-wide: 100%; font-family: var(--font-body); font-size: 1.125rem; line-height: 1.8; }
+.cm-lp-embed-body.ui-reading { line-height: 1.5; }
+.ui-reading :is(h5, h6, figcaption, .table-note, .callout-title, p:has(> img:only-child) + p:has(> em:only-child)) { font-family: var(--font-body); }
+.ui-reading h4 { letter-spacing: 0; text-transform: none; }
 .heading-anchor { color: var(--accent); font-weight: var(--font-weight-normal); }
 
-.article-prose a { text-decoration-color: color-mix(in srgb, var(--accent) 70%, transparent); text-underline-offset: 0.2em; }
-.article-prose a:visited { color: var(--reading-visited); text-decoration-color: color-mix(in srgb, var(--reading-visited) 70%, transparent); }
-.article-prose a:hover, .article-prose a:visited:hover { color: var(--accent-hover); text-decoration-color: currentColor; text-decoration-thickness: 2px; }
+/* The line under a visited link has the link's colour too. */
+.ui-reading a:visited:where(:not(:hover)) { text-decoration-color: color-mix(in srgb, var(--link-visited) 70%, transparent); }
 /* No link colour reaches 4.5:1 on a highlight in both themes. */
-.article-prose mark a, .article-prose mark a:visited { color: var(--text); text-decoration-color: currentColor; }
-.article-prose a.createpage, .article-prose a.createpage:visited { color: var(--danger); text-decoration: underline dashed; }
+.ui-reading mark a, .ui-reading mark a:visited { color: var(--text); text-decoration-color: currentColor; }
+.ui-reading a.createpage, .ui-reading a.createpage:visited { color: var(--danger); text-decoration: underline dashed; }
 /* The server marks a link that leaves the wiki with a picture; its place takes a drawn arrow in the link's colour. */
-.article-prose img.outlink {
+.ui-reading img.outlink {
   display: inline-block; width: 0.55em; height: 0.55em; margin: 0 0.1em 0 0.2em; border-radius: 0; vertical-align: 0.25em; object-position: -10rem 0; background: var(--accent);
   -webkit-mask: var(--reading-arrow) center / contain no-repeat; mask: var(--reading-arrow) center / contain no-repeat;
   --reading-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M2 10 10 2M3.5 2H10v6.5'/%3E%3C/svg%3E");
 }
-.article-prose hr { margin: 3rem 0; }
-.article-prose mark:not([class*="comment-highlight"]) { border-radius: var(--radius-sm); }
-.article-prose kbd { font-family: var(--font-mono); font-size: 0.8em; padding: 0.1em 0.4em; border: 1px solid var(--border-strong); border-bottom-width: 2px; border-radius: var(--radius-sm); }
-
-.article-prose blockquote {
-  margin: 1.75rem 0; padding: 0 0 0 1.25rem; border-left: 2px solid var(--accent); border-radius: 0; background: none; color: var(--text-secondary); font-style: normal;
-}
+.ui-reading mark:not([class*="comment-highlight"]) { border-radius: var(--radius-sm); }
+.ui-reading kbd { font-family: var(--font-mono); font-size: 0.8em; padding: 0.1em 0.4em; border: 1px solid var(--border-strong); border-bottom-width: 2px; border-radius: var(--radius-sm); }
+.ui-reading blockquote { border-radius: 0; background: none; font-style: normal; }
 
 /* ---- Code ---- */
-.article-prose code { font-size: 0.875em; padding: 0.125em 0.35em; border-radius: var(--radius-sm); color: var(--text); }
-.article-prose a code { color: inherit; }
-.article-prose pre { margin: 1.5rem 0; padding: var(--space-md) 1.25rem; background: var(--bg-sunken); border-color: var(--border); border-radius: var(--radius-lg); line-height: 1.6; tab-size: 4; }
-.article-prose pre code { padding: 0; font-size: 0.84375rem; }
+.ui-reading a code { color: inherit; }
 .code-copy-btn, .wk-fence-btn, .block-link-btn, .block-link-url-btn { font-family: var(--font-ui); font-size: 0.75rem; border-radius: var(--radius-sm); }
 
 /* ---- Tables ---- */
-.article-prose table { font-size: 0.9375rem; line-height: 1.5; font-variant-numeric: lining-nums tabular-nums; }
-.article-prose thead th { padding: var(--space-sm) 0.875rem var(--space-sm) 0; font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); letter-spacing: 0; text-transform: none; vertical-align: bottom; color: var(--text-secondary); border-bottom: 1px solid var(--control-border); }
-.article-prose tbody td { padding: 0.5625rem 0.875rem 0.5625rem 0; }
-.article-prose tbody tr:hover { background: none; }
-.article-prose .table-scroll { margin-top: 1.5rem; margin-bottom: 1.75rem; }
+.ui-reading thead th { letter-spacing: 0; text-transform: none; }
+.ui-reading tbody tr:hover { background: none; }
+/* The box a table scrolls in has the margins; a table without one is in the preview or a comparison. */
+.ui-reading .table-scroll { margin-top: 1.5rem; margin-bottom: 1.75rem; }
+.ui-reading table { margin: 0 0 var(--space-lg); }
+.ui-reading .table-scroll > table { margin: 0; }
 
 /* ---- Pictures, diagrams, formulas ---- */
-.article-prose img:not(.outlink) { margin: 0; border-radius: var(--radius-lg); }
-.article-prose p:has(> img:only-child), .article-prose figure, .article-prose .wk-fence { margin: 1.75rem 0; }
-.article-prose p > img:only-child, .article-prose figure > img { display: block; }
-.article-prose figcaption, .article-prose p:has(> img:only-child) + p:has(> em:only-child) { max-width: var(--reading-measure); margin-top: 0.75rem; font-size: var(--font-size-md); line-height: 1.5; color: var(--text-secondary); }
-.article-prose p:has(> img:only-child):has(+ p > em:only-child) { margin-bottom: 0; }
-.article-prose p:has(> img:only-child) + p > em:only-child { font-style: normal; }
-.article-prose .math-display { width: fit-content; min-width: min(100%, var(--reading-measure)); max-width: 100%; margin: 1.5rem 0; overflow-x: auto; overflow-y: hidden; padding: 0.125rem 0; }
-.article-prose .katex { font-size: 1.12em; }
+.ui-reading img:not(.outlink) { margin: 0; }
+.ui-reading p:has(> img:only-child), .ui-reading .wk-fence { margin: 1.75rem 0; }
+.ui-reading p > img:only-child, .ui-reading figure > img { display: block; }
+.ui-reading figcaption { max-width: var(--reading-measure); }
+.ui-reading p:has(> img:only-child) + p:has(> em:only-child) { max-width: var(--reading-measure); margin-top: 0.75rem; font-size: var(--font-size-md); line-height: 1.5; color: var(--text-secondary); }
+.ui-reading p:has(> img:only-child):has(+ p > em:only-child) { margin-bottom: 0; }
+.ui-reading p:has(> img:only-child) + p > em:only-child { font-style: normal; }
+/* Named twice to outweigh the system's width of a picture. */
+.ui-reading > figure.wk-youtube.wk-youtube { max-width: 640px; }
+.ui-reading .math-display { width: fit-content; min-width: min(100%, var(--reading-measure)); max-width: 100%; margin: 1.5rem 0; overflow-x: auto; overflow-y: hidden; padding: 0.125rem 0; }
+.ui-reading .katex { font-size: 1.12em; }
 /* A formula's source, until it is drawn, takes about the room of the drawing: no line is won or lost. */
 .math-inline:not(.math-rendered) { font-size: 0.8em; }
 .wk-fence-drawing[data-fence-pending] { opacity: 1; }
 
-/* ---- Callouts, embedded pages, footnotes, tasks ---- */
-.article-prose .callout { margin: 1.5rem 0; padding: 0.875rem 1.125rem; border-left-width: 3px; border-radius: 0 var(--radius-md) var(--radius-md) 0; }
-.article-prose .callout-title { gap: 0.5rem; font-weight: var(--font-weight-bold); color: var(--text); }
-.article-prose .callout-content > :first-child { margin-top: 0.25rem; }
-.article-prose summary.callout-title::after { content: ''; width: 0.4375rem; height: 0.4375rem; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); }
-.article-prose details.callout[open] > summary.callout-title::after { transform: rotate(45deg); }
-.article-prose .wiki-embed { margin: 1.5rem 0; padding: 0 0 0 1.25rem; border-left: 1px solid var(--border-strong); }
-.article-prose .wiki-embed-body { font-size: 1rem; }
-.article-prose .wiki-embed-title { font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); opacity: 1; }
-.article-prose :is(.wiki-embed-restricted, .wiki-embed-missing, .wiki-embed-error, .wiki-embed-loading) { font-style: normal; opacity: 1; color: var(--text-muted); }
-.article-prose sup { line-height: 0; font-size: 0.75em; }
-.article-prose a.footnoteref { padding: 0 0.15em; text-decoration: none; font-variant-numeric: tabular-nums; }
-.article-prose .footnotes { margin-top: 3rem; font-size: var(--font-size-md); color: var(--text-secondary); }
-.article-prose .footnotes > hr { width: 6rem; margin: 0 0 var(--space-md); border-top-color: var(--border-strong); }
-.article-prose .footnotes li > p { display: inline; }
-.article-prose .footnote-backref { margin-left: 0.25em; text-decoration: none; }
+/* ---- Callouts (the server's, with more kinds than the system's), embedded pages, footnotes ---- */
+.ui-reading .callout { margin: 1.5rem 0; padding: 0.875rem 1.125rem; border-left-width: 3px; border-radius: 0 var(--radius-md) var(--radius-md) 0; }
+.ui-reading .callout-title { gap: 0.5rem; font-weight: var(--font-weight-bold); color: var(--text); }
+.ui-reading .callout-content > :first-child { margin-top: 0.25rem; }
+.ui-reading summary.callout-title::after { content: ''; width: 0.4375rem; height: 0.4375rem; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); }
+.ui-reading details.callout[open] > summary.callout-title::after { transform: rotate(45deg); }
+.ui-reading .wiki-embed { margin: 1.5rem 0; padding: 0 0 0 1.25rem; border-left: 1px solid var(--border-strong); }
+.ui-reading .wiki-embed-body { font-size: 1rem; }
+.ui-reading .wiki-embed-title { font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); opacity: 1; }
+.ui-reading :is(.wiki-embed-restricted, .wiki-embed-missing, .wiki-embed-error, .wiki-embed-loading) { font-style: normal; opacity: 1; color: var(--text-muted); }
+.ui-reading sup { line-height: 0; font-size: 0.75em; }
+.ui-reading a.footnoteref { padding: 0 0.15em; text-decoration: none; font-variant-numeric: tabular-nums; }
+.ui-reading .footnotes { margin-top: 3rem; font-size: var(--font-size-md); color: var(--text-secondary); }
+.ui-reading .footnotes > hr { width: 6rem; margin: 0 0 var(--space-md); border-top-color: var(--border-strong); }
+.ui-reading .footnotes li > p { display: inline; }
+.ui-reading .footnote-backref { margin-left: 0.25em; text-decoration: none; }
 
 /* ---- The table of contents ---- */
 .page-toc { top: var(--space-lg); padding-bottom: var(--space-md); font-size: var(--font-size-sm); scrollbar-width: thin; }
@@ -229,26 +183,21 @@ mark.comment-highlight, mark.comment-highlight-pending { background: var(--highl
 @keyframes comment-pulse { 0% { background: var(--accent-soft); } 100% { background: var(--highlight-bg); } }
 mark.comment-highlight-pulse { animation: comment-pulse 1.2s ease-out; }
 
-@media (max-width: 768px) {
-  .article-prose h2 { margin-top: 2.5rem; }
-  .article-prose pre { padding: 0.875rem var(--space-md); }
-  .reading-links a { padding: 0.625rem 0; }
-}
+@media (max-width: 768px) { .reading-links a { padding: 0.625rem 0; } }
 
-/* ---- On paper: the text alone, black on white in either theme ---- */
+/* ---- On paper: the text alone. The system sets the article; this is the page around it, and what the article takes from it ---- */
 @media print {
-  :root, [data-theme="dark"], .app-main.expanded {
-    color-scheme: light; --bg: Canvas; --bg-elevated: Canvas; --bg-sunken: Canvas; --code-bg: Canvas; --text: CanvasText; --text-secondary: CanvasText;
-    --text-muted: CanvasText; --accent: CanvasText; --accent-hover: CanvasText; --reading-visited: CanvasText; --code-keyword: CanvasText; --code-string: CanvasText; --code-number: CanvasText;
-    --code-title: CanvasText; --code-type: CanvasText; --code-attr: CanvasText; --reading-size: 10.5pt; --reading-measure: none; --reading-wide: 100%;
+  :root, [data-theme="dark"] {
+    color-scheme: light; --bg: var(--print-ground); --bg-elevated: var(--print-ground); --bg-sunken: var(--print-ground); --text: var(--print-ink); --text-secondary: var(--print-ink);
+    --text-muted: var(--print-ink); --accent: var(--print-ink); --accent-hover: var(--print-ink); --link-visited: var(--print-ink);
+    --code-title: var(--print-ink); --code-type: var(--print-ink); --code-attr: var(--print-ink);
   }
+  #root, .app-main.expanded { --reading-size: var(--print-size); --reading-measure: var(--print-measure); --reading-measure-wide: var(--print-measure-wide); }
   .app-sidebar, .skip-link, .site-footer, .page-toc, .reading-top, .reading-fold, .reading-links, .reading-tags, .comments-drawer,
   .code-copy-btn, .wk-fence-toolbar, .heading-anchor, .block-anchor, .wk-toast-container { display: none !important; }
   .app-layout, .reading { display: block; }
   .app-main { margin: 0; }
   .app-content { max-width: none; padding: 0; overflow: visible; }
-  .article-prose pre { white-space: pre-wrap; overflow-wrap: anywhere; }
-  .article-prose .table-scroll { overflow: visible; margin-left: 0; padding-left: 0; }
-  .article-prose :is(h1, h2, h3, h4) { break-after: avoid; }
-  .article-prose :is(pre, figure, img, tr, blockquote, .callout) { break-inside: avoid; }
+  .ui-reading .table-scroll { overflow: visible; margin-left: 0; padding-left: 0; }
+  .ui-reading .callout { break-inside: avoid; }
 }

@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+- Changed: with `wikantik.ui.designSystem` on, an article takes its type, sizes and widths from version 0.3.0 of the design system instead of the wiki's own copy of them. Muted text, red, green and three callout colours are a little darker in the light theme, and the smaller headings start at a window of 600px, not 768px. With the switch off nothing changes (SA-122).
+
 ## [2.13.0] - 2027-01-01
 
 - Changed: `api_called` is written only for a request with an API key that changes something (any method but `GET`, `HEAD` and `OPTIONS`), no longer for reads. `mcp_tool_called` is unchanged (SA-127).

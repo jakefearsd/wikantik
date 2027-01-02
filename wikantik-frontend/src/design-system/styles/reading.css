@@ -1,0 +1,140 @@
+/* Long reading (SA-122): put `ui-reading` on the element that holds an article. It sets the text, the headings, the
+   gap between blocks and the width of a line from the --reading-* tokens, and a print form from the --print-* tokens.
+   A product that has no long articles does not load this file. Loaded after controls.css. */
+
+/* Source Serif 4, the face of an article's body text (SA-122; SIL Open Font License, LICENSE-source-serif-4 in ../font/).
+   Here and not in font.css: only a product that loads this file pays for it. Latin and latin-ext, upright and italic. */
+@font-face {
+  font-family: 'Source Serif 4';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 900;
+  src: url(../font/source-serif-4-latin-ext-wght-normal.woff2) format('woff2-variations');
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Source Serif 4';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 900;
+  src: url(../font/source-serif-4-latin-wght-normal.woff2) format('woff2-variations');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@font-face {
+  font-family: 'Source Serif 4';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 200 900;
+  src: url(../font/source-serif-4-latin-ext-wght-italic.woff2) format('woff2-variations');
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Source Serif 4';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 200 900;
+  src: url(../font/source-serif-4-latin-wght-italic.woff2) format('woff2-variations');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
+.ui-reading {
+  font-family: var(--reading-family);
+  font-size: var(--reading-size);
+  line-height: var(--reading-line);
+  color: var(--text);
+}
+/* Text keeps to the measure; what is wide may go further. */
+.ui-reading > * { max-width: var(--reading-measure); }
+.ui-reading > :is(table, pre, figure, img, p:has(> img:only-child)) { max-width: var(--reading-measure-wide); }
+
+.ui-reading :is(p, ul, ol) { margin-bottom: var(--reading-gap); }
+.ui-reading p { text-wrap: pretty; hanging-punctuation: first; }
+.ui-reading :is(ul, ol) { padding-left: 1.375em; }
+.ui-reading li { margin-bottom: 0.375em; }
+.ui-reading li > :is(ul, ol) { margin: 0.375em 0 0; }
+.ui-reading li::marker { color: var(--accent); font-variant-numeric: tabular-nums; }
+.ui-reading strong { font-weight: var(--font-weight-bold); }
+.ui-reading :is(em, i) { font-style: italic; }
+
+/* The title is the largest thing in the article; a chapter is parted by a hairline that starts in the accent. */
+.ui-reading :is(h1, h2, h3, h4) { font-family: var(--font-display); font-weight: var(--font-weight-bold); color: var(--text); text-wrap: balance; }
+.ui-reading h1 { font-size: var(--reading-h1); line-height: 1.18; letter-spacing: -0.022em; margin: 0 0 var(--space-lg); }
+.ui-reading h2 {
+  font-size: var(--reading-h2); line-height: 1.28; letter-spacing: -0.016em; margin: 3.25rem 0 var(--space-md); padding: 1.125rem 0 0; border: 0;
+  background: linear-gradient(var(--accent), var(--accent)) 0 0 / 2.5rem 2px no-repeat, linear-gradient(var(--border), var(--border)) 0 0 / 100% 1px no-repeat;
+}
+.ui-reading h3 { font-size: var(--reading-h3); line-height: 1.35; letter-spacing: -0.008em; margin: 2.25rem 0 var(--space-sm); }
+.ui-reading h4 { font-size: var(--reading-size); line-height: 1.4; margin: 1.75rem 0 var(--space-xs); color: var(--text-secondary); }
+.ui-reading h2 + h3 { margin-top: var(--space-md); }
+
+/* A link in running text is underlined, so it is not told from the text by its colour alone; base.css removes the
+   underline elsewhere (navigation, buttons) and that stays. A button is left as it is. */
+.ui-reading a:where(:not(.btn)) { text-decoration-line: underline; text-decoration-color: var(--link-underline); text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
+.ui-reading a:where(:not(.btn)):visited { color: var(--link-visited); }
+.ui-reading a:where(:not(.btn)):hover { color: var(--accent-hover); text-decoration-color: currentColor; text-decoration-thickness: 2px; }
+/* A link that leaves the site carries a drawn arrow in the link's colour. */
+.ui-reading-external::after {
+  content: ''; display: inline-block; width: 0.55em; height: 0.55em; margin: 0 0.1em 0 0.2em; vertical-align: 0.25em;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M2 10 10 2M3.5 2H10v6.5'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M2 10 10 2M3.5 2H10v6.5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.ui-reading hr { margin: 3rem 0; border: 0; border-top: 1px solid var(--border); }
+.ui-reading blockquote { margin: 1.75rem 0; padding: 0 0 0 1.25rem; border-left: 2px solid var(--accent); color: var(--text-secondary); }
+
+/* Code */
+.ui-reading code { font-family: var(--font-mono); font-size: 0.875em; padding: 0.125em 0.35em; border-radius: var(--radius-sm); background: var(--code-bg); color: var(--text); }
+.ui-reading pre { margin: 1.5rem 0; padding: var(--space-md) 1.25rem; background: var(--bg-sunken); border: 1px solid var(--border); border-radius: var(--radius-lg); line-height: 1.6; tab-size: 4; overflow-x: auto; }
+.ui-reading pre code { padding: 0; background: none; font-size: 0.84375rem; }
+.ui-code-keyword { color: var(--code-keyword); }
+.ui-code-string { color: var(--code-string); }
+.ui-code-number { color: var(--code-number); }
+.ui-code-comment { color: var(--code-comment); }
+
+/* Tables: the sans, with their captions. */
+.ui-reading :is(table, caption, figure:has(table) figcaption) { font-family: var(--font-body); }
+.ui-reading table { width: 100%; margin: 1.5rem 0 1.75rem; border-collapse: collapse; font-size: 0.9375rem; line-height: 1.5; font-variant-numeric: lining-nums tabular-nums; }
+.ui-reading thead th { padding: var(--space-sm) 0.875rem var(--space-sm) 0; font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); text-align: left; vertical-align: bottom; color: var(--text-secondary); border-bottom: 1px solid var(--control-border); }
+.ui-reading tbody td { padding: 0.5625rem 0.875rem 0.5625rem 0; border-bottom: 1px solid var(--border); vertical-align: top; }
+
+/* Pictures */
+.ui-reading img { max-width: 100%; border-radius: var(--radius-lg); }
+.ui-reading figure { margin: 1.75rem 0; }
+.ui-reading figcaption { margin-top: 0.75rem; font-size: var(--font-size-md); line-height: 1.5; color: var(--text-secondary); }
+
+/* A callout: the title is in the text colour, and only its icon takes the callout's colour. */
+.ui-callout {
+  --ui-callout: var(--callout-note);
+  margin: 1.5rem 0; padding: 0.875rem 1.125rem; border-left: 3px solid var(--ui-callout); border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  background: color-mix(in srgb, var(--ui-callout) var(--callout-bg-mix), transparent);
+}
+.ui-callout-info { --ui-callout: var(--callout-info); }
+.ui-callout-tip { --ui-callout: var(--callout-tip); }
+.ui-callout-success { --ui-callout: var(--callout-success); }
+.ui-callout-question { --ui-callout: var(--callout-question); }
+.ui-callout-warning { --ui-callout: var(--callout-warning); }
+.ui-callout-danger { --ui-callout: var(--callout-danger); }
+.ui-callout-title { display: flex; font-family: var(--font-ui); align-items: center; gap: 0.5rem; font-weight: var(--font-weight-bold); color: var(--text); }
+.ui-callout-title svg { flex: none; color: var(--ui-callout); }
+.ui-callout-title + * { margin-top: 0.25rem; }
+.ui-callout > :last-child { margin-bottom: 0; }
+
+@media (max-width: 600px) {
+  .ui-reading h2 { margin-top: 2.5rem; }
+  .ui-reading pre { padding: 0.875rem var(--space-md); }
+}
+
+/* On paper: the text alone, in the page's own ink on its own ground, in either theme. */
+@media print {
+  .ui-reading {
+    color-scheme: light;
+    --bg: var(--print-ground); --bg-elevated: var(--print-ground); --bg-sunken: var(--print-ground); --code-bg: var(--print-ground);
+    --text: var(--print-ink); --text-secondary: var(--print-ink); --text-muted: var(--print-ink);
+    --accent: var(--print-ink); --accent-hover: var(--print-ink);
+    --code-keyword: var(--print-ink); --code-string: var(--print-ink); --code-number: var(--print-ink); --code-comment: var(--print-ink);
+    --reading-size: var(--print-size); --reading-measure: var(--print-measure); --reading-measure-wide: var(--print-measure-wide);
+  }
+  .ui-reading pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .ui-reading :is(h1, h2, h3, h4) { break-after: avoid; }
+  .ui-reading :is(pre, figure, img, tr, blockquote, .ui-callout) { break-inside: avoid; }
+}

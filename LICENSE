@@ -306,6 +306,7 @@ Font Awesome (CSS & LESS files)             ./jspwiki-war/src/main/config/doc/LI
 Font Awesome (Fonts)                        ./jspwiki-war/src/main/config/doc/LICENSE.ofl
 DM Sans, Playfair Display, Source Serif 4,
   JetBrains Mono (Fonts)                    ./wikantik-frontend/src/styles/fonts/*-OFL.txt
+  and their copies in the design system     ./wikantik-frontend/src/design-system/font/LICENSE*
 SilkIconSet                                 ./jspwiki-war/src/main/config/doc/LICENSE.SilkIconSet
 
 OTHER

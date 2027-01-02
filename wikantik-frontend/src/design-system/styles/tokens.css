@@ -27,7 +27,7 @@
   --bg-chip: #E9EFF1;
   --text: #13232B;
   --text-secondary: #41535C;
-  --text-muted: #5D6F78;
+  --text-muted: #566870;
   --highlight-bg: #FDE9A8;
   --accent: var(--brand-accent);
   --accent-hover: var(--brand-accent-strong);
@@ -35,6 +35,10 @@
   --accent-fill: var(--brand-fill);
   --accent-fill-hover: var(--brand-fill-strong);
   --active-link: var(--brand-accent-strong);
+  /* A link in running text (SA-122): underlined in the accent at 70% (3:1 or more), and a visited one in a slate blue that is
+     plainly not the accent. */
+  --link-underline: color-mix(in srgb, var(--accent) 70%, transparent);
+  --link-visited: #5B6F8F;
   /* Text on a filled accent ground, and on a filled danger ground. */
   --on-fill: var(--brand-on-fill);
   --mark-a: var(--brand-mark-a);
@@ -62,13 +66,13 @@
   --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
 
   /* Semantic State Colors */
-  --success: #1F7A4D;
+  --success: #1B7D4E;
   --success-bg: #EDF6F1;
-  --danger: #C0332B;
+  --danger: #B02A22;
   --danger-bg: #FBF0EF;
   /* Ground of a filled destructive button with white text (>= 4.5:1). */
-  --danger-fill: #C0332B;
-  --danger-fill-hover: #A42A23;
+  --danger-fill: #B02A22;
+  --danger-fill-hover: #9A251E;
   --warning: #8A5700;
   --warning-bg: #FBF5E9;
 
@@ -123,6 +127,26 @@
   --control-h: 2rem;
   --control-h-lg: 2.5rem;
 
+  /* Reading (SA-122): a long article, as `ui-reading` sets it. The gap is between two blocks of text; the measure is
+     the widest a line of text runs, the wide one is for tables, code and pictures. The heading sizes are smaller on a
+     narrow screen (the end of this file). The print tokens are what `ui-reading` uses on paper. */
+  /* The face of an article's body text: Source Serif 4 (files in font/, faces declared in reading.css). Headings, tables and
+     the interface keep DM Sans. To go back to the sans, this one line: --reading-family: var(--font-body); */
+  --reading-family: 'Source Serif 4', Georgia, serif;
+  --reading-size: 1.0625rem;
+  --reading-line: 1.65;
+  --reading-gap: 1.25rem;
+  --reading-h1: 2.125rem;
+  --reading-h2: 1.5rem;
+  --reading-h3: 1.1875rem;
+  --reading-measure: 50rem;
+  --reading-measure-wide: 62rem;
+  --print-size: 10.5pt;
+  --print-measure: none;
+  --print-measure-wide: 100%;
+  --print-ground: Canvas;
+  --print-ink: CanvasText;
+
   /* Transitions */
   --ease: cubic-bezier(0.4, 0, 0.2, 1);
   --duration: 120ms;
@@ -134,10 +158,10 @@
   --radius-lg: 10px;
   --radius-xl: 12px;
   --radius-pill: 999px;
-  --code-keyword: #7c3aed; --code-string: #0b7a3e; --code-number: #b35c00; --code-comment: #8a8580;
+  --code-keyword: #7c3aed; --code-string: #0b7a3e; --code-number: var(--warning); --code-comment: var(--text-muted);
   --code-title: #1f5fbf;   --code-type: #a1307e;   --code-attr: #7a5c00;
-  --callout-note: #4a76c9; --callout-abstract: #2aa6a6; --callout-info: #4a76c9; --callout-todo: #4a76c9;
-  --callout-tip: #1f9e89; --callout-success: #3a9a4a; --callout-question: #c98a1f; --callout-warning: #d9822b;
+  --callout-note: #4a76c9; --callout-abstract: #1f8f8f; --callout-info: #4a76c9; --callout-todo: #4a76c9;
+  --callout-tip: #1f9e89; --callout-success: #3a9a4a; --callout-question: #a87012; --callout-warning: #b8681a;
   --callout-failure: #d14b4b; --callout-danger: #c93c3c; --callout-bug: #c93c3c; --callout-example: #8a5cc9;
   --callout-quote: #8a8f98; --callout-bg-mix: 8%;
 }
@@ -164,6 +188,7 @@
   --text: #D7E0E4;
   --text-secondary: #A6B5BC;
   --text-muted: #8B9BA3;
+  --link-visited: #9DB4E0;
   --highlight-bg: #5C4A12;
   --on-danger: #FFFFFF;
   --border: #263238;
@@ -188,6 +213,11 @@
   --danger-fill-hover: #AE2E24;
   --warning: #fbbf24;
   --warning-bg: #2b2418;
-  --code-keyword: #c4a5ff; --code-string: #7fd8a0; --code-number: #ffb27a; --code-comment: #8f877f;
+  --code-keyword: #c4a5ff; --code-string: #7fd8a0; --code-number: #ffb27a; --code-comment: #a8a098;
   --code-title: #8fb8ff;   --code-type: #f08fcf;   --code-attr: #e6c56b;
+}
+
+/* At or under the width where the system's own controls turn to the narrow form. */
+@media (max-width: 600px) {
+  :root { --reading-h1: 1.75rem; --reading-h2: 1.3125rem; --reading-h3: 1.125rem; }
 }

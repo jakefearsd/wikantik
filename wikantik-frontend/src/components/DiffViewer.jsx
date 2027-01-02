@@ -4,6 +4,7 @@ import { usePageDiff, usePageHistory, usePageSource } from '../queries/pages';
 import Spinner from './ui/Spinner';
 import ApprovalDecisionLink from './ApprovalDecisionLink';
 import { approvalDecision } from '../utils/approval';
+import { proseClass } from '../tools/designOn';
 import '../styles/article.css';
 
 /**
@@ -13,7 +14,7 @@ import '../styles/article.css';
 export function DiffHtml({ html }) {
   return (
     <article
-      className="article-prose"
+      className={proseClass()}
       data-testid="diff-html"
       style={{
         background: 'var(--bg-elevated)',

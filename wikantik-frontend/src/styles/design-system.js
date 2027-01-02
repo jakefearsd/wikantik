@@ -5,6 +5,7 @@ import '../design-system/styles/font.css';
 import '../design-system/styles/tokens.css';
 import '../design-system/styles/base.css';
 import '../design-system/styles/controls.css';
+import '../design-system/styles/reading.css';
 import './tools/wiki.css';
 import './tools/screens.css';
 import './tools/reading.css';

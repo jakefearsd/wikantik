@@ -71,6 +71,22 @@ describe('IdentityMenu, the basics', () => {
     expect(screen.getByText('Signed in with Simple Agility')).toBeInTheDocument();
   });
 
+  it('names the suite it is given, with or without a provider label', () => {
+    const { unmount } = render(<IdentityMenu name="A" onSignOut={() => {}} signIn={{ via: 'suite', suite: 'Acme Work' }} />);
+    fireEvent.click(screen.getByRole('button'));
+    expect(screen.getByText('Signed in with Acme Work')).toBeInTheDocument();
+    unmount();
+    render(<IdentityMenu name="A" onSignOut={() => {}} signIn={{ via: 'suite', suite: 'Acme Work', provider: 'Google' }} />);
+    fireEvent.click(screen.getByRole('button'));
+    expect(screen.getByText('Signed in with Acme Work (Google)')).toBeInTheDocument();
+  });
+
+  it.each([[''], ['   '], [null], [42], [{}]])('a suite of %j falls back to Simple Agility', (suite) => {
+    render(<IdentityMenu name="A" onSignOut={() => {}} signIn={{ via: 'suite', suite }} />);
+    fireEvent.click(screen.getByRole('button'));
+    expect(screen.getByText('Signed in with Simple Agility')).toBeInTheDocument();
+  });
+
   it('shows the role line, and leaves it out when none is passed', () => {
     const { button } = setup({ role: 'Administrator' });
     expect(within(open(button)).getByText('Administrator')).toBeInTheDocument();

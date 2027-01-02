@@ -1,7 +1,7 @@
 {
   "system": "simple-agility-design",
-  "version": "0.2.1",
-  "commit": "d01f34c733a62954522a25cafe8cbd1a78be9a48",
+  "version": "0.3.0",
+  "commit": "89637c55ed82281c3eacfe5aae69850f43d320ac",
   "files": {
     "Avatar.jsx": "379ed95e6e8a3b766cb8ac4282dd7c6a3a86d5d3b052964fe5b687287dd1526c",
     "Avatar.test.jsx": "af2cc197f62c994e385e86c0b04e0a59d2222577f1f9660ba801b43c52894216",
@@ -23,8 +23,8 @@
     "FormDialog.test.jsx": "106134ef9d19983ddd4e8422f9b103f0ffcacada5e048c1c8c6bff95b9090459",
     "Icon.jsx": "b9d10616153d6ba7d2257addfe0f0064c7897493a9b6fb763e16640b72884fc3",
     "Icon.test.jsx": "6ba4d47de30e9996d06fa8355800f4d751a93710a7e50b065466ec678f4b30bd",
-    "IdentityMenu.jsx": "09cbfa98df6c518be01b4586068aefe856355a8004b495859bbdd6538ecfa49b",
-    "IdentityMenu.test.jsx": "bc4fdef8c953437f6fe9ab3a8249022721ad61776964d9a0eb56dae5ae4786e1",
+    "IdentityMenu.jsx": "ec56d6b3afcad3eeb8a57125d4bc6390ce0b3c56f0f376909e85947d7fe769f4",
+    "IdentityMenu.test.jsx": "5f277a47074b89fe5d783bcc5933274b3f3bedade09a54b0e2cfacf7a66847ba",
     "InlineEdit.jsx": "aad4fa2c627e5b9b6d5a4fe1b9c4f24d869ddc4a96cfea58f108532c6c80e6b4",
     "InlineEdit.test.jsx": "b6ea1e630e65630862d21e4004675af50ee8809710d427f852f2fa8e22af4263",
     "Lozenge.jsx": "198ea5f9854b4019a07bcfc6bda25dd1213b7f7fa1e446e5eff9754c2229af92",
@@ -59,8 +59,15 @@
     "ToastProvider.test.jsx": "e1140cd76161fbe280782806cc0eba53be9754f2ad78ed25e3a313a1f0746408",
     "check-copy.mjs": "dd71858202107a35f9534e38c085f389371fa77c78cb2a996e8de2510152ff95",
     "font/LICENSE": "6fbd040a29c2037a765dfb9f2561e9965b5c95c6dcb5dce516089d63d5f17af7",
+    "font/LICENSE-source-serif-4": "5f94c3fd3a23131a417ab5a0c8452de57e70c3cfb9f604d88241f7065ebf9fd9",
+    "font/dm-sans-latin-ext-wght-italic.woff2": "b72f7226650dcbc66e1e6ccdc9e53dc8c66107357eeac2d2a4ca18942c42f360",
     "font/dm-sans-latin-ext-wght-normal.woff2": "a5d38fe99f930275684999b462c7123faa063d9e44e73b4b241723d884aa0f49",
+    "font/dm-sans-latin-wght-italic.woff2": "d5c53a50536536971ea27318a590dbf723a190dd2f608e7a92929a021cc0ebaa",
     "font/dm-sans-latin-wght-normal.woff2": "9fea608a947e67020c33cad9a6fe3d60c54119dfb8cff87768a8117a15ed7543",
+    "font/source-serif-4-latin-ext-wght-italic.woff2": "2078240cee94e627d0e180d56d74a11b2a1d387bbd61a9b7269f0a43df756896",
+    "font/source-serif-4-latin-ext-wght-normal.woff2": "155f6e701097cc269cf8d5d7ac86795f263f1afbeb47c14d1d747108c9335389",
+    "font/source-serif-4-latin-wght-italic.woff2": "96e6393209728ab93c334ae739af8a040cd2006c82e8614d6465a8084db88f89",
+    "font/source-serif-4-latin-wght-normal.woff2": "f2ea9c12d2fe9bd3a9589b02ad2c0909da88f30938c91adc838c4f4098f9f9e0",
     "marks/oncall.svg": "906c47e25779255d16a5e248cce7b66788cfb9721cd1bf2ba34faac5a8684428",
     "marks/pressroom.svg": "d1e30fc024f169cc280e9048f566148810fbe82021eb8cead94b695f6dc1a1d3",
     "marks/stockroom.svg": "566b3f63833fab24a43362cc474fafd91a008e126af8673a910df82bc2ea0d95",
@@ -70,8 +77,9 @@
     "nameColor.test.js": "c93dd76f0ff5fd9efcdfcf94c15cdd79c858ceefdfd47b60f1870e1aa58cb43e",
     "styles/base.css": "de066a8913327e0c07140e6518957352b4c7b755a4c321259039546e281dec40",
     "styles/controls.css": "c9508ff1f63bc754d087ba246ae44d074babb44109c413d87c154d2e96917ddc",
-    "styles/font.css": "8e5625d88d564897706ca07fdd0587b999b83b88014546d252481c1f76ca11b8",
-    "styles/tokens.css": "2c5f411616d580ef75877cd95d24f0cda36f53d017ca8c9c176646ef1ba75a9a",
+    "styles/font.css": "f58f79f313342fbfaa44a0ac7b9194a7d33b50ef44e1caff94c182d7a20ec134",
+    "styles/reading.css": "7ddd3f1ccb491e47bc7eddac08ecaa9c059bc0d09127f8bc01a6d6f2fc2b84fb",
+    "styles/tokens.css": "7aacf3d2ed68384510bd0a1cdd55a9dce2fbc2e132cfdd1c07b6fa5322004055",
     "useToast.js": "25841151ad5cc5800078bdbd9e20bdbd45758f8e3fd93998a3a3b3a2c6b341c1"
   }
 }

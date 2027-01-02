@@ -26,7 +26,7 @@ export function turnOn(html) {
 const link = (href) => `  <link rel="stylesheet" crossorigin href="${href}"${SWITCH}>\n  `;
 
 /** The faces a page needs at once with the system on: its own everywhere, the one of running text on a wiki page. */
-const FACES = ['dm-sans-latin-wght-normal.woff2', 'source-serif-4-latin.woff2'];
+const FACES = ['dm-sans-latin-wght-normal.woff2', 'source-serif-4-latin-wght-normal.woff2'];
 
 const ask = (file) => `<link rel="preload" as="font" type="font/woff2" crossorigin href="/assets/${file}">`;
 

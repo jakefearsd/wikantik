@@ -27,7 +27,7 @@ import Spinner from './ui/Spinner';
 import PageMeta from './PageMeta';
 import Breadcrumbs from './Breadcrumbs';
 import { PlaceCrumbs } from './ReadingParts';
-import { isDesignOn, todayStyle } from '../tools/designOn';
+import { isDesignOn, proseClass, todayStyle } from '../tools/designOn';
 import TableOfContents from './TableOfContents';
 import { extractHeadings } from '../utils/headings';
 import useScrollSpy from '../hooks/useScrollSpy';
@@ -619,7 +619,7 @@ export default function PageView() {
   const articleEl = useMemo(() => (
     <article
       ref={articleRef}
-      className="article-prose"
+      className={proseClass()}
       onClick={handleContentClick}
       onMouseUp={onArticleMouseUp}
       dangerouslySetInnerHTML={{ __html: articleHtml }}

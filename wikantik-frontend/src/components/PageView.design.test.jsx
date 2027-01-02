@@ -52,6 +52,12 @@ const outline = () => [...document.querySelectorAll('h1,h2,h3,h4')].map((h) => `
 const isBefore = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 
 describe('an article with the design system on', () => {
+  it('is set by the reading styles of the system', async () => {
+    switchDesignOn();
+    await open();
+    expect(document.querySelector('article')).toHaveClass('article-prose', 'ui-reading', { exact: true });
+  });
+
   it('names the places above it, without the page itself', async () => {
     switchDesignOn();
     await open();
@@ -107,6 +113,11 @@ describe('an article with the design system on', () => {
 });
 
 describe('an article with the design system off', () => {
+  it('has the class of today alone', async () => {
+    await open();
+    expect(document.querySelector('article').className).toBe('article-prose');
+  });
+
   it('keeps the trail, the order and the words of today', async () => {
     expect(document.documentElement.hasAttribute(DESIGN_MARK)).toBe(false);
     await open();

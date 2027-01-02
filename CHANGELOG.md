@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.12.1] - 2027-01-01
+
 - Added: a page that changed after its design approval leads to the decision (needs `wikantik.attestation.enabled`; DPA-52, WIKIENG-36). For a reader who may edit the page, the banner's work item link reads "Decide on PLAT-3" in the states `changed_since_approval` and `changed_since_built`, and the same link stands above the diff from the approved version and in the editor's notice. It opens the address the approval was recorded with; the wiki calls nothing. An approved or built page keeps the plain work item link.
 - Added: an MCP tool call's log event (`mcp_tool_called`, on both MCP endpoints) always has the `trace.id` of the request that made the call, and names the caller from its API key: `caller.kind`, `caller.id`, `caller.name`, `caller.owner`. `caller.kind` is `none` for a call let in by address range or unrestricted mode (SA-114).
 - Added: log event `api_called` for each call with an API key to `/tools/*`, `/api/briefing`, `/api/pins/*`, `/api/attestations` and attachments, with the same caller fields, the route, the status and the duration. HTTP Basic calls write none (SA-114).
